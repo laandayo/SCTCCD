@@ -33,10 +33,10 @@ jobs:
           $name = $props.Project.PropertyGroup.AppName.Trim()
           $code = $props.Project.PropertyGroup.AppShortCode.Trim()
           Write-Host "Detected $name ($code) version v$ver"
-          "version=$ver"  | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "tag=v$ver"     | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "app_name=$name"| Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "app_code=$code"| Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$ver"   | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=v$ver"      | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "app_name=$name" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "app_code=$code" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - name: Build, Test & Package Single-File EXE + Setup Installer
         shell: pwsh
@@ -49,25 +49,38 @@ jobs:
           path: dist/release-assets/*
           if-no-files-found: error
 
-      - name: Publish GitHub Release (if tag not yet released)
+      - name: Publish GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+
           $tag = "${{ steps.meta.outputs.tag }}"
-          $title = "${{ steps.meta.outputs.app_code }} $tag — ${{ steps.meta.outputs.app_name }}"
+          $title = "${{ steps.meta.outputs.app_code }} $tag - ${{ steps.meta.outputs.app_name }}"
+          $assets = @(Get-ChildItem -Path "dist/release-assets" -File | Select-Object -ExpandProperty FullName)
+
+          if ($assets.Count -eq 0) {
+            throw "Khong tim thay tep EXE nao trong dist/release-assets!"
+          }
 
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            Write-Host "Release $tag đã tồn tại, đang cập nhật các tệp đính kèm (.exe / .zip)..."
-            gh release upload $tag dist/release-assets/* --clobber
+            Write-Host "Release $tag da ton tai, dang cap nhat tep dinh kem..."
+            gh release upload $tag @assets --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload that bai!" }
           } else {
-            Write-Host "Đang khởi tạo GitHub Release mới cho $tag..."
-            $notes = @"
-          ## 🚀 Phát hành $title
-          - **Bản chạy ngay không cần cài đặt (Portable Single-File `.exe`)**: Tải file `*-Portable.exe` về mở chạy trực tiếp trên Windows 10/11 (64-bit).
-          - **Bộ cài đặt chuẩn (`*Setup*.exe`)**: Tự động tạo lối tắt Desktop & Start Menu.
-          - Hỗ trợ tự động kiểm tra và cập nhật phiên bản mới trực tiếp trong mục **Cài đặt** của phần mềm.
-          "@
-            gh release create $tag dist/release-assets/* --title "$title" --notes "$notes"
+            Write-Host "Dang khoi tao GitHub Release moi cho $tag..."
+            $notesLines = @(
+              "## Phat hanh $title",
+              "- **Ban chay ngay khong can cai dat (Portable Single-File `.exe`)**: Tai file `*-Portable.exe` ve mo truc tiep tren Windows 10/11 (64-bit).",
+              "- **Bo cai dat chuan (`*Setup*.exe`)**: Tu dong tao loi tat Desktop & Start Menu.",
+              "- Ho tro tu dong kiem tra va cap nhat phien ban moi truc tiep trong muc **Cai dat** cua phan mem."
+            )
+            $notesFile = Join-Path $env:RUNNER_TEMP "release_notes.md"
+            [System.IO.File]::WriteAllLines($notesFile, $notesLines, [System.Text.UTF8Encoding]::new($false))
+
+            gh release create $tag @assets --title "$title" --notes-file "$notesFile"
+            if ($LASTEXITCODE -ne 0) { throw "gh release create that bai!" }
           }

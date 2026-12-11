@@ -89,6 +89,8 @@ foreach ($candidate in $IsccCandidates) {
 $IssScript = Join-Path $RootDir "installer\AppSetup.iss"
 if ($IsccPath -and (Test-Path $IssScript)) {
     Write-Host "Đang biên dịch bộ cài đặt với Inno Setup: $IsccPath" -ForegroundColor Green
+    $IssContent = [System.IO.File]::ReadAllText($IssScript, [System.Text.Encoding]::UTF8)
+    [System.IO.File]::WriteAllText($IssScript, $IssContent, [System.Text.UTF8Encoding]::new($true))
     & $IsccPath `
         "/DMyAppName=$AppName" `
         "/DMyAppShortCode=$AppShortCode" `

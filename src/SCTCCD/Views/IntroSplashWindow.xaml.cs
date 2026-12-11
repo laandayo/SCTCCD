@@ -119,7 +119,7 @@ public partial class IntroSplashWindow : Window
                     disposal = ReadByteMeta(meta, "/grctlext/Disposal", 0);
                 }
 
-                var converted = frame.Format == PixelFormats.Pbgra32
+                BitmapSource converted = frame.Format == PixelFormats.Pbgra32
                     ? frame
                     : new FormatConvertedBitmap(frame, PixelFormats.Pbgra32, null, 0);
 
