@@ -1,0 +1,73 @@
+name: Build & Release Windows EXE
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build WPF .NET 8 EXE & Publish Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Read AppMetadata from app-metadata.props
+        id: meta
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content "app-metadata.props" -Encoding UTF8
+          $ver  = $props.Project.PropertyGroup.AppVersion.Trim()
+          $name = $props.Project.PropertyGroup.AppName.Trim()
+          $code = $props.Project.PropertyGroup.AppShortCode.Trim()
+          Write-Host "Detected $name ($code) version v$ver"
+          "version=$ver"  | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=v$ver"     | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "app_name=$name"| Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "app_code=$code"| Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Build, Test & Package Single-File EXE + Setup Installer
+        shell: pwsh
+        run: .\build-release.ps1 -Configuration Release -Runtime win-x64
+
+      - name: Upload Windows EXE Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.app_code }}-${{ steps.meta.outputs.tag }}-Windows-EXE
+          path: dist/release-assets/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (if tag not yet released)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $title = "${{ steps.meta.outputs.app_code }} $tag — ${{ steps.meta.outputs.app_name }}"
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $tag đã tồn tại, đang cập nhật các tệp đính kèm (.exe / .zip)..."
+            gh release upload $tag dist/release-assets/* --clobber
+          } else {
+            Write-Host "Đang khởi tạo GitHub Release mới cho $tag..."
+            $notes = @"
+          ## 🚀 Phát hành $title
+          - **Bản chạy ngay không cần cài đặt (Portable Single-File `.exe`)**: Tải file `*-Portable.exe` về mở chạy trực tiếp trên Windows 10/11 (64-bit).
+          - **Bộ cài đặt chuẩn (`*Setup*.exe`)**: Tự động tạo lối tắt Desktop & Start Menu.
+          - Hỗ trợ tự động kiểm tra và cập nhật phiên bản mới trực tiếp trong mục **Cài đặt** của phần mềm.
+          "@
+            gh release create $tag dist/release-assets/* --title "$title" --notes "$notes"
+          }

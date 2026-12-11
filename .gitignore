@@ -1,0 +1,46 @@
+# 1. Thư mục biên dịch .NET / C# / WPF tạm
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+*_wpftmp.csproj
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+project.lock.json
+project.assets.json
+*.nuget.props
+*.nuget.targets
+*.Cache
+
+# 2. Thư mục đóng gói Release / Installer & Kết quả Test
+[Dd]ist/
+[Pp]ublish/
+release-assets/
+[Tt]est[Rr]esults/
+*.nupkg
+*.snupkg
+
+# 3. Cấu hình cá nhân trên từng máy, Môi trường & Logs
+settings.json
+.env
+.env.*
+*.log
+[Ll]ogs/
+
+# 4. File Backup CSDL SQL Server (tránh đẩy nhầm dữ liệu thật lên repo)
+*.bak
+*.mdf
+*.ldf
+*.ndf
+
+# 5. Bộ nhớ đệm IDE & Hệ điều hành (Linux / Windows / macOS)
+.vs/
+.idea/
+.history/
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
+Desktop.ini
+.DS_Store
+*~

@@ -1,0 +1,228 @@
+<UserControl x:Class="SCTCCD.Views.Pages.GradeEntryPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Thanh chọn Môn học & Thống kê nhanh -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="320" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Text="Môn học / Mô đun:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <ComboBox x:Name="SubjectCombo"
+                          Grid.Column="1"
+                          SelectionChanged="OnSubjectSelectionChanged" />
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
+                    <Button Content="➕ Thêm Môn Mới" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0" Click="OnAddSubjectClick" />
+                    <Button Content="📥 Nạp File 1" Margin="0,0,6,0" Click="OnImportFile1QuickClick" />
+                    <Button Content="🗑️ Xóa Môn" Style="{StaticResource DangerButtonStyle}" Click="OnDeleteSubjectClick" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Padding="10,4" Margin="0,0,6,0">
+                        <TextBlock x:Name="LiveSummaryBadge" Text="Đủ ĐK: 0 | Đạt: 0 | Thi lại: 0" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" FontSize="12" />
+                    </Border>
+                    <Button Content="📊 Xuất Điểm TK" Margin="0,0,6,0" Click="OnExportFinalGradeExcelClick" />
+                    <Button Content="🖨️ In Bảng Điểm" Style="{StaticResource PrimaryButtonStyle}" Click="OnPrintGradeSheetClick" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Cấu hình tham số Môn học / Phòng thi / Cột hiển thị (CardExpanderStyle) -->
+        <Expander Grid.Row="1"
+                  Style="{StaticResource CardExpanderStyle}"
+                  IsExpanded="False"
+                  Margin="0,0,0,8">
+            <Expander.Header>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="⚙️ Cấu Hình Môn Học, Lịch Thi &amp; Chế Độ Cột Nhập Điểm" FontWeight="SemiBold" />
+                    <TextBlock x:Name="SubjectFormulaHint" Margin="12,0,0,0" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center" />
+                </StackPanel>
+            </Expander.Header>
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.6*" />
+                        <ColumnDefinition Width="1.3*" />
+                        <ColumnDefinition Width="0.6*" />
+                        <ColumnDefinition Width="0.9*" />
+                        <ColumnDefinition Width="1.3*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                        <TextBlock Text="Tên Môn học / Mô đun:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                        <TextBox x:Name="SubNameBox" LostFocus="OnSubjectMetaChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                        <TextBlock Text="Học kỳ:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                        <ComboBox x:Name="SubSemesterCombo" SelectionChanged="OnSubjectSemesterChanged">
+                            <ComboBoxItem Content="Học kỳ I (Năm thứ nhất)" />
+                            <ComboBoxItem Content="Học kỳ II (Năm thứ nhất)" />
+                            <ComboBoxItem Content="Học kỳ I (Năm thứ hai)" />
+                            <ComboBoxItem Content="Học kỳ II (Năm thứ hai)" />
+                            <ComboBoxItem Content="Học kỳ Thực tập / Tốt nghiệp" />
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                        <TextBlock Text="Số tín chỉ:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                        <TextBox x:Name="SubCreditsBox" LostFocus="OnSubjectMetaChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Margin="0,0,8,0">
+                        <TextBlock Text="Giờ (Tổng/LT/TH):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                        <TextBox x:Name="SubHoursBox" ToolTip="Ví dụ: 60/20/40" LostFocus="OnSubjectMetaChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Hình thức thi / Công thức môn:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                        <ComboBox x:Name="SubExamModeCombo" SelectionChanged="OnExamModeChanged">
+                            <ComboBoxItem Content="Chuẩn (0,4*TBKT + 0,6*Thi)" />
+                            <ComboBoxItem Content="Kết hợp Viết + Vấn đáp (Tiếng Anh...)" />
+                            <ComboBoxItem Content="Thi Vấn đáp / Thực hành (Đề số, Điểm chữ)" />
+                            <ComboBoxItem Content="Thực tập (GV hướng dẫn + Doanh nghiệp)" />
+                        </ComboBox>
+                    </StackPanel>
+                </Grid>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="160" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                        <TextBlock Text="Giảng viên giảng dạy / Hướng dẫn:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                        <TextBox x:Name="SubTeacherBox" LostFocus="OnSubjectMetaChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                        <TextBlock Text="Ngày thi KT:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                        <TextBox x:Name="SubExamDateBox" LostFocus="OnSubjectMetaChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Margin="0,0,12,0">
+                        <TextBlock Text="Địa điểm / Phòng thi:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                        <TextBox x:Name="SubExamRoomBox" LostFocus="OnSubjectMetaChanged" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <CheckBox x:Name="ShowExamRoomColsCheck" Content="Hiện SBD / Tờ / Phách / Đề" Margin="0,0,12,6" Checked="OnToggleColumnGroups" Unchecked="OnToggleColumnGroups" />
+                        <CheckBox x:Name="ShowSpecialScoreColsCheck" Content="Hiện Viết/VĐ &amp; GVHD/DN" Margin="0,0,12,6" Checked="OnToggleColumnGroups" Unchecked="OnToggleColumnGroups" />
+                        <Button Content="🔢 Đánh SBD (1..N)" Margin="0,0,6,0" Click="OnAutoNumberSbdClick" />
+                        <Button Content="🔄 Tính Lại Toàn Bộ" Click="OnRecalculateAllClick" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Expander>
+
+        <!-- BẢNG NHẬP ĐIỂM HỌC SINH TỨC THÌ -->
+        <DataGrid x:Name="GradesGrid"
+                  Grid.Row="2"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  SelectionUnit="FullRow">
+            <DataGrid.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="🔢 Đánh Số báo danh (SBD) tự động cho HS đủ điều kiện" Click="OnAutoNumberSbdClick" />
+                    <MenuItem Header="📋 Dán cột điểm Thi L1 từ Clipboard (Excel)" Click="OnPasteExamScoresFromClipboardClick" />
+                    <MenuItem Header="📊 Xuất Bảng điểm chi tiết (Chuẩn File 1)" Click="OnExportFile1Click" />
+                    <MenuItem Header="🧹 Xóa trắng điểm của dòng đang chọn" Click="OnClearSelectedRowGradeClick" />
+                </ContextMenu>
+            </DataGrid.ContextMenu>
+
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="TT" Binding="{Binding Index}" Width="44" IsReadOnly="True" />
+                <DataGridTextColumn Header="Mã SV" Binding="{Binding StudentCode}" Width="108" IsReadOnly="True" />
+                <DataGridTextColumn Header="Họ đệm" Binding="{Binding FirstName}" Width="135" IsReadOnly="True" />
+                <DataGridTextColumn Header="Tên" Binding="{Binding LastName}" Width="72" IsReadOnly="True" />
+
+                <!-- Phòng thi (ẩn/hiện linh hoạt) -->
+                <DataGridTextColumn x:Name="ColSbd" Header="SBD" Binding="{Binding ExamNumber, UpdateSourceTrigger=LostFocus}" Width="52" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColSheets" Header="Số tờ" Binding="{Binding PaperSheets, UpdateSourceTrigger=LostFocus}" Width="56" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColSeal" Header="Phách" Binding="{Binding SealCode, UpdateSourceTrigger=LostFocus}" Width="62" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColQuestion" Header="Đề số" Binding="{Binding QuestionCode, UpdateSourceTrigger=LostFocus}" Width="60" Visibility="Collapsed" />
+
+                <!-- Điểm Hệ số 1 (ĐKTTX) -->
+                <DataGridTextColumn Header="HS1 (1)" Binding="{Binding Mark11, UpdateSourceTrigger=LostFocus}" Width="64" />
+                <DataGridTextColumn Header="HS1 (2)" Binding="{Binding Mark12, UpdateSourceTrigger=LostFocus}" Width="64" />
+                <DataGridTextColumn Header="HS1 (3)" Binding="{Binding Mark13, UpdateSourceTrigger=LostFocus}" Width="64" />
+
+                <!-- Điểm Hệ số 2 (ĐKTĐK) -->
+                <DataGridTextColumn Header="HS2 (1)" Binding="{Binding Mark21, UpdateSourceTrigger=LostFocus}" Width="64" />
+                <DataGridTextColumn Header="HS2 (2)" Binding="{Binding Mark22, UpdateSourceTrigger=LostFocus}" Width="64" />
+                <DataGridTextColumn Header="HS2 (3)" Binding="{Binding Mark23, UpdateSourceTrigger=LostFocus}" Width="64" />
+                <DataGridTextColumn Header="HS2 (4)" Binding="{Binding Mark24, UpdateSourceTrigger=LostFocus}" Width="64" />
+                <DataGridTextColumn Header="HS2 (5)" Binding="{Binding Mark25, UpdateSourceTrigger=LostFocus}" Width="64" />
+
+                <!-- Điểm TB Kiểm tra & Xét ĐK dự thi -->
+                <DataGridTextColumn Header="TBKT" Binding="{Binding TestAverage, UpdateSourceTrigger=LostFocus}" Width="66" FontWeight="SemiBold" />
+                <DataGridTextColumn Header="% Vắng" Binding="{Binding AbsencePercent, UpdateSourceTrigger=LostFocus}" Width="66" />
+                <DataGridTextColumn Header="ĐK Dự Thi" Binding="{Binding EligibilityLabel}" Width="125" IsReadOnly="True" />
+
+                <!-- Điểm thành phần đặc thù (Viết/Vấn đáp & Thực tập GVHD/DN) -->
+                <DataGridTextColumn x:Name="ColWritten" Header="Đ.Viết" Binding="{Binding WrittenScore, UpdateSourceTrigger=LostFocus}" Width="65" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColOral" Header="Đ.Vấn đáp" Binding="{Binding OralScore, UpdateSourceTrigger=LostFocus}" Width="78" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColSup" Header="Đ.GVHD" Binding="{Binding SupervisorScore, UpdateSourceTrigger=LostFocus}" Width="70" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColEnt" Header="Đ.Doanh nghiệp" Binding="{Binding EnterpriseScore, UpdateSourceTrigger=LostFocus}" Width="98" Visibility="Collapsed" />
+
+                <!-- Điểm Thi & Tổng kết môn -->
+                <DataGridTextColumn Header="Thi L1" Binding="{Binding Exam1, UpdateSourceTrigger=LostFocus}" Width="66" FontWeight="SemiBold" />
+                <DataGridTextColumn Header="Thi L2" Binding="{Binding Exam2, UpdateSourceTrigger=LostFocus}" Width="64" />
+                <DataGridTextColumn Header="TKM L1" Binding="{Binding Summary1, UpdateSourceTrigger=LostFocus}" Width="72" FontWeight="Bold" />
+                <DataGridTextColumn Header="TKM L2" Binding="{Binding Summary2, UpdateSourceTrigger=LostFocus}" Width="68" />
+                <DataGridTextColumn Header="Điểm chữ" Binding="{Binding ScoreWords}" Width="115" IsReadOnly="True" />
+                <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note, UpdateSourceTrigger=LostFocus}" Width="*" MinWidth="110" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Bảng xem nhanh Tổng hợp Học kỳ & Danh sách Thi lại -->
+        <Expander Grid.Row="3"
+                  Style="{StaticResource CardExpanderStyle}"
+                  IsExpanded="False"
+                  Margin="0,8,0,0">
+            <Expander.Header>
+                <TextBlock x:Name="SemesterOverviewHeaderText"
+                           Text="📈 Xem Nhanh Tổng Hợp Xếp Loại Học Kỳ &amp; Danh Sách Học Sinh Thi Lại"
+                           FontWeight="SemiBold" />
+            </Expander.Header>
+            <Grid MaxHeight="195">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.2*" />
+                    <ColumnDefinition Width="1.8*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                    <TextBlock Text="Thống kê Xếp loại Học tập (XLHT) của Học kỳ:" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <DataGrid x:Name="RankStatsMiniGrid" AutoGenerateColumns="False" IsReadOnly="True" Height="150">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Xếp loại" Binding="{Binding RankCode}" Width="*" />
+                            <DataGridTextColumn Header="Số lượng HS" Binding="{Binding Count}" Width="95" />
+                            <DataGridTextColumn Header="Tỷ lệ (%)" Binding="{Binding PercentageFormatted}" Width="95" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="Danh sách Học sinh phải Thi lại trong Học kỳ này:" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <TextBox x:Name="RetakeQuickBox"
+                             Height="150"
+                             IsReadOnly="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"
+                             VerticalContentAlignment="Top" />
+                </StackPanel>
+            </Grid>
+        </Expander>
+    </Grid>
+</UserControl>

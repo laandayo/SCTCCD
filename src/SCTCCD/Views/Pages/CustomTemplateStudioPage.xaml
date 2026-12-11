@@ -1,0 +1,245 @@
+<UserControl x:Class="SCTCCD.Views.Pages.CustomTemplateStudioPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="300" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Cột trái: Thư viện Mẫu Tùy Biến Đã Lưu -->
+        <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="12" Margin="0,0,12,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                    <TextBlock Text="Thư Viện Mẫu Tùy Biến" FontSize="15" FontWeight="Bold" />
+                    <TextBlock Text="Import bất kỳ file mẫu Excel nào, tùy biến gán trường dữ liệu và lưu lại dùng lâu dài"
+                               FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
+                </StackPanel>
+
+                <Button Grid.Row="1"
+                        Content="📥 Import File Excel Mẫu (.xlsx/.xls/.csv)"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Margin="0,0,0,10"
+                        Click="OnImportTemplateExcelClick" />
+
+                <ListBox x:Name="SavedTemplatesList"
+                         Grid.Row="2"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         SelectionChanged="OnSavedTemplateSelected">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource SurfaceAltBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Padding="10,8"
+                                    Margin="0,0,0,6">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="{Binding SourceExcelFileName}" FontSize="11" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <WrapPanel Grid.Row="3" Margin="0,8,0,0">
+                    <Button Content="📤 Xuất Gói Mẫu" Margin="0,0,6,6" Click="OnExportTemplateJsonClick" />
+                    <Button Content="📂 Nhập Gói Mẫu" Margin="0,0,6,6" Click="OnImportTemplateJsonClick" />
+                    <Button Content="🗑️ Xóa Mẫu" Style="{StaticResource DangerButtonStyle}" Margin="0,0,0,6" Click="OnDeleteTemplateClick" />
+                </WrapPanel>
+            </Grid>
+        </Border>
+
+        <!-- Cột phải: Bàn Thiết Kế, Xem Trước & Xuất / In Mẫu Tùy Biến -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Thông số cấu hình Mẫu & Nút Lưu / Xuất Excel / In -->
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.5*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="0.7*" />
+                            <ColumnDefinition Width="0.7*" />
+                            <ColumnDefinition Width="1.1*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock Text="Tên mẫu lưu trong phần mềm:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="TplNameBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                            <TextBlock Text="Sheet áp dụng trong file mẫu:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <ComboBox x:Name="TplSheetCombo" SelectionChanged="OnSheetChanged" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                            <TextBlock Text="Dòng BĐ lặp HS:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="TplStartRowBox" ToolTip="Dòng đầu tiên ghi học sinh số 1 (ví dụ: 9)" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Margin="0,0,8,0">
+                            <TextBlock Text="Số dòng cũ xóa:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="TplExistingRowsBox" ToolTip="Số dòng học sinh mẫu cũ có sẵn trong file gốc cần thay thế" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Đối tượng HS đổ lên mẫu:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <ComboBox x:Name="TplFilterModeCombo">
+                                <ComboBoxItem Content="Tất cả học sinh trong lớp" Tag="All" IsSelected="True" />
+                                <ComboBoxItem Content="Chỉ học sinh đang theo học" Tag="ActiveOnly" />
+                                <ComboBoxItem Content="Chỉ HS đủ điều kiện dự thi" Tag="EligibleOnly" />
+                                <ComboBoxItem Content="Chỉ HS phải thi lại môn này" Tag="RetakeOnly" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <CheckBox x:Name="TplInsertRowsCheck"
+                                  Content="Tự động nhân bản định dạng dòng &amp; đẩy chữ ký chân trang xuống theo sĩ số lớp"
+                                  IsChecked="True"
+                                  VerticalAlignment="Center" />
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button Content="💾 Lưu Mẫu Vào Thư Viện" Margin="0,0,8,0" Click="OnSaveTemplateClick" />
+                            <Button Content="📊 Xuất File Excel (.xlsx)" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,0" Click="OnExportCustomExcelClick" />
+                            <Button Content="🖨️ Xem Bản In &amp; In" Click="OnPrintCustomTemplateClick" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 3 Tab Thiết Kế & Xem Trước -->
+            <TabControl Grid.Row="1" SelectionChanged="OnStudioTabChanged">
+                <!-- TAB 1: Ánh xạ Cột dữ liệu & Ô thông tin khóa -->
+                <TabItem Header="1. Tùy Biến Gán Trường Dữ Liệu Lên Mẫu">
+                    <Grid Margin="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.25*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Bảng ánh xạ Cột lặp danh sách học sinh -->
+                        <Grid Grid.Column="0" Margin="0,0,10,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Text="A. Gán Cột Excel (A, B, C...) ↔ Trường Dữ Liệu Học Sinh &amp; Điểm"
+                                       FontWeight="Bold" Margin="0,0,0,6" />
+
+                            <Grid Grid.Row="1" Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="68" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="NewColLetterBox" Text="A" ToolTip="Cột Excel (A, B, C...)" Margin="0,0,6,0" />
+                                <ComboBox x:Name="NewColFieldCombo" Grid.Column="1" DisplayMemberPath="DisplayName" SelectedValuePath="Key" Margin="0,0,6,0" />
+                                <TextBox x:Name="NewColLabelBox" Grid.Column="2" ToolTip="Tiêu đề hiển thị" Margin="0,0,6,0" />
+                                <Button Grid.Column="3" Content="➕ Gán Cột" Style="{StaticResource PrimaryButtonStyle}" Click="OnAddColumnMappingClick" />
+                            </Grid>
+
+                            <DataGrid x:Name="ColumnMappingsGrid"
+                                      Grid.Row="2"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False">
+                                <DataGrid.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="🗑️ Xóa dòng ánh xạ cột này" Click="OnRemoveColumnMappingClick" />
+                                    </ContextMenu>
+                                </DataGrid.ContextMenu>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Cột Excel" Binding="{Binding ColumnLetter, UpdateSourceTrigger=PropertyChanged}" Width="80" />
+                                    <DataGridTextColumn Header="Mã Trường" Binding="{Binding FieldKey}" Width="135" IsReadOnly="True" />
+                                    <DataGridTextColumn Header="Tiêu đề / Ghi chú" Binding="{Binding HeaderLabel, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+
+                        <!-- Bảng ánh xạ Ô cố định Header / Footer (Lớp, Môn, Ngày thi, GV...) -->
+                        <Grid Grid.Column="1">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Text="B. Gán Ô Tiêu Đề Cố Định (Ví dụ B4 → Lớp: {{ClassName}})"
+                                       FontWeight="Bold" Margin="0,0,0,6" />
+
+                            <Grid Grid.Row="1" Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="68" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="NewCellAddrBox" Text="A2" ToolTip="Tọa độ ô Excel (ví dụ A2, B4, F5)" Margin="0,0,6,0" />
+                                <TextBox x:Name="NewCellExprBox" Grid.Column="1" Text="Lớp: {{ClassName}}" Margin="0,0,6,0" />
+                                <Button Grid.Column="2" Content="➕ Gán Ô" Click="OnAddCellMappingClick" />
+                            </Grid>
+
+                            <DataGrid x:Name="CellMappingsGrid"
+                                      Grid.Row="2"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False">
+                                <DataGrid.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="🗑️ Xóa dòng gán ô này" Click="OnRemoveCellMappingClick" />
+                                    </ContextMenu>
+                                </DataGrid.ContextMenu>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Ô Excel" Binding="{Binding CellAddress, UpdateSourceTrigger=PropertyChanged}" Width="75" />
+                                    <DataGridTextColumn Header="Nội dung / Biến {{Tag}}" Binding="{Binding TemplateText, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+
+                            <StackPanel Grid.Row="3" Margin="0,8,0,0">
+                                <TextBlock Text="Chèn nhanh biến thông tin khóa/môn vào ô:" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                <ComboBox x:Name="PlaceholderHintCombo" SelectionChanged="OnInsertPlaceholderTag" />
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </TabItem>
+
+                <!-- TAB 2: Xem lưới ô gốc của File Excel Mẫu -->
+                <TabItem Header="2. Soi Cấu Trúc Ô File Mẫu Gốc (A..R)">
+                    <Grid Margin="10">
+                        <DataGrid x:Name="RawExcelGrid"
+                                  AutoGenerateColumns="True"
+                                  IsReadOnly="True" />
+                    </Grid>
+                </TabItem>
+
+                <!-- TAB 3: Xem trước dữ liệu Khóa hiện tại đổ lên Mẫu -->
+                <TabItem Header="3. Xem Trước Dữ Liệu Khóa Hiển Thị Trên Mẫu">
+                    <Grid Margin="10">
+                        <DataGrid x:Name="PopulatedPreviewGrid"
+                                  AutoGenerateColumns="True"
+                                  IsReadOnly="True" />
+                    </Grid>
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </Grid>
+</UserControl>

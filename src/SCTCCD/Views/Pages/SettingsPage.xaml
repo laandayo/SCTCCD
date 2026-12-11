@@ -1,0 +1,182 @@
+<UserControl x:Class="SCTCCD.Views.Pages.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4">
+        <StackPanel>
+            <!-- 1. Giao diện Sáng / Tối -->
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="1. Giao Diện &amp; Hiển Thị" FontSize="15" FontWeight="Bold" Margin="0,0,0,10" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="240" />
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                            <TextBlock Text="Chế độ tông màu (Theme):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <ComboBox x:Name="ThemeCombo" SelectionChanged="OnThemeComboChanged">
+                                <ComboBoxItem Content="Tông Sáng (Clean Slate &amp; Royal Blue)" Tag="Light" />
+                                <ComboBoxItem Content="Tông Tối (Deep Slate &amp; Luminous Blue)" Tag="Dark" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                            <TextBlock Text="Cỡ chữ giao diện:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <ComboBox x:Name="FontSizeCombo" SelectionChanged="OnFontSizeChanged">
+                                <ComboBoxItem Content="Nhỏ gọn (12.5)" Tag="12.5" />
+                                <ComboBoxItem Content="Tiêu chuẩn (13.5)" Tag="13.5" />
+                                <ComboBoxItem Content="Rõ nét lớn (14.5)" Tag="14.5" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <CheckBox x:Name="SkipIntroCheck"
+                                  Grid.Column="2"
+                                  Content="Bỏ qua hiệu ứng ảnh động Intro (natie.gif) khi khởi động"
+                                  VerticalAlignment="Bottom"
+                                  Margin="0,0,0,8"
+                                  Checked="OnSaveConfigEvent"
+                                  Unchecked="OnSaveConfigEvent" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 2. Thông tin Đơn vị Đào tạo & Chữ ký Biểu mẫu -->
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="2. Thông Tin Trường Đào Tạo, Chữ Ký Biểu Mẫu &amp; Quy Chế Tính Điểm"
+                               FontSize="15" FontWeight="Bold" Margin="0,0,0,10" />
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="160" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                            <TextBlock Text="Cơ quan chủ quản (Góc trái dòng 1):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="GovBodyBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                            <TextBlock Text="Tên trường đào tạo (Góc trái dòng 2):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="SchoolNameBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Tỉnh / Thành phố:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="ProvinceBox" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock Text="Hiệu trưởng:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="PrincipalBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                            <TextBlock Text="Phó Hiệu trưởng:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="VicePrincipalBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                            <TextBlock Text="Lãnh đạo Phòng Đào tạo:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="TrainingHeadBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Margin="0,0,8,0">
+                            <TextBlock Text="Trưởng khoa:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="DeptHeadBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Cán bộ lập biểu / Tổng hợp:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="CompilerBox" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                            <TextBlock Text="Trọng số TBKT (mặc định 0.4):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="TestWeightBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                            <TextBlock Text="Trọng số Điểm thi (0.6):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="ExamWeightBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Margin="0,0,10,0">
+                            <TextBlock Text="Ngưỡng TBKT đủ ĐK dự thi:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="MinTbktBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Margin="0,0,10,0">
+                            <TextBlock Text="Tỷ lệ giờ vắng tối đa (%):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="MaxAbsenceBox" />
+                        </StackPanel>
+                        <Button Grid.Column="4"
+                                Content="💾 Lưu Cấu Hình Đơn Vị &amp; Quy Chế"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Bottom"
+                                Click="OnSaveUnitSettingsClick" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 3. Kiểm tra & Tự động cập nhật từ GitHub Releases (Luật 5) -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock x:Name="AboutTitleText" FontSize="15.5" FontWeight="Bold" />
+                            <TextBlock x:Name="AboutRepoText" FontSize="12.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="CheckUpdateBtn"
+                                    Content="🔄 Kiểm Tra Bản Cập Nhật Mới"
+                                    Margin="0,0,8,0"
+                                    Click="OnCheckUpdateClick" />
+                            <Button x:Name="ApplyUpdateBtn"
+                                    Content="⬇️ Tải Về &amp; Cập Nhật Ngay"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    IsEnabled="False"
+                                    Click="OnApplyUpdateClick" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock x:Name="UpdateStatusText"
+                               Text="Nhấn 'Kiểm Tra Bản Cập Nhật Mới' để đối chiếu phiên bản mới nhất trên GitHub Releases."
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,0,0,8" />
+
+                    <ProgressBar x:Name="UpdateProgressBar"
+                                 Value="0"
+                                 Maximum="100"
+                                 Visibility="Collapsed"
+                                 Margin="0,0,0,10" />
+
+                    <TextBox x:Name="ReleaseNotesBox"
+                             Height="120"
+                             IsReadOnly="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"
+                             VerticalContentAlignment="Top"
+                             Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

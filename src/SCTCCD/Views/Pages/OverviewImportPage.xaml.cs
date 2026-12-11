@@ -1,0 +1,160 @@
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+using SCTCCD.Models;
+using SCTCCD.Services;
+using SCTCCD.ViewModels;
+
+namespace SCTCCD.Views.Pages;
+
+public partial class OverviewImportPage : UserControl
+{
+    private readonly AppShellController _shell;
+
+    public OverviewImportPage(AppShellController shell)
+    {
+        _shell = shell;
+        InitializeComponent();
+        _shell.WorkspaceChanged += (_, _) => RefreshStats();
+        RefreshStats();
+    }
+
+    public void RefreshStats()
+    {
+        var ws = _shell.Workspace;
+        int totalStudents = ws.Classes.Sum(c => c.Students.Count);
+        int activeStudents = ws.Classes.Sum(c => c.Students.Count(s => !s.IsWithdrawnOrDropped));
+        int totalSubjects = ws.Classes.Sum(c => c.Subjects.Count);
+        int totalGrades = ws.Classes.Sum(c => c.Subjects.Sum(s => s.Grades.Count));
+        int customCount = ws.CustomTemplates.Count;
+
+        StatClassesText.Text = ws.Classes.Count.ToString();
+        StatStudentsText.Text = totalStudents.ToString();
+        StatActiveStudentsSubText.Text = $"{activeStudents} đang học/TN • {totalStudents - activeStudents} thôi học/rút";
+        StatSubjectsText.Text = totalSubjects.ToString();
+        StatGradeRowsSubText.Text = $"{totalGrades} bản ghi điểm môn";
+        StatTemplatesText.Text = (BuiltInReportEngine.Catalog.Count + customCount).ToString();
+        StatCustomTemplatesSubText.Text = $"{BuiltInReportEngine.Catalog.Count} mẫu chuẩn + {customCount} mẫu tùy biến";
+
+        ClassesOverviewGrid.ItemsSource = ws.Classes.Select(c => new
+        {
+            c.Name,
+            c.AcademicYears,
+            c.MajorName,
+            StudentCount = c.Students.Count,
+            SubjectCount = c.Subjects.Count
+        }).ToList();
+    }
+
+    private void OnImportFile3Click(object sender, RoutedEventArgs e)
+        => RunExcelImport("Chọn File 3 - Hồ sơ thông tin sinh viên (.xlsx; .xls; .csv)");
+
+    private void OnImportFile1Click(object sender, RoutedEventArgs e)
+        => RunExcelImport("Chọn một hoặc nhiều File 1 - Bảng điểm chi tiết môn học (.xlsx; .xls; .csv)");
+
+    private void OnImportAnyExcelClick(object sender, RoutedEventArgs e)
+        => RunExcelImport("Chọn tệp Excel / CSV cần thu thập (.xlsx; .xls; .csv)");
+
+    private void RunExcelImport(string dialogTitle)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = dialogTitle,
+            Filter = "Tệp bảng tính Excel & CSV (*.xlsx;*.xls;*.csv)|*.xlsx;*.xls;*.csv|Tất cả tệp (*.*)|*.*",
+            Multiselect = true
+        };
+
+        if (dlg.ShowDialog() != true || dlg.FileNames.Length == 0)
+            return;
+
+        try
+        {
+            _shell.SetBusy("Đang đọc và hợp nhất dữ liệu từ tệp Excel...");
+            var targetSem = (ImportSemesterCombo.SelectedItem as ComboBoxItem)?.Content?.ToString();
+            var res = _shell.ImportService.ImportFiles(_shell.Workspace, dlg.FileNames, targetSem);
+            _shell.SaveWorkspace();
+
+            var lines = new List<string>
+            {
+                $"[{DateTime.Now:HH:mm:ss}] Thu thập thành công {dlg.FileNames.Length} tệp:",
+                $"  • Hồ sơ mới: +{res.ImportedStudents} | Hồ sơ cập nhật: {res.UpdatedStudents} | Môn học mới: +{res.ImportedSubjects} | Bản ghi điểm: {res.ImportedGradeRecords}"
+            };
+            lines.AddRange(res.Messages.Select(m => "  • " + m));
+            ImportLogBox.Text = string.Join(Environment.NewLine, lines) + Environment.NewLine + Environment.NewLine + ImportLogBox.Text;
+            _shell.ClearBusy($"Đã nạp thành công {dlg.FileNames.Length} tệp Excel.");
+        }
+        catch (Exception ex)
+        {
+            _shell.ClearBusy("Lỗi khi nạp tệp Excel.");
+            MessageBox.Show($"Không thể đọc tệp: {ex.Message}", "Lỗi nạp dữ liệu", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnLoadSampleDataClick(object sender, RoutedEventArgs e)
+    {
+        SampleDataSeeder.SeedRealisticCohortData(_shell.Workspace);
+        _shell.SaveWorkspace();
+        ImportLogBox.Text = $"[{DateTime.Now:HH:mm:ss}] Đã nạp bộ dữ liệu mẫu Khóa 28A (File 1 + File 3) và Khóa 29B (Tổng hợp học kỳ File 2).\n" + ImportLogBox.Text;
+    }
+
+    private void OnCreateNewClassClick(object sender, RoutedEventArgs e)
+    {
+        var newClass = new SchoolClass
+        {
+            Name = $"Lớp Trung cấp mới ({_shell.Workspace.Classes.Count + 1})",
+            ClassCode = $"TCK29_{_shell.Workspace.Classes.Count + 1}",
+            CohortLabel = "Khóa 29",
+            AcademicYears = "2025 - 2027",
+            MajorName = "Kỹ thuật chế biến món ăn"
+        };
+        _shell.Workspace.Classes.Add(newClass);
+        _shell.SelectedClass = newClass;
+        _shell.SaveWorkspace();
+        _shell.NavigateTo("Students");
+    }
+
+    private void OnExportProjectClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Sao lưu toàn bộ dữ liệu khóa học & mẫu biểu (.sctccd)",
+            Filter = "Tệp dự án SCTCCD (*.sctccd)|*.sctccd|JSON (*.json)|*.json",
+            FileName = $"DuLieuKhoaHoc_{DateTime.Now:yyyyMMdd}.sctccd"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            _shell.StorageService.Save(_shell.Workspace, dlg.FileName);
+            _shell.StatusText = $"Đã sao lưu dự án ra: {dlg.FileName}";
+        }
+    }
+
+    private void OnOpenProjectClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Mở tệp dự án khóa học (.sctccd)",
+            Filter = "Tệp dự án SCTCCD (*.sctccd;*.json)|*.sctccd;*.json|Tất cả tệp (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            var loaded = _shell.StorageService.Load(dlg.FileName);
+            _shell.ReplaceWorkspace(loaded, dlg.FileName);
+            _shell.StatusText = $"Đã mở dự án: {dlg.FileName}";
+        }
+    }
+
+    private void OnClearWorkspaceClick(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show("Bạn có chắc muốn xóa danh sách lớp và điểm hiện tại để bắt đầu khóa mới? (Các mẫu Excel tùy biến đã lưu vẫn được giữ nguyên)",
+                "Xác nhận làm mới dữ liệu", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        _shell.Workspace.Classes.Clear();
+        _shell.SaveWorkspace();
+    }
+
+    private void OnGoGradesClick(object sender, RoutedEventArgs e) => _shell.NavigateTo("Grades");
+    private void OnGoReportsClick(object sender, RoutedEventArgs e) => _shell.NavigateTo("Reports");
+    private void OnGoCustomTemplatesClick(object sender, RoutedEventArgs e) => _shell.NavigateTo("Templates");
+    private void OnGoStudentsClick(object sender, RoutedEventArgs e) => _shell.NavigateTo("Students");
+}

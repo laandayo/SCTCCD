@@ -1,0 +1,376 @@
+using SCTCCD.Models;
+
+namespace SCTCCD.Services;
+
+public sealed class SemesterStudentSummary
+{
+    public int Index { get; init; }
+    public StudentProfile Student { get; init; } = new();
+    public Dictionary<string, StudentSubjectGrade> SubjectGrades { get; init; } = new();
+    public double? SemesterGpa { get; init; }
+    public string AcademicRank { get; init; } = string.Empty; // XS, Giỏi, Khá, TB, Yếu
+    public string ConductRank { get; init; } = string.Empty;
+    public double RetakeCredits { get; init; }
+    public List<string> RetakeSubjectNames { get; init; } = [];
+    public string Note { get; init; } = string.Empty;
+}
+
+public sealed class ClassificationStatRow
+{
+    public string RankCode { get; init; } = string.Empty; // XS, Giỏi, Khá, TB, Yếu
+    public int Count { get; init; }
+    public double Percentage { get; init; }
+}
+
+public sealed class RetakeSubjectGroup
+{
+    public string RomanIndex { get; init; } = "I";
+    public SubjectModule Subject { get; init; } = new();
+    public List<(StudentProfile Student, StudentSubjectGrade Grade)> Students { get; init; } = [];
+}
+
+public sealed class SemesterSynthesisReport
+{
+    public string SemesterTitle { get; init; } = string.Empty;
+    public List<SubjectModule> Subjects { get; init; } = [];
+    public double TotalCredits => Subjects.Sum(s => s.Credits);
+    public List<SemesterStudentSummary> Rows { get; init; } = [];
+    public List<ClassificationStatRow> ClassificationStats { get; init; } = [];
+    public int EvaluatedStudentCount { get; init; }
+    public List<RetakeSubjectGroup> RetakeGroups { get; init; } = [];
+}
+
+public static class GradeCalculator
+{
+    public static double? CalculateTestAverage(StudentSubjectGrade grade)
+    {
+        var reg = grade.GetRegularMarks().ToList();
+        var per = grade.GetPeriodicMarks().ToList();
+        var totalWeight = reg.Count * 1 + per.Count * 2;
+        if (totalWeight == 0)
+            return grade.TestAverage;
+
+        var weightedSum = reg.Sum() * 1.0 + per.Sum() * 2.0;
+        return Math.Round(weightedSum / totalWeight, 1, MidpointRounding.AwayFromZero);
+    }
+
+    public static void RecalculateGrade(
+        StudentSubjectGrade grade,
+        SubjectModule subject,
+        StudentProfile? student = null)
+    {
+        if (student is not null && student.IsWithdrawnOrDropped && !grade.HasComponentMarks && !grade.Exam1.HasValue)
+        {
+            return;
+        }
+
+        if (grade.HasComponentMarks)
+        {
+            grade.TestAverage = CalculateTestAverage(grade);
+        }
+
+        if (subject.ExamMode == SubjectExamMode.WrittenAndOral)
+        {
+            if (grade.WrittenScore.HasValue && grade.OralScore.HasValue)
+            {
+                grade.Exam1 = Math.Round((grade.WrittenScore.Value + grade.OralScore.Value) / 2.0, 1, MidpointRounding.AwayFromZero);
+            }
+            else if (grade.WrittenScore.HasValue && !grade.Exam1.HasValue)
+            {
+                grade.Exam1 = grade.WrittenScore;
+            }
+        }
+        else if (subject.ExamMode == SubjectExamMode.Internship)
+        {
+            if (grade.SupervisorScore.HasValue && grade.EnterpriseScore.HasValue)
+            {
+                grade.Summary1 = Math.Round((grade.SupervisorScore.Value + grade.EnterpriseScore.Value) / 2.0, 1, MidpointRounding.AwayFromZero);
+                return;
+            }
+            if (grade.SupervisorScore.HasValue && !grade.EnterpriseScore.HasValue)
+            {
+                grade.Summary1 = Math.Round(grade.SupervisorScore.Value, 1, MidpointRounding.AwayFromZero);
+                return;
+            }
+        }
+
+        var wTest = subject.TestWeight > 0 ? subject.TestWeight : 0.4;
+        var wExam = subject.ExamWeight > 0 ? subject.ExamWeight : 0.6;
+
+        if (grade.TestAverage.HasValue && grade.Exam1.HasValue)
+        {
+            grade.Summary1 = Math.Round(
+                wTest * grade.TestAverage.Value + wExam * grade.Exam1.Value,
+                1,
+                MidpointRounding.AwayFromZero);
+        }
+        else if (!grade.TestAverage.HasValue && grade.Exam1.HasValue && Math.Abs(grade.Exam1.Value) < 0.0001)
+        {
+            grade.Summary1 = 0;
+        }
+
+        if (grade.TestAverage.HasValue && grade.Exam2.HasValue)
+        {
+            grade.Summary2 = Math.Round(
+                wTest * grade.TestAverage.Value + wExam * grade.Exam2.Value,
+                1,
+                MidpointRounding.AwayFromZero);
+        }
+    }
+
+    public static bool IsEligibleForExam(
+        StudentSubjectGrade grade,
+        StudentProfile? student = null,
+        double minTestAverage = 5.0,
+        double maxAbsencePercent = 20.0)
+    {
+        if (!string.IsNullOrWhiteSpace(grade.EligibilityOverride))
+        {
+            return !grade.EligibilityOverride.Contains("Không", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (student is not null && student.IsWithdrawnOrDropped)
+            return false;
+
+        if (grade.AbsencePercent > maxAbsencePercent)
+            return false;
+
+        if (!grade.TestAverage.HasValue)
+            return false;
+
+        return grade.TestAverage.Value >= minTestAverage;
+    }
+
+    public static string GetEligibilityLabel(
+        StudentSubjectGrade grade,
+        StudentProfile? student = null,
+        double minTestAverage = 5.0,
+        double maxAbsencePercent = 20.0)
+    {
+        if (!string.IsNullOrWhiteSpace(grade.EligibilityOverride))
+            return grade.EligibilityOverride;
+
+        return IsEligibleForExam(grade, student, minTestAverage, maxAbsencePercent)
+            ? "Đủ điều kiện"
+            : "Không đủ điều kiện";
+    }
+
+    public static bool NeedsRetake(StudentSubjectGrade? grade, StudentProfile? student = null)
+    {
+        if (student is not null && student.IsWithdrawnOrDropped)
+            return false;
+
+        if (grade is null)
+            return false;
+
+        var finalScore = grade.EffectiveFinalScore;
+        var examScore = grade.EffectiveExamScore;
+
+        if (examScore.HasValue && examScore.Value < 5.0)
+            return true;
+
+        if (finalScore.HasValue && finalScore.Value < 5.0)
+            return true;
+
+        return false;
+    }
+
+    public static string ClassifyAcademicGpa(double? gpa)
+    {
+        if (!gpa.HasValue) return string.Empty;
+        var v = gpa.Value;
+        if (v >= 9.0) return "XS";
+        if (v >= 8.0) return "Giỏi";
+        if (v >= 7.0) return "Khá";
+        if (v >= 5.0) return "TB";
+        return "Yếu";
+    }
+
+    public static string ScoreToVietnameseWords(double? score)
+    {
+        if (!score.HasValue) return string.Empty;
+        var rounded = Math.Round(score.Value, 1, MidpointRounding.AwayFromZero);
+        if (Math.Abs(rounded - 10.0) < 0.001) return "Mười";
+
+        int whole = (int)Math.Floor(rounded);
+        int tenths = (int)Math.Round((rounded - whole) * 10);
+
+        string[] digits = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín", "mười"];
+        var wholeWord = whole >= 0 && whole <= 10 ? digits[whole] : whole.ToString();
+        wholeWord = char.ToUpper(wholeWord[0]) + wholeWord[1..];
+
+        if (tenths == 0)
+            return wholeWord;
+
+        var tenthWord = tenths >= 0 && tenths <= 9 ? digits[tenths] : tenths.ToString();
+        return $"{wholeWord} phẩy {tenthWord}";
+    }
+
+    public static SemesterSynthesisReport BuildSemesterSynthesis(
+        SchoolClass schoolClass,
+        string? semesterFilter = null)
+    {
+        var subjects = string.IsNullOrWhiteSpace(semesterFilter) || semesterFilter == "Tất cả các học kỳ (Toàn khóa)"
+            ? schoolClass.Subjects.ToList()
+            : schoolClass.Subjects
+                .Where(s => string.Equals(s.Semester, semesterFilter, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+        var totalCredits = subjects.Sum(s => s.Credits > 0 ? s.Credits : 1.0);
+        var rows = new List<SemesterStudentSummary>();
+
+        int stt = 1;
+        foreach (var student in schoolClass.Students)
+        {
+            var dict = new Dictionary<string, StudentSubjectGrade>();
+            double weightedScoreSum = 0;
+            double countedCredits = 0;
+            double retakeCredits = 0;
+            var retakeNames = new List<string>();
+            bool hasAnyGrade = false;
+
+            foreach (var sub in subjects)
+            {
+                var g = sub.Grades.FirstOrDefault(x => string.Equals(x.StudentCode, student.StudentCode, StringComparison.OrdinalIgnoreCase))
+                        ?? new StudentSubjectGrade { StudentCode = student.StudentCode };
+                dict[sub.Id] = g;
+
+                var cr = sub.Credits > 0 ? sub.Credits : 1.0;
+                var eff = g.EffectiveFinalScore;
+                if (eff.HasValue)
+                {
+                    hasAnyGrade = true;
+                    weightedScoreSum += eff.Value * cr;
+                    countedCredits += cr;
+                    if (NeedsRetake(g, student))
+                    {
+                        retakeCredits += cr;
+                        retakeNames.Add(sub.Name);
+                    }
+                }
+                else if (totalCredits > 0)
+                {
+                    countedCredits += cr;
+                }
+            }
+
+            double? gpa = null;
+            if (subjects.Count > 0)
+            {
+                var denom = totalCredits > 0 ? totalCredits : countedCredits;
+                gpa = hasAnyGrade && denom > 0
+                    ? Math.Round(weightedScoreSum / denom, 1, MidpointRounding.AwayFromZero)
+                    : 0.0;
+            }
+
+            var rank = ClassifyAcademicGpa(gpa);
+            var note = !string.IsNullOrWhiteSpace(student.Note)
+                ? student.Note
+                : (student.IsWithdrawnOrDropped ? student.Status : string.Empty);
+
+            rows.Add(new SemesterStudentSummary
+            {
+                Index = stt++,
+                Student = student,
+                SubjectGrades = dict,
+                SemesterGpa = gpa,
+                AcademicRank = rank,
+                ConductRank = student.ConductGrade,
+                RetakeCredits = retakeCredits,
+                RetakeSubjectNames = retakeNames,
+                Note = note
+            });
+        }
+
+        // Thống kê XLHT trên số học sinh thực học (không rút hồ sơ / thôi học và có điểm > 0 hoặc đang dự thi)
+        var evaluated = rows
+            .Where(r => !r.Student.IsWithdrawnOrDropped && r.SemesterGpa.HasValue && r.SubjectGrades.Values.Any(g => (g.TestAverage ?? 0) > 0 || (g.Exam1 ?? 0) > 0 || (g.Summary1 ?? 0) > 0))
+            .ToList();
+        var evalCount = evaluated.Count;
+
+        string[] rankOrder = ["XS", "Giỏi", "Khá", "TB", "Yếu"];
+        var stats = rankOrder.Select(rk =>
+        {
+            var c = evaluated.Count(e => string.Equals(e.AcademicRank, rk, StringComparison.OrdinalIgnoreCase));
+            var pct = evalCount > 0 ? Math.Round(c * 100.0 / evalCount, 2) : 0.0;
+            return new ClassificationStatRow
+            {
+                RankCode = rk,
+                Count = c,
+                Percentage = pct
+            };
+        }).ToList();
+
+        // Nhóm danh sách thi lại theo từng môn học đánh số La Mã
+        var retakeGroups = new List<RetakeSubjectGroup>();
+        int romanIdx = 1;
+        foreach (var sub in subjects)
+        {
+            var retakeStudents = new List<(StudentProfile, StudentSubjectGrade)>();
+            foreach (var st in schoolClass.Students)
+            {
+                if (st.IsWithdrawnOrDropped) continue;
+                var g = sub.Grades.FirstOrDefault(x => string.Equals(x.StudentCode, st.StudentCode, StringComparison.OrdinalIgnoreCase));
+                if (g is not null && NeedsRetake(g, st))
+                {
+                    retakeStudents.Add((st, g));
+                }
+            }
+
+            if (retakeStudents.Count > 0)
+            {
+                retakeGroups.Add(new RetakeSubjectGroup
+                {
+                    RomanIndex = ToRoman(romanIdx++),
+                    Subject = sub,
+                    Students = retakeStudents
+                });
+            }
+        }
+
+        return new SemesterSynthesisReport
+        {
+            SemesterTitle = string.IsNullOrWhiteSpace(semesterFilter) ? "Toàn khóa" : semesterFilter,
+            Subjects = subjects,
+            Rows = rows,
+            ClassificationStats = stats,
+            EvaluatedStudentCount = evalCount,
+            RetakeGroups = retakeGroups
+        };
+    }
+
+    public static string ToRoman(int number)
+    {
+        if (number <= 0) return "I";
+        (int Value, string Numeral)[] map =
+        [
+            (50, "L"), (40, "XL"), (10, "X"), (9, "IX"),
+            (5, "V"), (4, "IV"), (1, "I")
+        ];
+        var sb = new System.Text.StringBuilder();
+        foreach (var (val, num) in map)
+        {
+            while (number >= val)
+            {
+                sb.Append(num);
+                number -= val;
+            }
+        }
+        return sb.ToString();
+    }
+
+    public static string CleanLegacyVietnamese(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        return text
+            .Replace("§éc lËp - Tù do - H¹nh phóc", "Độc lập - Tự do - Hạnh phúc")
+            .Replace("Tæng sè", "Tổng số")
+            .Replace("häc sinh", "học sinh")
+            .Replace("Chó ý:", "Chú ý:")
+            .Replace("Hä vµ tªn", "Họ và tên")
+            .Replace("§Ò sè", "Đề số")
+            .Replace("Ký tªn", "Ký tên")
+            .Replace("§iÓm", "Điểm")
+            .Replace("Ghi chó", "Ghi chú");
+    }
+}

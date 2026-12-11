@@ -1,0 +1,154 @@
+<UserControl x:Class="SCTCCD.Views.Pages.OverviewImportPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4">
+        <StackPanel>
+            <!-- Thẻ thống kê nhanh -->
+            <UniformGrid Columns="4" Margin="0,0,0,14">
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="KHÓA / LỚP HỌC" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="StatClassesText" Text="0" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,2" />
+                        <TextBlock Text="Lớp biên chế đã thu thập" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="HỒ SƠ HỌC SINH (FILE 3)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="StatStudentsText" Text="0" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" Margin="0,4,0,2" />
+                        <TextBlock x:Name="StatActiveStudentsSubText" Text="Đang học / Tốt nghiệp" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="MÔN HỌC / MÔ ĐUN (FILE 1)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="StatSubjectsText" Text="0" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" Margin="0,4,0,2" />
+                        <TextBlock x:Name="StatGradeRowsSubText" Text="0 bản ghi điểm" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                        <TextBlock Text="KHO BIỂU MẪU XUẤT &amp; IN" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="StatTemplatesText" Text="12" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,2" />
+                        <TextBlock x:Name="StatCustomTemplatesSubText" Text="12 mẫu chuẩn + 0 mẫu riêng" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- Trung tâm thu thập dữ liệu từ File 1 & File 3 -->
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="1. Thu Thập &amp; Hợp Nhất Dữ Liệu Từ Phần Mềm Trường (Excel .xlsx / .xls / .csv)"
+                               FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Nạp File 3 (Hồ sơ sinh viên 51 trường) và một hoặc nhiều File 1 (Bảng điểm chi tiết môn học). Phần mềm tự động nhận diện, ghép nối theo Mã SV và lưu trữ để nhập điểm &amp; đổ ra mọi biểu mẫu."
+                               Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,14" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="260" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Gán Học kỳ mặc định khi nạp File 1:" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <ComboBox x:Name="ImportSemesterCombo" Grid.Column="1">
+                            <ComboBoxItem Content="Học kỳ I (Năm thứ nhất)" IsSelected="True" />
+                            <ComboBoxItem Content="Học kỳ II (Năm thứ nhất)" />
+                            <ComboBoxItem Content="Học kỳ I (Năm thứ hai)" />
+                            <ComboBoxItem Content="Học kỳ II (Năm thứ hai)" />
+                            <ComboBoxItem Content="Học kỳ Thực tập / Tốt nghiệp" />
+                        </ComboBox>
+                    </Grid>
+
+                    <WrapPanel>
+                        <Button Content="📥 Nhập File 3 (Hồ sơ sinh viên)"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Margin="0,0,10,8"
+                                Click="OnImportFile3Click" />
+                        <Button Content="📥 Nhập File 1 (Bảng điểm chi tiết môn - Chọn nhiều file)"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Margin="0,0,10,8"
+                                Click="OnImportFile1Click" />
+                        <Button Content="📂 Nhập File Tổng hợp bất kỳ (Tự nhận diện File 1 / 2 / 3)"
+                                Margin="0,0,10,8"
+                                Click="OnImportAnyExcelClick" />
+                        <Button Content="✨ Nạp bộ dữ liệu mẫu (K28A &amp; K29B)"
+                                Margin="0,0,10,8"
+                                Click="OnLoadSampleDataClick" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Lối tắt quy trình làm việc & Quản lý dự án -->
+            <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
+                    <StackPanel>
+                        <TextBlock Text="2. Quy Trình Nhập Điểm &amp; Xuất Biểu Mẫu Nhanh"
+                                   FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                        <WrapPanel>
+                            <Button Content="✏️ Mở Bảng Nhập Điểm Học Sinh"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Margin="0,0,8,8"
+                                    Click="OnGoGradesClick" />
+                            <Button Content="📑 Xuất 12 Biểu Mẫu Chuẩn (File 2)"
+                                    Margin="0,0,8,8"
+                                    Click="OnGoReportsClick" />
+                            <Button Content="🧩 Thiết Kế Mẫu Excel Tùy Biến"
+                                    Margin="0,0,8,8"
+                                    Click="OnGoCustomTemplatesClick" />
+                            <Button Content="👥 Quản Lý Hồ Sơ Lớp"
+                                    Margin="0,0,8,8"
+                                    Click="OnGoStudentsClick" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}" Margin="7,0,0,0">
+                    <StackPanel>
+                        <TextBlock Text="3. Quản Lý Kho Dữ Liệu Khóa Học (.sctccd)"
+                                   FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                        <WrapPanel>
+                            <Button Content="➕ Tạo Lớp Học Mới" Margin="0,0,8,8" Click="OnCreateNewClassClick" />
+                            <Button Content="💾 Sao Lưu Tệp Dự Án (.sctccd)" Margin="0,0,8,8" Click="OnExportProjectClick" />
+                            <Button Content="📂 Mở Tệp Dự Án (.sctccd)" Margin="0,0,8,8" Click="OnOpenProjectClick" />
+                            <Button Content="🗑️ Xóa Trắng Dữ Liệu Hiện Tại" Style="{StaticResource DangerButtonStyle}" Margin="0,0,8,8" Click="OnClearWorkspaceClick" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Danh sách lớp đã nạp & Nhật ký thu thập -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel>
+                    <TextBlock Text="Danh Sách Lớp Học &amp; Nhật Ký Thu Thập Dữ Liệu"
+                               FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                    <DataGrid x:Name="ClassesOverviewGrid"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              MaxHeight="220"
+                              Margin="0,0,0,12">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Tên Lớp Học" Binding="{Binding Name}" Width="2*" />
+                            <DataGridTextColumn Header="Niên Khóa" Binding="{Binding AcademicYears}" Width="120" />
+                            <DataGridTextColumn Header="Ngành Đào Tạo" Binding="{Binding MajorName}" Width="1.4*" />
+                            <DataGridTextColumn Header="Sĩ Số HS" Binding="{Binding StudentCount}" Width="95" />
+                            <DataGridTextColumn Header="Số Môn Học" Binding="{Binding SubjectCount}" Width="105" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBox x:Name="ImportLogBox"
+                             Height="110"
+                             IsReadOnly="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"
+                             VerticalContentAlignment="Top"
+                             Text="Sẵn sàng nhận tệp Excel (.xlsx, .xls, .csv) từ File 1 và File 3." />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

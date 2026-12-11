@@ -1,0 +1,556 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+using SCTCCD.Models;
+using SCTCCD.Services;
+using SCTCCD.ViewModels;
+using SCTCCD.Views.Dialogs;
+
+namespace SCTCCD.Views.Pages;
+
+public sealed class StudentGradeRowViewModel : INotifyPropertyChanged
+{
+    private readonly StudentProfile _student;
+    private readonly StudentSubjectGrade _grade;
+    private readonly SubjectModule _subject;
+    private readonly Action _onChanged;
+    private readonly double _minTbkt;
+    private readonly double _maxAbsPct;
+
+    public int Index { get; }
+    public string StudentCode => _student.StudentCode;
+    public string FirstName => _student.FirstName;
+    public string LastName => _student.LastName;
+    public StudentSubjectGrade RawGrade => _grade;
+    public StudentProfile RawStudent => _student;
+
+    public StudentGradeRowViewModel(
+        int index,
+        StudentProfile student,
+        StudentSubjectGrade grade,
+        SubjectModule subject,
+        double minTbkt,
+        double maxAbsPct,
+        Action onChanged)
+    {
+        Index = index;
+        _student = student;
+        _grade = grade;
+        _subject = subject;
+        _minTbkt = minTbkt;
+        _maxAbsPct = maxAbsPct;
+        _onChanged = onChanged;
+    }
+
+    public string ExamNumber
+    {
+        get => _grade.ExamNumber?.ToString() ?? string.Empty;
+        set { _grade.ExamNumber = int.TryParse(value, out var n) ? n : null; NotifyAll(); }
+    }
+
+    public string PaperSheets
+    {
+        get => _grade.PaperSheets;
+        set { _grade.PaperSheets = value?.Trim() ?? string.Empty; NotifyAll(); }
+    }
+
+    public string SealCode
+    {
+        get => _grade.SealCode;
+        set { _grade.SealCode = value?.Trim() ?? string.Empty; NotifyAll(); }
+    }
+
+    public string QuestionCode
+    {
+        get => _grade.QuestionCode;
+        set { _grade.QuestionCode = value?.Trim() ?? string.Empty; NotifyAll(); }
+    }
+
+    public string Mark11 { get => Fmt(_grade.Mark11); set { _grade.Mark11 = ParseScore(value); Recalc(); } }
+    public string Mark12 { get => Fmt(_grade.Mark12); set { _grade.Mark12 = ParseScore(value); Recalc(); } }
+    public string Mark13 { get => Fmt(_grade.Mark13); set { _grade.Mark13 = ParseScore(value); Recalc(); } }
+
+    public string Mark21 { get => Fmt(_grade.Mark21); set { _grade.Mark21 = ParseScore(value); Recalc(); } }
+    public string Mark22 { get => Fmt(_grade.Mark22); set { _grade.Mark22 = ParseScore(value); Recalc(); } }
+    public string Mark23 { get => Fmt(_grade.Mark23); set { _grade.Mark23 = ParseScore(value); Recalc(); } }
+    public string Mark24 { get => Fmt(_grade.Mark24); set { _grade.Mark24 = ParseScore(value); Recalc(); } }
+    public string Mark25 { get => Fmt(_grade.Mark25); set { _grade.Mark25 = ParseScore(value); Recalc(); } }
+
+    public string TestAverage
+    {
+        get => Fmt(_grade.TestAverage);
+        set { _grade.TestAverage = ParseScore(value); Recalc(); }
+    }
+
+    public string AbsencePercent
+    {
+        get => _grade.AbsencePercent > 0 ? _grade.AbsencePercent.ToString("0.#", CultureInfo.InvariantCulture) : string.Empty;
+        set { _grade.AbsencePercent = ParseScore(value, 100) ?? 0; NotifyAll(); }
+    }
+
+    public string WrittenScore { get => Fmt(_grade.WrittenScore); set { _grade.WrittenScore = ParseScore(value); Recalc(); } }
+    public string OralScore { get => Fmt(_grade.OralScore); set { _grade.OralScore = ParseScore(value); Recalc(); } }
+    public string SupervisorScore { get => Fmt(_grade.SupervisorScore); set { _grade.SupervisorScore = ParseScore(value); Recalc(); } }
+    public string EnterpriseScore { get => Fmt(_grade.EnterpriseScore); set { _grade.EnterpriseScore = ParseScore(value); Recalc(); } }
+
+    public string Exam1 { get => Fmt(_grade.Exam1); set { _grade.Exam1 = ParseScore(value); Recalc(); } }
+    public string Exam2 { get => Fmt(_grade.Exam2); set { _grade.Exam2 = ParseScore(value); Recalc(); } }
+
+    public string Summary1
+    {
+        get => Fmt(_grade.Summary1);
+        set { _grade.Summary1 = ParseScore(value); NotifyAll(); }
+    }
+
+    public string Summary2
+    {
+        get => Fmt(_grade.Summary2);
+        set { _grade.Summary2 = ParseScore(value); NotifyAll(); }
+    }
+
+    public string Note
+    {
+        get => string.IsNullOrWhiteSpace(_grade.Note) ? _student.Note : _grade.Note;
+        set { _grade.Note = value?.Trim() ?? string.Empty; NotifyAll(); }
+    }
+
+    public string EligibilityLabel =>
+        GradeCalculator.GetEligibilityLabel(_grade, _student, _minTbkt, _maxAbsPct);
+
+    public string ScoreWords =>
+        GradeCalculator.ScoreToVietnameseWords(_grade.EffectiveFinalScore ?? _grade.EffectiveExamScore);
+
+    public void Recalc()
+    {
+        GradeCalculator.RecalculateGrade(_grade, _subject, _student);
+        NotifyAll();
+    }
+
+    public void ClearAllScores()
+    {
+        _grade.Mark11 = _grade.Mark12 = _grade.Mark13 = null;
+        _grade.Mark21 = _grade.Mark22 = _grade.Mark23 = _grade.Mark24 = _grade.Mark25 = null;
+        _grade.TestAverage = null;
+        _grade.WrittenScore = _grade.OralScore = _grade.SupervisorScore = _grade.EnterpriseScore = null;
+        _grade.Exam1 = _grade.Exam2 = _grade.Summary1 = _grade.Summary2 = null;
+        NotifyAll();
+    }
+
+    private void NotifyAll()
+    {
+        OnPropertyChanged(string.Empty);
+        _onChanged();
+    }
+
+    private static string Fmt(double? val)
+        => val.HasValue ? val.Value.ToString("0.#", CultureInfo.InvariantCulture) : string.Empty;
+
+    private static double? ParseScore(string? raw, double max = 10.0)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var s = raw.Trim().Replace(',', '.');
+        if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var v))
+        {
+            return Math.Clamp(Math.Round(v, 2), 0.0, max);
+        }
+        return null;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+public partial class GradeEntryPage : UserControl
+{
+    private readonly AppShellController _shell;
+    private readonly ObservableCollection<StudentGradeRowViewModel> _rows = [];
+    private bool _suppressEvents;
+
+    public GradeEntryPage(AppShellController shell)
+    {
+        _shell = shell;
+        _suppressEvents = true;
+        InitializeComponent();
+        _suppressEvents = false;
+        GradesGrid.ItemsSource = _rows;
+        _shell.WorkspaceChanged += (_, _) => ReloadSubjectsAndRows();
+        ReloadSubjectsAndRows();
+    }
+
+    private void ReloadSubjectsAndRows()
+    {
+        _suppressEvents = true;
+        var sc = _shell.SelectedClass;
+        if (sc is null)
+        {
+            SubjectCombo.ItemsSource = null;
+            _rows.Clear();
+            _suppressEvents = false;
+            return;
+        }
+
+        if (sc.Subjects.Count == 0)
+        {
+            sc.Subjects.Add(new SubjectModule
+            {
+                Name = "Môn học mới 1",
+                Semester = "Học kỳ I (Năm thứ nhất)",
+                Credits = 3
+            });
+        }
+
+        SubjectCombo.ItemsSource = null;
+        SubjectCombo.ItemsSource = sc.Subjects;
+        if (_shell.SelectedSubject is null || !sc.Subjects.Contains(_shell.SelectedSubject))
+            _shell.SelectedSubject = sc.Subjects[0];
+        SubjectCombo.SelectedItem = _shell.SelectedSubject;
+        _suppressEvents = false;
+
+        LoadActiveSubjectIntoGrid();
+    }
+
+    private void LoadActiveSubjectIntoGrid()
+    {
+        var sc = _shell.SelectedClass;
+        var sub = _shell.SelectedSubject;
+        _rows.Clear();
+        if (sc is null || sub is null) return;
+
+        _suppressEvents = true;
+        SubNameBox.Text = sub.Name;
+        SubCreditsBox.Text = sub.Credits.ToString("0.#", CultureInfo.InvariantCulture);
+        SubHoursBox.Text = $"{sub.TotalHours}/{sub.TheoryHours}/{sub.PracticeHours}";
+        SubTeacherBox.Text = sub.TeacherName;
+        SubExamDateBox.Text = sub.ExamDate;
+        SubExamRoomBox.Text = sub.ExamRoom;
+        SubExamModeCombo.SelectedIndex = (int)sub.ExamMode;
+
+        // Chọn Học kỳ tương ứng
+        bool matchedSem = false;
+        foreach (ComboBoxItem item in SubSemesterCombo.Items)
+        {
+            if (string.Equals(item.Content?.ToString(), sub.Semester, StringComparison.OrdinalIgnoreCase))
+            {
+                SubSemesterCombo.SelectedItem = item;
+                matchedSem = true;
+                break;
+            }
+        }
+        if (!matchedSem) SubSemesterCombo.SelectedIndex = 0;
+
+        // Tự động bật nhóm cột đặc thù nếu môn là Thực tập hoặc Viết + Vấn đáp
+        if (sub.ExamMode is SubjectExamMode.WrittenAndOral or SubjectExamMode.Internship)
+            ShowSpecialScoreColsCheck.IsChecked = true;
+        else if (sub.ExamMode == SubjectExamMode.OralOrPractical)
+            ShowExamRoomColsCheck.IsChecked = true;
+
+        UpdateColumnVisibility();
+        SubjectFormulaHint.Text = $"— Công thức: {sub.TestWeight:0.#}*TBKT + {sub.ExamWeight:0.#}*Thi | {sub.Credits} tín chỉ";
+        _suppressEvents = false;
+
+        var cfg = _shell.SettingsService.Current;
+        int idx = 1;
+        foreach (var st in sc.Students)
+        {
+            var g = sub.Grades.FirstOrDefault(x => x.StudentCode.Equals(st.StudentCode, StringComparison.OrdinalIgnoreCase));
+            if (g is null)
+            {
+                g = new StudentSubjectGrade { StudentCode = st.StudentCode };
+                sub.Grades.Add(g);
+            }
+
+            _rows.Add(new StudentGradeRowViewModel(
+                idx++,
+                st,
+                g,
+                sub,
+                cfg.MinEligibleTestAverage,
+                cfg.MaxAllowedAbsencePercent,
+                OnAnyGradeEdited));
+        }
+
+        RefreshLiveStatsAndSemesterPanel();
+    }
+
+    private void OnAnyGradeEdited()
+    {
+        _shell.StorageService.Save(_shell.Workspace);
+        RefreshLiveStatsAndSemesterPanel();
+    }
+
+    private void RefreshLiveStatsAndSemesterPanel()
+    {
+        var sc = _shell.SelectedClass;
+        var sub = _shell.SelectedSubject;
+        if (sc is null || sub is null) return;
+
+        var cfg = _shell.SettingsService.Current;
+        int eligible = _rows.Count(r => GradeCalculator.IsEligibleForExam(r.RawGrade, r.RawStudent, cfg.MinEligibleTestAverage, cfg.MaxAllowedAbsencePercent));
+        int passed = _rows.Count(r => (r.RawGrade.EffectiveFinalScore ?? -1) >= 5.0);
+        int retake = _rows.Count(r => GradeCalculator.NeedsRetake(r.RawGrade, r.RawStudent));
+
+        LiveSummaryBadge.Text = $"Sĩ số: {_rows.Count} | Đủ ĐK thi: {eligible} | Đạt: {passed} | Thi lại: {retake}";
+
+        var semReport = GradeCalculator.BuildSemesterSynthesis(sc, sub.Semester);
+        SemesterOverviewHeaderText.Text = $"📈 Tổng Hợp {sub.Semester} ({semReport.Subjects.Count} môn — {semReport.TotalCredits} TC) & Danh Sách Thi Lại";
+
+        RankStatsMiniGrid.ItemsSource = semReport.ClassificationStats.Select(s => new
+        {
+            s.RankCode,
+            s.Count,
+            PercentageFormatted = $"{s.Percentage:F1}%"
+        }).ToList();
+
+        if (semReport.RetakeGroups.Count == 0)
+        {
+            RetakeQuickBox.Text = "Chưa có học sinh nào trong diện thi lại ở học kỳ này.";
+        }
+        else
+        {
+            var lines = new List<string>();
+            foreach (var grp in semReport.RetakeGroups)
+            {
+                lines.Add($"{grp.RomanIndex}. {grp.Subject.Name} ({grp.Students.Count} HS):");
+                foreach (var (st, gr) in grp.Students)
+                {
+                    lines.Add($"   - {st.StudentCode} | {st.FullName} ({st.BirthDate}) — KT: {gr.TestAverage?.ToString("0.#") ?? "-"}, Thi: {gr.Exam1?.ToString("0.#") ?? "-"}, TK: {gr.Summary1?.ToString("0.#") ?? "-"}");
+                }
+            }
+            RetakeQuickBox.Text = string.Join(Environment.NewLine, lines);
+        }
+    }
+
+    private void OnSubjectSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressEvents) return;
+        if (SubjectCombo.SelectedItem is SubjectModule sub)
+        {
+            _shell.SelectedSubject = sub;
+            LoadActiveSubjectIntoGrid();
+        }
+    }
+
+    private void OnAddSubjectClick(object sender, RoutedEventArgs e)
+    {
+        var sc = _shell.SelectedClass;
+        if (sc is null) return;
+
+        var newSub = new SubjectModule
+        {
+            Name = $"Môn học / Mô đun {sc.Subjects.Count + 1}",
+            Semester = _shell.SelectedSubject?.Semester ?? "Học kỳ I (Năm thứ nhất)",
+            Credits = 3,
+            TestWeight = _shell.SettingsService.Current.TestWeight,
+            ExamWeight = _shell.SettingsService.Current.ExamWeight
+        };
+        sc.Subjects.Add(newSub);
+        _shell.SelectedSubject = newSub;
+        _shell.SaveWorkspace();
+        ReloadSubjectsAndRows();
+    }
+
+    private void OnDeleteSubjectClick(object sender, RoutedEventArgs e)
+    {
+        var sc = _shell.SelectedClass;
+        var sub = _shell.SelectedSubject;
+        if (sc is null || sub is null) return;
+
+        if (MessageBox.Show($"Xóa môn '{sub.Name}' và bảng điểm của môn này?", "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        sc.Subjects.Remove(sub);
+        _shell.SelectedSubject = sc.Subjects.FirstOrDefault();
+        _shell.SaveWorkspace();
+        ReloadSubjectsAndRows();
+    }
+
+    private void OnImportFile1QuickClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Chọn File 1 - Bảng điểm chi tiết môn học (.xlsx; .xls; .csv)",
+            Filter = "Excel & CSV (*.xlsx;*.xls;*.csv)|*.xlsx;*.xls;*.csv|Tất cả (*.*)|*.*",
+            Multiselect = true
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        var sem = _shell.SelectedSubject?.Semester;
+        var res = _shell.ImportService.ImportFiles(_shell.Workspace, dlg.FileNames, sem);
+        _shell.SaveWorkspace();
+        ReloadSubjectsAndRows();
+        _shell.StatusText = $"Đã nạp {res.ImportedGradeRecords} dòng điểm từ {dlg.FileNames.Length} tệp.";
+    }
+
+    private void OnSubjectMetaChanged(object sender, RoutedEventArgs e)
+    {
+        if (_suppressEvents || _shell.SelectedSubject is null) return;
+        var sub = _shell.SelectedSubject;
+        sub.Name = SubNameBox.Text.Trim();
+        if (double.TryParse(SubCreditsBox.Text.Trim().Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out var cr) && cr > 0)
+            sub.Credits = cr;
+
+        var hrParts = SubHoursBox.Text.Split('/');
+        if (hrParts.Length >= 1 && int.TryParse(hrParts[0].Trim(), out var th)) sub.TotalHours = th;
+        if (hrParts.Length >= 2 && int.TryParse(hrParts[1].Trim(), out var lt)) sub.TheoryHours = lt;
+        if (hrParts.Length >= 3 && int.TryParse(hrParts[2].Trim(), out var pr)) sub.PracticeHours = pr;
+
+        sub.TeacherName = SubTeacherBox.Text.Trim();
+        sub.ExamDate = SubExamDateBox.Text.Trim();
+        sub.ExamRoom = SubExamRoomBox.Text.Trim();
+        _shell.SaveWorkspace();
+        SubjectCombo.Items.Refresh();
+        RefreshLiveStatsAndSemesterPanel();
+    }
+
+    private void OnSubjectSemesterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressEvents || _shell.SelectedSubject is null) return;
+        if (SubSemesterCombo.SelectedItem is ComboBoxItem item)
+        {
+            _shell.SelectedSubject.Semester = item.Content?.ToString() ?? "Học kỳ I (Năm thứ nhất)";
+            _shell.SaveWorkspace();
+            SubjectCombo.Items.Refresh();
+            RefreshLiveStatsAndSemesterPanel();
+        }
+    }
+
+    private void OnExamModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressEvents || _shell.SelectedSubject is null) return;
+        _shell.SelectedSubject.ExamMode = (SubjectExamMode)Math.Max(0, SubExamModeCombo.SelectedIndex);
+        if (_shell.SelectedSubject.ExamMode is SubjectExamMode.WrittenAndOral or SubjectExamMode.Internship)
+            ShowSpecialScoreColsCheck.IsChecked = true;
+        UpdateColumnVisibility();
+        foreach (var row in _rows) row.Recalc();
+        _shell.SaveWorkspace();
+    }
+
+    private void OnToggleColumnGroups(object sender, RoutedEventArgs e) => UpdateColumnVisibility();
+
+    private void UpdateColumnVisibility()
+    {
+        var roomVis = ShowExamRoomColsCheck.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        ColSbd.Visibility = roomVis;
+        ColSheets.Visibility = roomVis;
+        ColSeal.Visibility = roomVis;
+        ColQuestion.Visibility = roomVis;
+
+        var specVis = ShowSpecialScoreColsCheck.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        ColWritten.Visibility = specVis;
+        ColOral.Visibility = specVis;
+        ColSup.Visibility = specVis;
+        ColEnt.Visibility = specVis;
+    }
+
+    private void OnAutoNumberSbdClick(object sender, RoutedEventArgs e)
+    {
+        ShowExamRoomColsCheck.IsChecked = true;
+        UpdateColumnVisibility();
+
+        int sbd = 1;
+        var cfg = _shell.SettingsService.Current;
+        foreach (var r in _rows)
+        {
+            if (!r.RawStudent.IsWithdrawnOrDropped &&
+                (r.RawGrade.TestAverage is null || GradeCalculator.IsEligibleForExam(r.RawGrade, r.RawStudent, cfg.MinEligibleTestAverage, cfg.MaxAllowedAbsencePercent)))
+            {
+                r.ExamNumber = (sbd++).ToString();
+            }
+            else
+            {
+                r.ExamNumber = string.Empty;
+            }
+        }
+        _shell.SaveWorkspace();
+    }
+
+    private void OnRecalculateAllClick(object sender, RoutedEventArgs e)
+    {
+        foreach (var r in _rows) r.Recalc();
+        _shell.SaveWorkspace();
+    }
+
+    private void OnPasteExamScoresFromClipboardClick(object sender, RoutedEventArgs e)
+    {
+        if (!Clipboard.ContainsText()) return;
+        var lines = Clipboard.GetText()
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+
+        int startIdx = GradesGrid.SelectedIndex >= 0 ? GradesGrid.SelectedIndex : 0;
+        int count = 0;
+        for (int i = 0; i < lines.Length && startIdx + i < _rows.Count; i++)
+        {
+            var firstCell = lines[i].Split('\t')[0].Trim();
+            _rows[startIdx + i].Exam1 = firstCell;
+            count++;
+        }
+        _shell.StatusText = $"Đã dán {count} điểm thi L1 từ Clipboard và tính lại tổng kết môn.";
+    }
+
+    private void OnClearSelectedRowGradeClick(object sender, RoutedEventArgs e)
+    {
+        if (GradesGrid.SelectedItem is StudentGradeRowViewModel row)
+        {
+            row.ClearAllScores();
+            _shell.SaveWorkspace();
+        }
+    }
+
+    private void OnExportFile1Click(object sender, RoutedEventArgs e)
+    {
+        if (_shell.SelectedClass is null || _shell.SelectedSubject is null) return;
+        var dlg = new SaveFileDialog
+        {
+            Title = "Xuất Bảng điểm chi tiết môn học (Chuẩn File 1)",
+            Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+            FileName = $"BangDiemChiTiet_{_shell.SelectedSubject.Name}_{DateTime.Now:yyyyMMdd}.xlsx"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            ExcelImportService.ExportFile1CompatibleExcel(
+                _shell.SelectedClass,
+                _shell.SelectedSubject,
+                dlg.FileName,
+                _shell.SettingsService.Current.DepartmentHeadName,
+                _shell.SelectedSubject.TeacherName);
+            _shell.StatusText = $"Đã xuất File 1: {dlg.FileName}";
+        }
+    }
+
+    private void OnExportFinalGradeExcelClick(object sender, RoutedEventArgs e)
+    {
+        if (_shell.SelectedClass is null || _shell.SelectedSubject is null) return;
+        var kind = _shell.SelectedSubject.ExamMode == SubjectExamMode.Internship
+            ? BuiltInTemplateKind.DiemTongKetThucTap
+            : BuiltInTemplateKind.DiemTongKetMonHoc;
+
+        var dlg = new SaveFileDialog
+        {
+            Title = "Xuất Điểm tổng kết môn học / mô đun (.xlsx)",
+            Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+            FileName = $"DiemTongKet_{_shell.SelectedSubject.Name}_{DateTime.Now:yyyyMMdd}.xlsx"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            BuiltInReportEngine.ExportToExcel(kind, _shell.SelectedClass, _shell.SelectedSubject, _shell.SelectedSubject.Semester, _shell.SettingsService.Current, dlg.FileName);
+            _shell.StatusText = $"Đã xuất bảng điểm tổng kết ra: {dlg.FileName}";
+        }
+    }
+
+    private void OnPrintGradeSheetClick(object sender, RoutedEventArgs e)
+    {
+        if (_shell.SelectedClass is null || _shell.SelectedSubject is null) return;
+        var kind = _shell.SelectedSubject.ExamMode == SubjectExamMode.Internship
+            ? BuiltInTemplateKind.DiemTongKetThucTap
+            : BuiltInTemplateKind.DiemTongKetMonHoc;
+
+        var doc = BuiltInReportEngine.BuildDocument(kind, _shell.SelectedClass, _shell.SelectedSubject, _shell.SelectedSubject.Semester, _shell.SettingsService.Current);
+        var win = new PrintPreviewWindow(doc) { Owner = Window.GetWindow(this) };
+        win.ShowDialog();
+    }
+}

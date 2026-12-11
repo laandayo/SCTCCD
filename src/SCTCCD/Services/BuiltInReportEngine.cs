@@ -1,0 +1,870 @@
+using System.Data;
+using ClosedXML.Excel;
+using SCTCCD.Models;
+using SCTCCD.Settings;
+
+namespace SCTCCD.Services;
+
+public enum BuiltInTemplateKind
+{
+    TrichNgangTrungCap = 0,          // Sheet 1 File 2: Danh sách trích ngang
+    TrungTuyenBienCheLop = 1,        // Sheet 2 File 2: Danh sách trúng tuyển biên chế lớp
+    XetDieuKienDuThi = 2,            // Sheet 3 File 2: Xét điều kiện dự thi kết thúc MH/MĐ
+    DanhSachDuThiViet = 3,           // Sheet 4 File 2: Danh sách dự thi viết (SBD, Số tờ, Phách)
+    DanhSachDuThiVanDap = 4,         // Sheet 8 & 9 File 2: Danh sách dự thi vấn đáp / thực hành (Đề số, Điểm số, Điểm chữ)
+    PhieuTongHopDiemThi = 5,         // Sheet 7 File 2: Phiếu tổng hợp điểm thi (Viết + Vấn đáp)
+    DiemTongKetMonHoc = 6,           // Sheet 5 & 6 File 2: Điểm tổng kết môn học / mô đun (0,4*TBKT + 0,6*Thi)
+    DiemTongKetThucTap = 7,          // Sheet 14 File 2: Điểm tổng kết môn Thực tập (GVHD + Doanh nghiệp)
+    BangTongHopKetQuaHocKy = 8,      // Sheet 10, 11, 12 File 2: Bảng tổng hợp kết quả học tập - rèn luyện + Thống kê XLHT
+    DanhSachThiLaiHocKy = 9,         // Sheet 13 File 2: Danh sách học sinh thi lại theo học kỳ (nhóm I, II, III...)
+    BangDiemChiTietFile1 = 10,       // Chuẩn File 1 phần mềm trường
+    HoSoSinhVienFile3 = 11           // Chuẩn File 3 phần mềm trường
+}
+
+public sealed record BuiltInTemplateDescriptor(
+    BuiltInTemplateKind Kind,
+    string Title,
+    string Category,
+    string Description,
+    bool RequiresSubject,
+    bool IsLandscape);
+
+public sealed record SignatureBlock(string Title, string Subtitle, string PersonName);
+
+public sealed class GeneratedReportDocument
+{
+    public string GoverningBody { get; init; } = string.Empty;
+    public string SchoolName { get; init; } = string.Empty;
+    public string ReportTitle { get; init; } = string.Empty;
+    public List<string> SubtitleLines { get; init; } = [];
+    public DataTable Table { get; init; } = new();
+    public List<string> FooterNotes { get; init; } = [];
+    public string SignDateText { get; init; } = string.Empty;
+    public List<SignatureBlock> Signatures { get; init; } = [];
+    public bool IsLandscape { get; init; }
+}
+
+public static class BuiltInReportEngine
+{
+    public static IReadOnlyList<BuiltInTemplateDescriptor> Catalog { get; } =
+    [
+        new(BuiltInTemplateKind.TrichNgangTrungCap,
+            "1. Danh sách trích ngang học sinh / sinh viên",
+            "Hồ sơ & Biên chế lớp",
+            "Trích ngang đầy đủ thông tin cá nhân, hộ khẩu, phụ huynh, hồ sơ nộp, đối tượng tốt nghiệp & CBTS (Sheet 1 - File 2).",
+            RequiresSubject: false, IsLandscape: true),
+
+        new(BuiltInTemplateKind.TrungTuyenBienCheLop,
+            "2. Danh sách học sinh trúng tuyển biên chế lớp",
+            "Hồ sơ & Biên chế lớp",
+            "Biểu mẫu kèm theo Quyết định biên chế lớp của Hiệu trưởng (Sheet 2 - File 2).",
+            RequiresSubject: false, IsLandscape: false),
+
+        new(BuiltInTemplateKind.XetDieuKienDuThi,
+            "3. Danh sách kết quả xét điều kiện dự thi kết thúc MH/MĐ",
+            "Tổ chức thi & Chấm thi",
+            "Tổng hợp điểm ĐKTTX (HS1), ĐKTĐK (HS2), TBKT, % giờ vắng và tự động xét Đủ / Không đủ điều kiện dự thi (Sheet 3 - File 2).",
+            RequiresSubject: true, IsLandscape: true),
+
+        new(BuiltInTemplateKind.DanhSachDuThiViet,
+            "4. Danh sách học sinh dự thi KT MH/MĐ (Thi Viết / Tự luận)",
+            "Tổ chức thi & Chấm thi",
+            "Danh sách phòng thi có SBD, Số tờ giấy thi, Ký tên, Số phách & thống kê dự thi/vắng thi (Sheet 4 - File 2).",
+            RequiresSubject: true, IsLandscape: false),
+
+        new(BuiltInTemplateKind.DanhSachDuThiVanDap,
+            "5. Danh sách học sinh dự thi KT MH/MĐ (Vấn đáp / Thực hành)",
+            "Tổ chức thi & Chấm thi",
+            "Danh sách thi Vấn đáp / Thực hành có Đề số, Ký tên, Điểm số & tự động đọc Điểm chữ (Sheet 8 & 9 - File 2).",
+            RequiresSubject: true, IsLandscape: false),
+
+        new(BuiltInTemplateKind.PhieuTongHopDiemThi,
+            "6. Phiếu tổng hợp điểm thi (Viết + Vấn đáp)",
+            "Tổ chức thi & Chấm thi",
+            "Tổng hợp điểm thành phần Viết + Vấn đáp cho các môn thi kết hợp như Tiếng Anh (Sheet 7 - File 2).",
+            RequiresSubject: true, IsLandscape: false),
+
+        new(BuiltInTemplateKind.DiemTongKetMonHoc,
+            "7. Điểm tổng kết môn học / mô đun (0,4*TBKT + 0,6*Thi)",
+            "Tổng kết môn & Học kỳ",
+            "Bảng điểm tổng kết chính thức của môn học/mô đun có đầy đủ chữ ký Người lập, Phòng ĐT, Trưởng khoa, GV (Sheet 5 & 6 - File 2).",
+            RequiresSubject: true, IsLandscape: false),
+
+        new(BuiltInTemplateKind.DiemTongKetThucTap,
+            "8. Điểm tổng kết môn Thực tập trải nghiệm / Doanh nghiệp",
+            "Tổng kết môn & Học kỳ",
+            "Tổng hợp Điểm GV hướng dẫn chấm + Điểm Doanh nghiệp chấm -> Điểm tổng kết thực tập (Sheet 14 - File 2).",
+            RequiresSubject: true, IsLandscape: false),
+
+        new(BuiltInTemplateKind.BangTongHopKetQuaHocKy,
+            "9. Bảng tổng hợp kết quả học tập - rèn luyện (Theo Học kỳ / Toàn khóa)",
+            "Tổng kết môn & Học kỳ",
+            "Tổng hợp toàn bộ các môn trong học kỳ (KT, Thi L1/L2, Đ.MH L1/L2), tính TBC học tập theo tín chỉ, xếp loại & bảng thống kê tỷ lệ % XS/Giỏi/Khá/TB/Yếu (Sheet 10–12 - File 2).",
+            RequiresSubject: false, IsLandscape: true),
+
+        new(BuiltInTemplateKind.DanhSachThiLaiHocKy,
+            "10. Danh sách học sinh thi lại theo Học kỳ",
+            "Tổng kết môn & Học kỳ",
+            "Tự động lọc và gom nhóm theo từng môn học (I, II, III...) các học sinh phải thi lại trong học kỳ (Sheet 13 - File 2).",
+            RequiresSubject: false, IsLandscape: false),
+
+        new(BuiltInTemplateKind.BangDiemChiTietFile1,
+            "11. Bảng điểm chi tiết môn học (Định dạng chuẩn File 1)",
+            "Đồng bộ phần mềm trường",
+            "Xuất đúng cấu trúc 24 cột (Mark11..Mark211, TestAverage, Exam1/2, Summary1/2) tương thích ngược 100% với File 1.",
+            RequiresSubject: true, IsLandscape: true),
+
+        new(BuiltInTemplateKind.HoSoSinhVienFile3,
+            "12. Hồ sơ sinh viên tổng hợp 51 cột (Định dạng chuẩn File 3)",
+            "Đồng bộ phần mềm trường",
+            "Xuất toàn bộ 51 trường thông tin hồ sơ sinh viên tương thích ngược 100% với File 3.",
+            RequiresSubject: false, IsLandscape: true)
+    ];
+
+    public static GeneratedReportDocument BuildDocument(
+        BuiltInTemplateKind kind,
+        SchoolClass schoolClass,
+        SubjectModule? subject,
+        string? semester,
+        AppSettings settings)
+    {
+        var now = DateTime.Now;
+        var signDate = $"{settings.ProvinceName}, ngày {now:dd} tháng {now:MM} năm {now:yyyy}";
+        var activeSubject = subject ?? schoolClass.Subjects.FirstOrDefault();
+
+        return kind switch
+        {
+            BuiltInTemplateKind.TrichNgangTrungCap => BuildTrichNgang(schoolClass, settings, signDate),
+            BuiltInTemplateKind.TrungTuyenBienCheLop => BuildBienCheLop(schoolClass, settings, signDate),
+            BuiltInTemplateKind.XetDieuKienDuThi => BuildXetDieuKien(schoolClass, activeSubject, settings, signDate),
+            BuiltInTemplateKind.DanhSachDuThiViet => BuildDuThiViet(schoolClass, activeSubject, settings, signDate),
+            BuiltInTemplateKind.DanhSachDuThiVanDap => BuildDuThiVanDap(schoolClass, activeSubject, settings, signDate),
+            BuiltInTemplateKind.PhieuTongHopDiemThi => BuildPhieuTongHopThi(schoolClass, activeSubject, settings, signDate),
+            BuiltInTemplateKind.DiemTongKetMonHoc => BuildDiemTongKetMon(schoolClass, activeSubject, settings, signDate),
+            BuiltInTemplateKind.DiemTongKetThucTap => BuildDiemThucTap(schoolClass, activeSubject, settings, signDate),
+            BuiltInTemplateKind.BangTongHopKetQuaHocKy => BuildTongHopHocKy(schoolClass, semester, settings, signDate),
+            BuiltInTemplateKind.DanhSachThiLaiHocKy => BuildDanhSachThiLai(schoolClass, semester, settings, signDate),
+            BuiltInTemplateKind.BangDiemChiTietFile1 => BuildFile1Preview(schoolClass, activeSubject, settings, signDate),
+            BuiltInTemplateKind.HoSoSinhVienFile3 => BuildFile3Preview(schoolClass, settings, signDate),
+            _ => BuildBienCheLop(schoolClass, settings, signDate)
+        };
+    }
+
+    public static void ExportToExcel(
+        BuiltInTemplateKind kind,
+        SchoolClass schoolClass,
+        SubjectModule? subject,
+        string? semester,
+        AppSettings settings,
+        string outputPath)
+    {
+        var activeSub = subject ?? schoolClass.Subjects.FirstOrDefault();
+        if (kind == BuiltInTemplateKind.BangDiemChiTietFile1 && activeSub is not null)
+        {
+            ExcelImportService.ExportFile1CompatibleExcel(schoolClass, activeSub, outputPath, settings.DepartmentHeadName, activeSub.TeacherName);
+            return;
+        }
+        if (kind == BuiltInTemplateKind.HoSoSinhVienFile3)
+        {
+            ExcelImportService.ExportFile3CompatibleExcel(schoolClass, outputPath);
+            return;
+        }
+
+        using var wb = new XLWorkbook();
+        var doc = BuildDocument(kind, schoolClass, activeSub, semester, settings);
+        WriteReportDocumentToWorksheet(wb, GetShortSheetName(kind), doc);
+        wb.SaveAs(outputPath);
+    }
+
+    public static void ExportAllInOneWorkbookFile2(
+        SchoolClass schoolClass,
+        string? semester,
+        AppSettings settings,
+        string outputPath)
+    {
+        using var wb = new XLWorkbook();
+        var activeSub = schoolClass.Subjects.FirstOrDefault();
+
+        // Xuất đầy đủ bộ Sheet giống hệt File 2 vào chung 1 cuốn sổ điểm Excel!
+        BuiltInTemplateKind[] coreSheets =
+        [
+            BuiltInTemplateKind.TrichNgangTrungCap,
+            BuiltInTemplateKind.TrungTuyenBienCheLop,
+            BuiltInTemplateKind.XetDieuKienDuThi,
+            BuiltInTemplateKind.DanhSachDuThiViet,
+            BuiltInTemplateKind.DanhSachDuThiVanDap,
+            BuiltInTemplateKind.PhieuTongHopDiemThi,
+            BuiltInTemplateKind.DiemTongKetMonHoc,
+            BuiltInTemplateKind.DiemTongKetThucTap,
+            BuiltInTemplateKind.BangTongHopKetQuaHocKy,
+            BuiltInTemplateKind.DanhSachThiLaiHocKy
+        ];
+
+        foreach (var k in coreSheets)
+        {
+            var doc = BuildDocument(k, schoolClass, activeSub, semester, settings);
+            WriteReportDocumentToWorksheet(wb, GetShortSheetName(k), doc);
+        }
+
+        wb.SaveAs(outputPath);
+    }
+
+    public static void WriteReportDocumentToWorksheet(XLWorkbook wb, string sheetName, GeneratedReportDocument doc)
+    {
+        var safeName = sheetName.Length > 31 ? sheetName[..31] : sheetName;
+        var ws = wb.Worksheets.Add(safeName);
+        ws.Style.Font.FontName = "Times New Roman";
+        ws.Style.Font.FontSize = 11;
+
+        int colCount = Math.Max(6, doc.Table.Columns.Count);
+        int halfCol = Math.Max(3, colCount / 2);
+
+        // Quốc hiệu & Cơ quan chủ quản
+        ws.Cell(1, 1).Value = doc.GoverningBody;
+        ws.Range(1, 1, 1, halfCol).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        ws.Cell(2, 1).Value = doc.SchoolName;
+        ws.Cell(2, 1).Style.Font.Bold = true;
+        ws.Range(2, 1, 2, halfCol).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+        ws.Cell(1, halfCol + 1).Value = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM";
+        ws.Cell(1, halfCol + 1).Style.Font.Bold = true;
+        ws.Range(1, halfCol + 1, 1, colCount).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+        ws.Cell(2, halfCol + 1).Value = "Độc lập - Tự do - Hạnh phúc";
+        ws.Cell(2, halfCol + 1).Style.Font.Bold = true;
+        ws.Cell(2, halfCol + 1).Style.Font.Underline = XLFontUnderlineValues.Single;
+        ws.Range(2, halfCol + 1, 2, colCount).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+        int row = 4;
+        ws.Cell(row, 1).Value = doc.ReportTitle;
+        ws.Cell(row, 1).Style.Font.Bold = true;
+        ws.Cell(row, 1).Style.Font.FontSize = 13;
+        ws.Range(row, 1, row, colCount).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        row++;
+
+        foreach (var subLine in doc.SubtitleLines)
+        {
+            ws.Cell(row, 1).Value = subLine;
+            ws.Cell(row, 1).Style.Font.Bold = true;
+            ws.Range(row, 1, row, colCount).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            row++;
+        }
+
+        row++; // khoảng trống trước bảng
+        int headerRow = row;
+        for (int c = 0; c < doc.Table.Columns.Count; c++)
+        {
+            var cell = ws.Cell(headerRow, c + 1);
+            cell.Value = doc.Table.Columns[c].ColumnName;
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#F1F5F9");
+            cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            cell.Style.Alignment.WrapText = true;
+        }
+        ws.Row(headerRow).Height = 28;
+        row++;
+
+        foreach (DataRow dr in doc.Table.Rows)
+        {
+            bool isGroupHeader = dr[0]?.ToString() is { Length: > 0 } s0 && IsRomanHeader(s0) && string.IsNullOrWhiteSpace(dr[Math.Min(2, doc.Table.Columns.Count - 1)]?.ToString());
+            for (int c = 0; c < doc.Table.Columns.Count; c++)
+            {
+                var raw = dr[c]?.ToString() ?? string.Empty;
+                var cell = ws.Cell(row, c + 1);
+                if (double.TryParse(raw, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var num) &&
+                    !doc.Table.Columns[c].ColumnName.Contains("Điện thoại", StringComparison.OrdinalIgnoreCase) &&
+                    !doc.Table.Columns[c].ColumnName.Contains("Mã", StringComparison.OrdinalIgnoreCase))
+                {
+                    cell.Value = num;
+                }
+                else
+                {
+                    cell.Value = raw;
+                }
+
+                if (isGroupHeader)
+                    cell.Style.Font.Bold = true;
+            }
+            row++;
+        }
+
+        int lastTableRow = Math.Max(headerRow, row - 1);
+        var tblRange = ws.Range(headerRow, 1, lastTableRow, doc.Table.Columns.Count);
+        tblRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        tblRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+
+        row++;
+        foreach (var note in doc.FooterNotes)
+        {
+            ws.Cell(row, 1).Value = note;
+            ws.Cell(row, 1).Style.Font.Italic = note.StartsWith("-") || note.StartsWith("Chú ý");
+            ws.Range(row, 1, row, colCount).Merge();
+            row++;
+        }
+
+        if (!string.IsNullOrWhiteSpace(doc.SignDateText))
+        {
+            ws.Cell(row, Math.Max(1, colCount - 3)).Value = doc.SignDateText;
+            ws.Cell(row, Math.Max(1, colCount - 3)).Style.Font.Italic = true;
+            ws.Range(row, Math.Max(1, colCount - 3), row, colCount).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            row++;
+        }
+
+        if (doc.Signatures.Count > 0)
+        {
+            int blockWidth = Math.Max(1, colCount / doc.Signatures.Count);
+            for (int i = 0; i < doc.Signatures.Count; i++)
+            {
+                int cStart = i * blockWidth + 1;
+                int cEnd = (i == doc.Signatures.Count - 1) ? colCount : Math.Min(colCount, cStart + blockWidth - 1);
+                var sig = doc.Signatures[i];
+
+                ws.Cell(row, cStart).Value = sig.Title;
+                ws.Cell(row, cStart).Style.Font.Bold = true;
+                ws.Range(row, cStart, row, cEnd).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+                ws.Cell(row + 1, cStart).Value = sig.Subtitle;
+                ws.Cell(row + 1, cStart).Style.Font.Italic = true;
+                ws.Range(row + 1, cStart, row + 1, cEnd).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+                if (!string.IsNullOrWhiteSpace(sig.PersonName))
+                {
+                    ws.Cell(row + 5, cStart).Value = sig.PersonName;
+                    ws.Cell(row + 5, cStart).Style.Font.Bold = true;
+                    ws.Range(row + 5, cStart, row + 5, cEnd).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                }
+            }
+        }
+
+        ws.Columns().AdjustToContents(4, lastTableRow);
+        foreach (var col in ws.ColumnsUsed())
+        {
+            if (col.Width > 38) col.Width = 38;
+            if (col.Width < 5) col.Width = 5.5;
+        }
+
+        ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+        ws.PageSetup.PageOrientation = doc.IsLandscape ? XLPageOrientation.Landscape : XLPageOrientation.Portrait;
+        ws.PageSetup.FitToPages(1, 0);
+    }
+
+    private static bool IsRomanHeader(string val)
+        => val is "I" or "II" or "III" or "IV" or "V" or "VI" or "VII" or "VIII" or "IX" or "X";
+
+    private static string GetShortSheetName(BuiltInTemplateKind kind) => kind switch
+    {
+        BuiltInTemplateKind.TrichNgangTrungCap => "1_TrichNgang",
+        BuiltInTemplateKind.TrungTuyenBienCheLop => "2_BienCheLop",
+        BuiltInTemplateKind.XetDieuKienDuThi => "3_XetDKDuThi",
+        BuiltInTemplateKind.DanhSachDuThiViet => "4_DSDuThi_Viet",
+        BuiltInTemplateKind.DanhSachDuThiVanDap => "5_DSDuThi_VanDap",
+        BuiltInTemplateKind.PhieuTongHopDiemThi => "6_PhieuTHDiemThi",
+        BuiltInTemplateKind.DiemTongKetMonHoc => "7_DiemTongKetMon",
+        BuiltInTemplateKind.DiemTongKetThucTap => "8_DiemThucTap",
+        BuiltInTemplateKind.BangTongHopKetQuaHocKy => "9_TongHopHocKy",
+        BuiltInTemplateKind.DanhSachThiLaiHocKy => "10_DSThiLai",
+        BuiltInTemplateKind.BangDiemChiTietFile1 => "File1_ChiTiet",
+        BuiltInTemplateKind.HoSoSinhVienFile3 => "File3_HoSo",
+        _ => "BaoCao"
+    };
+
+    private static GeneratedReportDocument BuildTrichNgang(SchoolClass sc, AppSettings settings, string signDate)
+    {
+        var dt = CreateTable("TT", "Mã SV", "Họ đệm", "Tên", "Giới tính", "Ngày sinh", "Dân tộc", "Điện thoại",
+            "Hộ khẩu thường trú", "Họ tên mẹ", "Họ tên cha", "Hệ TN", "Nơi tốt nghiệp", "Năm TN", "CBTS", "Trạng thái", "Ghi chú");
+
+        int tt = 1;
+        foreach (var s in sc.Students)
+        {
+            dt.Rows.Add(tt++, s.StudentCode, s.FirstName, s.LastName, s.Gender, s.BirthDate, s.Ethnicity, s.Phone,
+                s.PermanentAddress, s.MotherName, s.FatherName, s.GraduationSystem, s.HighSchoolName, s.GraduationYear,
+                s.AdmissionsOfficer, s.Status, s.Note);
+        }
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = $"DANH SÁCH TRÍCH NGANG {sc.EducationLevel.ToUpperInvariant()}",
+            SubtitleLines = [$"Lớp: {sc.Name} — Khóa học: {sc.AcademicYears}"],
+            Table = dt,
+            FooterNotes = [$"Tổng số: {sc.Students.Count} học sinh/sinh viên."],
+            SignDateText = signDate,
+            Signatures =
+            [
+                new("NGƯỜI LẬP BIỂU", "(Ký, ghi rõ họ tên)", settings.CompilerName),
+                new("PHÒNG ĐÀO TẠO", "(Ký, ghi rõ họ tên)", settings.TrainingHeadName)
+            ],
+            IsLandscape = true
+        };
+    }
+
+    private static GeneratedReportDocument BuildBienCheLop(SchoolClass sc, AppSettings settings, string signDate)
+    {
+        var dt = CreateTable("TT", "Mã số HS, SV", "Họ đệm", "Tên", "Ngày sinh", "Phái", "Dân tộc", "Hộ khẩu thường trú", "Hệ tốt nghiệp", "Ngành học", "Ghi chú");
+        int tt = 1;
+        foreach (var s in sc.Students)
+        {
+            dt.Rows.Add(tt++, s.StudentCode, s.FirstName, s.LastName, s.BirthDate, s.Gender, s.Ethnicity,
+                s.PermanentAddress, s.GraduationSystem, sc.MajorName, s.Note);
+        }
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = "DANH SÁCH HỌC SINH TRÚNG TUYỂN BIÊN CHẾ LỚP",
+            SubtitleLines =
+            [
+                $"LỚP: {sc.Name.ToUpperInvariant()}",
+                $"(Ban hành kèm theo Quyết định số: {sc.DecisionNumber} ngày {sc.DecisionDate} của Hiệu trưởng {settings.SchoolName})"
+            ],
+            Table = dt,
+            FooterNotes = [$"Cộng: {sc.Students.Count} học sinh."],
+            SignDateText = signDate,
+            Signatures =
+            [
+                new("", "", ""),
+                new("HIỆU TRƯỞNG", "(Ký, đóng dấu)", settings.PrincipalName)
+            ],
+            IsLandscape = false
+        };
+    }
+
+    private static GeneratedReportDocument BuildXetDieuKien(SchoolClass sc, SubjectModule? sub, AppSettings settings, string signDate)
+    {
+        var dt = CreateTable("STT", "Mã số HS,SV", "Họ đệm", "Tên", "Năm sinh",
+            "HS1 (1)", "HS1 (2)", "HS1 (3)", "HS2 (1)", "HS2 (2)", "HS2 (3)", "HS2 (4)",
+            "ĐIỂM TB KT", "Giờ vắng (%)", "Điều kiện dự thi kết thúc MH/MĐ", "Ghi chú");
+
+        int stt = 1;
+        int eligibleCount = 0;
+        foreach (var s in sc.Students)
+        {
+            var g = FindGrade(sub, s.StudentCode);
+            var label = GradeCalculator.GetEligibilityLabel(g, s, settings.MinEligibleTestAverage, settings.MaxAllowedAbsencePercent);
+            if (label == "Đủ điều kiện") eligibleCount++;
+
+            dt.Rows.Add(stt++, s.StudentCode, s.FirstName, s.LastName, s.BirthYear,
+                Fmt(g.Mark11), Fmt(g.Mark12), Fmt(g.Mark13),
+                Fmt(g.Mark21), Fmt(g.Mark22), Fmt(g.Mark23), Fmt(g.Mark24),
+                Fmt(g.TestAverage), g.AbsencePercent > 0 ? Fmt(g.AbsencePercent) : "",
+                label, FirstNonEmpty(g.Note, s.Note));
+        }
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = "DANH SÁCH KẾT QUẢ XÉT ĐIỀU KIỆN DỰ THI KẾT THÚC MH/MĐ",
+            SubtitleLines =
+            [
+                $"Tên Môn học/mô đun: {sub?.Name ?? "..."}   |   Lớp: {sc.Name}",
+                $"Số tín chỉ: {sub?.Credits ?? 0}   |   Số giờ: {sub?.TotalHours ?? 0} (LT: {sub?.TheoryHours ?? 0}; TH: {sub?.PracticeHours ?? 0})   |   GV bộ môn: {sub?.TeacherName ?? "..."}"
+            ],
+            Table = dt,
+            FooterNotes =
+            [
+                $"Tổng số: {sc.Students.Count} HS — Đủ điều kiện dự thi: {eligibleCount} HS — Không đủ điều kiện: {sc.Students.Count - eligibleCount} HS.",
+                "Chú ý: Đủ điều kiện dự thi ghi 'Đủ điều kiện'; Không đủ điều kiện dự thi ghi 'Không đủ điều kiện'."
+            ],
+            SignDateText = signDate,
+            Signatures =
+            [
+                new("GIẢNG VIÊN GIẢNG DẠY", "(Ký và ghi rõ họ tên)", sub?.TeacherName ?? ""),
+                new("TRƯỞNG KHOA", "(Ký và ghi rõ họ tên)", settings.DepartmentHeadName)
+            ],
+            IsLandscape = true
+        };
+    }
+
+    private static GeneratedReportDocument BuildDuThiViet(SchoolClass sc, SubjectModule? sub, AppSettings settings, string signDate)
+    {
+        var dt = CreateTable("TT", "SBD", "Mã số HS, SV", "Họ đệm", "Tên", "Ngày sinh", "Số tờ giấy thi", "Ký tên", "Số phách", "Ghi chú");
+        var activeStudents = sc.Students.Where(s => !s.IsWithdrawnOrDropped).ToList();
+
+        int tt = 1;
+        foreach (var s in activeStudents)
+        {
+            var g = FindGrade(sub, s.StudentCode);
+            int sbd = g.ExamNumber ?? tt;
+            dt.Rows.Add(tt, sbd, s.StudentCode, s.FirstName, s.LastName, s.BirthDate, g.PaperSheets, "", g.SealCode, g.Note);
+            tt++;
+        }
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN",
+            SubtitleLines =
+            [
+                $"Tên MH/MĐ: {sub?.Name ?? "..."}   |   {sub?.Semester ?? "Học kỳ I"}",
+                $"Lớp: {sc.Name}   |   Khóa học: {sc.AcademicYears}",
+                $"Ngày thi KT: {FirstNonEmpty(sub?.ExamDate, "..../..../20...")}   |   Địa điểm: {FirstNonEmpty(sub?.ExamRoom, "Phòng thi ...")}"
+            ],
+            Table = dt,
+            FooterNotes =
+            [
+                $"Ghi chú: Danh sách gồm {activeStudents.Count} học sinh.   Số bài: ........   Số tờ giấy thi: ........",
+                "Số dự thi là: ........ học sinh.   Số vắng dự thi là: ........ học sinh."
+            ],
+            SignDateText = signDate,
+            Signatures =
+            [
+                new("PHÒNG ĐÀO TẠO", "(Ký, ghi rõ họ tên)", settings.TrainingHeadName),
+                new("CÁN BỘ COI THI 1", "(Ký, ghi rõ họ tên)", ""),
+                new("CÁN BỘ COI THI 2", "(Ký, ghi rõ họ tên)", "")
+            ],
+            IsLandscape = false
+        };
+    }
+
+    private static GeneratedReportDocument BuildDuThiVanDap(SchoolClass sc, SubjectModule? sub, AppSettings settings, string signDate)
+    {
+        var dt = CreateTable("TT", "SBD", "Mã số HS,SV", "Họ đệm", "Tên", "Ngày sinh", "Đề số", "Ký tên", "Điểm (Số)", "Điểm (Chữ)", "Ghi chú");
+        var activeStudents = sc.Students.Where(s => !s.IsWithdrawnOrDropped).ToList();
+
+        int tt = 1;
+        foreach (var s in activeStudents)
+        {
+            var g = FindGrade(sub, s.StudentCode);
+            var score = g.OralScore ?? g.Exam1;
+            dt.Rows.Add(tt, g.ExamNumber ?? tt, s.StudentCode, s.FirstName, s.LastName, s.BirthDate,
+                g.QuestionCode, "", Fmt(score), GradeCalculator.ScoreToVietnameseWords(score), g.Note);
+            tt++;
+        }
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN (VẤN ĐÁP / THỰC HÀNH)",
+            SubtitleLines =
+            [
+                $"Tên MH/MĐ: {sub?.Name ?? "..."}   |   {sub?.Semester ?? "Học kỳ I"}",
+                $"Lớp: {sc.Name}   |   Khóa học: {sc.AcademicYears}",
+                $"Ngày thi KT: {FirstNonEmpty(sub?.ExamDate, "..../..../20...")}   |   Địa điểm: {FirstNonEmpty(sub?.ExamRoom, "Phòng TH")}"
+            ],
+            Table = dt,
+            FooterNotes =
+            [
+                $"Ghi chú: Danh sách gồm {activeStudents.Count} học sinh — Số dự thi: ........ học sinh — Số vắng: ........ học sinh."
+            ],
+            SignDateText = signDate,
+            Signatures =
+            [
+                new("CÁN BỘ CHẤM THI 1", "(Ký, ghi rõ họ tên)", ""),
+                new("CÁN BỘ CHẤM THI 2", "(Ký, ghi rõ họ tên)", ""),
+                new("TRƯỞNG KHOA", "(Ký, ghi rõ họ tên)", settings.DepartmentHeadName)
+            ],
+            IsLandscape = false
+        };
+    }
+
+    private static GeneratedReportDocument BuildPhieuTongHopThi(SchoolClass sc, SubjectModule? sub, AppSettings settings, string signDate)
+    {
+        var dt = CreateTable("STT", "SBD", "Mã số HS,SV", "Họ đệm", "Tên", "Ngày sinh", "Điểm Viết", "Điểm Vấn đáp", "Tổng (Điểm thi)", "Ghi chú");
+        var activeStudents = sc.Students.Where(s => !s.IsWithdrawnOrDropped).ToList();
+
+        int stt = 1;
+        foreach (var s in activeStudents)
+        {
+            var g = FindGrade(sub, s.StudentCode);
+            dt.Rows.Add(stt, g.ExamNumber ?? stt, s.StudentCode, s.FirstName, s.LastName, s.BirthDate,
+                Fmt(g.WrittenScore), Fmt(g.OralScore), Fmt(g.Exam1), g.Note);
+            stt++;
+        }
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = $"PHIẾU TỔNG HỢP ĐIỂM THI — {(sub?.Name ?? "MÔN HỌC").ToUpperInvariant()}",
+            SubtitleLines =
+            [
+                $"Lớp: {sc.Name}   |   {sub?.Semester ?? "Học kỳ I"} (Khóa học {sc.AcademicYears})"
+            ],
+            Table = dt,
+            FooterNotes = [$"Tổng số: {activeStudents.Count} học sinh."],
+            SignDateText = signDate,
+            Signatures =
+            [
+                new("TRƯỞNG KHOA", "(Ký, ghi rõ họ tên)", settings.DepartmentHeadName),
+                new("GIÁM KHẢO 1", "(Ký, ghi rõ họ tên)", sub?.TeacherName ?? ""),
+                new("GIÁM KHẢO 2", "(Ký, ghi rõ họ tên)", "")
+            ],
+            IsLandscape = false
+        };
+    }
+
+    private static GeneratedReportDocument BuildDiemTongKetMon(SchoolClass sc, SubjectModule? sub, AppSettings settings, string signDate)
+    {
+        var dt = CreateTable("TT", "Họ đệm", "Tên", "Năm sinh", "SBD", "Phách", "Điểm thi kết thúc MH/MĐ", "Điểm trung bình kiểm tra", "Điểm môn học/Mô đun", "Ghi chú");
+        var activeStudents = sc.Students.Where(s => !s.IsWithdrawnOrDropped).ToList();
+
+        int tt = 1;
+        foreach (var s in activeStudents)
+        {
+            var g = FindGrade(sub, s.StudentCode);
+            dt.Rows.Add(tt, s.FirstName, s.LastName, s.BirthDate, g.ExamNumber ?? tt, g.SealCode,
+                Fmt(g.EffectiveExamScore), Fmt(g.TestAverage), Fmt(g.EffectiveFinalScore), FirstNonEmpty(g.Note, s.Note));
+            tt++;
+        }
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN",
+            SubtitleLines =
+            [
+                $"Lớp: {sc.Name}",
+                $"{sub?.Semester ?? "Học kỳ I"} - Khóa học {sc.AcademicYears}",
+                $"Tên môn học/mô đun: {sub?.Name ?? "..."} — Số tín chỉ: {sub?.Credits ?? 3}"
+            ],
+            Table = dt,
+            FooterNotes =
+            [
+                "Chú ý:",
+                "- Điểm thi do cán bộ Phòng Đào tạo tổng hợp và ghi vào.",
+                "- Điểm TBĐKT (theo hệ số) và điểm MH/MĐ do giáo viên giảng dạy MH/MĐ đó tổng hợp và ghi vào.",
+                "- Điểm MH/MĐ được tính: 0,4 * Điểm TBĐKT + 0,6 * Điểm thi kết thúc MH/MĐ."
+            ],
+            SignDateText = signDate,
+            Signatures =
+            [
+                new("NGƯỜI LẬP", "(Ký, ghi rõ họ tên)", settings.CompilerName),
+                new("PHÒNG ĐÀO TẠO", "(Ký, ghi rõ họ tên)", settings.TrainingHeadName),
+                new("TRƯỞNG KHOA", "(Ký, ghi rõ họ tên)", settings.DepartmentHeadName),
+                new("GV GIẢNG DẠY", "(Ký, ghi rõ họ tên)", sub?.TeacherName ?? "")
+            ],
+            IsLandscape = false
+        };
+    }
+
+    private static GeneratedReportDocument BuildDiemThucTap(SchoolClass sc, SubjectModule? sub, AppSettings settings, string signDate)
+    {
+        var dt = CreateTable("TT", "Họ đệm", "Tên", "Năm sinh", "Điểm GV hướng dẫn chấm", "Điểm doanh nghiệp chấm", "Điểm TK MH/MĐ", "Ghi chú");
+        int tt = 1;
+        foreach (var s in sc.Students)
+        {
+            var g = FindGrade(sub, s.StudentCode);
+            dt.Rows.Add(tt++, s.FirstName, s.LastName, s.BirthDate,
+                Fmt(g.SupervisorScore), Fmt(g.EnterpriseScore), Fmt(g.EffectiveFinalScore), FirstNonEmpty(g.Note, s.Note));
+        }
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN (THỰC TẬP TRẢI NGHIỆM / DOANH NGHIỆP)",
+            SubtitleLines =
+            [
+                $"Lớp: {sc.Name}",
+                $"{sub?.Semester ?? "Học kỳ I"} (Năm học {sc.AcademicYears})",
+                $"Tên môn học/Mô đun: {sub?.Name ?? "Thực tập tham quan trải nghiệm thực tế"} — Số tín chỉ: {sub?.Credits ?? 3}"
+            ],
+            Table = dt,
+            FooterNotes = [$"Danh sách gồm {sc.Students.Count} học sinh."],
+            SignDateText = signDate,
+            Signatures =
+            [
+                new("PHÒNG ĐÀO TẠO", "(Ký, ghi rõ họ tên)", settings.TrainingHeadName),
+                new("TRƯỞNG KHOA", "(Ký, ghi rõ họ tên)", settings.DepartmentHeadName),
+                new("GIÁO VIÊN HƯỚNG DẪN", "(Ký, ghi rõ họ tên)", sub?.TeacherName ?? "")
+            ],
+            IsLandscape = false
+        };
+    }
+
+    private static GeneratedReportDocument BuildTongHopHocKy(SchoolClass sc, string? semester, AppSettings settings, string signDate)
+    {
+        var report = GradeCalculator.BuildSemesterSynthesis(sc, semester);
+        var cols = new List<string> { "TT", "Mã số HS, SV", "Họ đệm", "Tên", "GT", "Năm sinh" };
+
+        foreach (var sub in report.Subjects)
+        {
+            var shortSub = sub.Name.Length > 18 ? sub.Name[..18] : sub.Name;
+            cols.Add($"{shortSub} ({sub.Credits}TC) - KT");
+            cols.Add($"{shortSub} - Thi");
+            cols.Add($"{shortSub} - Đ.MH");
+        }
+
+        cols.AddRange(["TBC học tập", "XL học tập", "XL HK", "TL, HL (ĐVHT)", "Ghi chú"]);
+        var dt = CreateTable(cols.ToArray());
+
+        foreach (var row in report.Rows)
+        {
+            var values = new List<object?>
+            {
+                row.Index,
+                row.Student.StudentCode,
+                row.Student.FirstName,
+                row.Student.LastName,
+                row.Student.Gender,
+                row.Student.BirthDate
+            };
+
+            foreach (var sub in report.Subjects)
+            {
+                row.SubjectGrades.TryGetValue(sub.Id, out var g);
+                values.Add(Fmt(g?.TestAverage));
+                values.Add(Fmt(g?.EffectiveExamScore));
+                values.Add(Fmt(g?.EffectiveFinalScore));
+            }
+
+            values.Add(Fmt(row.SemesterGpa));
+            values.Add(row.AcademicRank);
+            values.Add(row.ConductRank);
+            values.Add(row.RetakeCredits > 0 ? Fmt(row.RetakeCredits) : "");
+            values.Add(row.Note);
+            dt.Rows.Add(values.ToArray());
+        }
+
+        var statLines = new List<string>
+        {
+            $"Tổng số danh sách: {sc.Students.Count} học sinh (Số HS dự xét xếp loại: {report.EvaluatedStudentCount} HS — Tổng tín chỉ: {report.TotalCredits})."
+        };
+        var statSummary = string.Join("   |   ", report.ClassificationStats.Select(st => $"{st.RankCode}: {st.Count} ({st.Percentage:F2}%)"));
+        statLines.Add($"Thống kê XLHT:   {statSummary}");
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = "BẢNG TỔNG HỢP KẾT QUẢ HỌC TẬP - RÈN LUYỆN",
+            SubtitleLines =
+            [
+                $"LỚP: {sc.Name.ToUpperInvariant()}",
+                $"{report.SemesterTitle} — Khóa học {sc.AcademicYears}"
+            ],
+            Table = dt,
+            FooterNotes = statLines,
+            SignDateText = signDate,
+            Signatures =
+            [
+                new("CB TỔNG HỢP", "(Ký, ghi rõ họ tên)", settings.CompilerName),
+                new("KT. TRƯỞNG PHÒNG ĐÀO TẠO", "PHÓ TRƯỞNG PHÒNG", settings.TrainingHeadName),
+                new("KT. HIỆU TRƯỞNG", "PHÓ HIỆU TRƯỞNG", settings.VicePrincipalName)
+            ],
+            IsLandscape = true
+        };
+    }
+
+    private static GeneratedReportDocument BuildDanhSachThiLai(SchoolClass sc, string? semester, AppSettings settings, string signDate)
+    {
+        var report = GradeCalculator.BuildSemesterSynthesis(sc, semester);
+        var dt = CreateTable("TT", "Mã số HS, SV", "Họ và tên", "Ngày sinh", "Điểm KT", "Điểm Thi L1", "Điểm TK L1", "Ghi chú");
+
+        if (report.RetakeGroups.Count == 0)
+        {
+            dt.Rows.Add("-", "-", "Không có học sinh nào phải thi lại trong học kỳ này.", "", "", "", "", "");
+        }
+        else
+        {
+            foreach (var grp in report.RetakeGroups)
+            {
+                dt.Rows.Add(grp.RomanIndex, grp.Subject.Name, "", "", "", "", "", $"{grp.Students.Count} HS thi lại");
+                int idx = 1;
+                foreach (var (st, gr) in grp.Students)
+                {
+                    dt.Rows.Add(idx++, st.StudentCode, st.FullName, st.BirthDate,
+                        Fmt(gr.TestAverage), Fmt(gr.Exam1), Fmt(gr.Summary1), gr.Note);
+                }
+            }
+        }
+
+        int totalInstances = report.RetakeGroups.Sum(g => g.Students.Count);
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = $"DANH SÁCH HỌC SINH THI LẠI ({report.SemesterTitle.ToUpperInvariant()})",
+            SubtitleLines = [$"Lớp: {sc.Name} — Khóa học: {sc.AcademicYears}"],
+            Table = dt,
+            FooterNotes = [$"Tổng cộng: {report.RetakeGroups.Count} môn học có học sinh thi lại ({totalInstances} lượt thi lại)."],
+            SignDateText = signDate,
+            Signatures =
+            [
+                new("NGƯỜI LẬP BIỂU", "(Ký, ghi rõ họ tên)", settings.CompilerName),
+                new("PHÒNG ĐÀO TẠO", "(Ký, ghi rõ họ tên)", settings.TrainingHeadName)
+            ],
+            IsLandscape = false
+        };
+    }
+
+    private static GeneratedReportDocument BuildFile1Preview(SchoolClass sc, SubjectModule? sub, AppSettings settings, string signDate)
+    {
+        var dt = CreateTable("TT", "Mã số", "Họ đệm", "Tên", "HS1-1", "HS1-2", "HS1-3", "HS2-1", "HS2-2", "HS2-3", "HS2-4", "HS2-5", "TBKT", "Thi L1", "Thi L2", "TKM L1", "TKM L2", "Ghi chú");
+        int tt = 1;
+        foreach (var s in sc.Students)
+        {
+            var g = FindGrade(sub, s.StudentCode);
+            dt.Rows.Add(tt++, s.StudentCode, s.FirstName, s.LastName,
+                Fmt(g.Mark11), Fmt(g.Mark12), Fmt(g.Mark13),
+                Fmt(g.Mark21), Fmt(g.Mark22), Fmt(g.Mark23), Fmt(g.Mark24), Fmt(g.Mark25),
+                Fmt(g.TestAverage), Fmt(g.Exam1), Fmt(g.Exam2), Fmt(g.Summary1), Fmt(g.Summary2), g.Note);
+        }
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = "BẢNG ĐIỂM CHI TIẾT MÔN HỌC (CHUẨN FILE 1)",
+            SubtitleLines = [$"Lớp: {sc.Name}", $"Môn học/mô đun: {sub?.Name ?? "..."}"],
+            Table = dt,
+            FooterNotes = [$"Tổng số: {sc.Students.Count} học sinh (Khi xuất Excel sẽ bao gồm đầy đủ 24 cột mã trường Mark11..Mark211 chuẩn File 1)."],
+            SignDateText = signDate,
+            Signatures =
+            [
+                new("TRƯỞNG KHOA", "(Ký, ghi rõ họ tên)", settings.DepartmentHeadName),
+                new("GIẢNG VIÊN GIẢNG DẠY", "(Ký, ghi rõ họ tên)", sub?.TeacherName ?? "")
+            ],
+            IsLandscape = true
+        };
+    }
+
+    private static GeneratedReportDocument BuildFile3Preview(SchoolClass sc, AppSettings settings, string signDate)
+    {
+        var dt = CreateTable("Mã SV", "Họ đệm", "Tên", "Giới tính", "Ngày sinh", "Dân tộc", "Điện thoại", "Hộ khẩu thường trú", "Tên mẹ", "Tên cha", "Trạng thái", "Xếp loại", "TCB");
+        foreach (var s in sc.Students)
+        {
+            dt.Rows.Add(s.StudentCode, s.FirstName, s.LastName, s.Gender, s.BirthDate, s.Ethnicity, s.Phone,
+                s.PermanentAddress, s.MotherName, s.FatherName, s.Status, s.OverallClassification, Fmt(s.OverallGpa));
+        }
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = settings.GoverningBody,
+            SchoolName = settings.SchoolName,
+            ReportTitle = "HỒ SƠ THÔNG TIN SINH VIÊN (CHUẨN FILE 3 - 51 CỘT)",
+            SubtitleLines = [$"Lớp: {sc.Name}"],
+            Table = dt,
+            FooterNotes = [$"Tổng số: {sc.Students.Count} hồ sơ (Khi xuất Excel sẽ xuất đầy đủ 51 cột thông tin & giấy tờ chuẩn File 3)."],
+            SignDateText = signDate,
+            Signatures = [],
+            IsLandscape = true
+        };
+    }
+
+    private static DataTable CreateTable(params string[] columns)
+    {
+        var dt = new DataTable();
+        foreach (var c in columns)
+            dt.Columns.Add(c, typeof(string));
+        return dt;
+    }
+
+    private static StudentSubjectGrade FindGrade(SubjectModule? sub, string code)
+        => sub?.Grades.FirstOrDefault(x => x.StudentCode.Equals(code, StringComparison.OrdinalIgnoreCase))
+           ?? new StudentSubjectGrade { StudentCode = code };
+
+    private static string Fmt(double? val)
+        => val.HasValue ? val.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+
+    private static string FirstNonEmpty(string? a, string? b)
+        => !string.IsNullOrWhiteSpace(a) ? a : (b ?? string.Empty);
+}

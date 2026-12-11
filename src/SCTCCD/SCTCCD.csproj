@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\..\app-metadata.props" />
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>$(AppShortCode)</AssemblyName>
+    <RootNamespace>SCTCCD</RootNamespace>
+    <Version>$(AppVersion)</Version>
+    <AssemblyVersion>$(AppVersion).0</AssemblyVersion>
+    <FileVersion>$(AppVersion).0</FileVersion>
+    <Product>$(AppName)</Product>
+    <Company>$(AppCompany)</Company>
+    <Description>$(AppDescription)</Description>
+    <ApplicationIcon>..\..\assets\icon.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="AppName" Value="$(AppName)" />
+    <AssemblyMetadata Include="AppShortCode" Value="$(AppShortCode)" />
+    <AssemblyMetadata Include="AppAuthorLabel" Value="$(AppAuthorLabel)" />
+    <AssemblyMetadata Include="AppWindowTagline" Value="$(AppWindowTagline)" />
+    <AssemblyMetadata Include="AppDescription" Value="$(AppDescription)" />
+    <AssemblyMetadata Include="AppVersion" Value="$(AppVersion)" />
+    <AssemblyMetadata Include="AppCompany" Value="$(AppCompany)" />
+    <AssemblyMetadata Include="GitHubOwner" Value="$(GitHubOwner)" />
+    <AssemblyMetadata Include="GitHubRepo" Value="$(GitHubRepo)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\assets\icon.ico" Link="Assets\icon.ico" />
+    <Resource Include="..\..\natie.gif" Link="Assets\natie.gif" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.104.2" />
+    <PackageReference Include="ExcelDataReader" Version="3.7.0" />
+    <PackageReference Include="ExcelDataReader.DataSet" Version="3.7.0" />
+    <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
+  </ItemGroup>
+
+</Project>
