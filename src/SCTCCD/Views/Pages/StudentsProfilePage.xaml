@@ -91,9 +91,9 @@
                 </ComboBox>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal">
-                    <Button Content="➕ Thêm Học Sinh" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,0" Click="OnAddStudentClick" />
+                    <Button Content="➕ Thêm Học Viên" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,0" Click="OnAddStudentClick" />
                     <Button Content="💾 Lưu Thay Đổi" Margin="0,0,8,0" Click="OnSaveClick" />
-                    <Button Content="📊 Xuất Hồ Sơ (File 3)" Margin="0,0,8,0" Click="OnExportFile3Click" />
+                    <Button Content="📊 Xuất DS Học Viên (Mẫu 1)" Margin="0,0,8,0" Click="OnExportFile3Click" />
                     <Button Content="🖨️ In Biên Chế Lớp" Click="OnPrintRosterClick" />
                 </StackPanel>
             </Grid>

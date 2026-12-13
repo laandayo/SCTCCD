@@ -1,0 +1,115 @@
+<Window x:Class="SCTCCD.Views.Dialogs.ExportMultiSubjectsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Xuất Danh Sách Điểm Nhiều Môn Ra Chung 1 File Excel (Từng Sheet)"
+        Icon="pack://application:,,,/Assets/icon.ico"
+        Width="740"
+        Height="560"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Tiêu đề & Lớp đang chọn -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="📚 Xuất Danh Sách Điểm Nhiều Môn Vào Chung 1 File Excel"
+                       FontSize="16" FontWeight="Bold" />
+            <TextBlock x:Name="ClassSubtitleText"
+                       FontSize="12.5"
+                       Foreground="{DynamicResource AccentBrush}"
+                       FontWeight="SemiBold"
+                       Margin="0,3,0,0" />
+        </StackPanel>
+
+        <!-- Công cụ chọn nhanh môn -->
+        <Grid Grid.Row="1" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Tích chọn các môn học (A, B, C...) muốn xuất thành từng Sheet riêng:"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="☑️ Chọn tất cả" Padding="10,5" Margin="0,0,6,0" Click="OnSelectAllClick" />
+                <Button Content="⬜ Bỏ chọn" Padding="10,5" Click="OnUnselectAllClick" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Danh sách môn học có CheckBox theo Theme -->
+        <DataGrid x:Name="SubjectsCheckGrid"
+                  Grid.Row="2"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  Margin="0,0,0,12">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="Xuất" Width="56">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Style="{StaticResource GridCheckBoxStyle}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Mã môn" Binding="{Binding SubjectCode}" Width="125" IsReadOnly="True" />
+                <DataGridTextColumn Header="Tên môn học / mô đun (Tên Sheet)" Binding="{Binding Name}" Width="*" IsReadOnly="True" />
+                <DataGridTextColumn Header="Học kỳ" Binding="{Binding Semester}" Width="165" IsReadOnly="True" />
+                <DataGridTextColumn Header="Số HV có điểm" Binding="{Binding GradedCount}" Width="105" IsReadOnly="True" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Tùy chọn kiểu mẫu Sheet & Sheet đính kèm -->
+        <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,12">
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Kiểu mẫu từng Sheet:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0" />
+                    <ComboBox x:Name="SheetLayoutCombo" Grid.Column="1" SelectionChanged="OnLayoutChanged">
+                        <ComboBoxItem Content="Mẫu chuẩn Danh sách điểm 30 cột (BẢNG ĐIỂM MÔN - Mẫu 2)" IsSelected="True" />
+                        <ComboBoxItem Content="Biểu mẫu Điểm tổng kết môn học / mô đun (0,4*TBKT + 0,6*Thi)" />
+                        <ComboBoxItem Content="Biểu mẫu Xét điều kiện dự thi kết thúc môn" />
+                        <ComboBoxItem Content="Biểu mẫu Danh sách phòng thi kết thúc môn" />
+                        <ComboBoxItem Content="Theo Mẫu Excel Tùy biến đã lưu trong Thư viện" />
+                    </ComboBox>
+                    <ComboBox x:Name="CustomTemplateCombo"
+                              Grid.Column="2"
+                              Width="210"
+                              Margin="8,0,0,0"
+                              DisplayMemberPath="Name"
+                              Visibility="Collapsed" />
+                </Grid>
+
+                <WrapPanel>
+                    <CheckBox x:Name="IncludeRosterCheck"
+                              Content="Thêm Sheet đầu tiên là Danh sách học viên của lớp (Mẫu 1)"
+                              Margin="0,0,18,0" />
+                    <CheckBox x:Name="IncludeSummaryCheck"
+                              Content="Thêm Sheet cuối cùng là Bảng tổng hợp chung các môn" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Nút Xuất & Đóng -->
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="📊 Xuất Ra 1 File Excel (.xlsx)"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Margin="0,0,8,0"
+                    Click="OnConfirmExportClick" />
+            <Button Content="Hủy"
+                    Width="85"
+                    Click="OnCancelClick" />
+        </StackPanel>
+    </Grid>
+</Window>

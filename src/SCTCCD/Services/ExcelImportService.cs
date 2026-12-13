@@ -5,6 +5,7 @@ using System.Text;
 using ClosedXML.Excel;
 using ExcelDataReader;
 using SCTCCD.Models;
+using SCTCCD.Settings;
 
 namespace SCTCCD.Services;
 
@@ -167,48 +168,272 @@ public sealed class ExcelImportService
     {
         if (rows.Count < 2) return;
 
-        // 1. Kiểm tra xem có phải File 1 (BẢNG ĐIỂM CHI TIẾT MÔN HỌC - có dòng StudentCode, Mark11...) không
-        int machineRowIdx = FindRowIndex(rows, r => r.Any(c => c.Equals("StudentCode", StringComparison.OrdinalIgnoreCase)) &&
-                                                    r.Any(c => c.Equals("Mark11", StringComparison.OrdinalIgnoreCase)));
-        if (machineRowIdx >= 0)
+        // 1. Kiểm tra Mẫu 2 (Danh sách điểm 1 môn chuẩn mới 30 cột: BẢNG ĐIỂM MÔN ... | Mã SV, Họ đệm, Tên, Ngày sinh, HS 11..HS 14, HS 21..HS 26, TBKT, Thi 1...)
+        int newGradeHeaderIdx = FindRowIndex(rows, r =>
+            r.Any(c => c.Equals("Mã SV", StringComparison.OrdinalIgnoreCase)) &&
+            r.Any(c => c.Equals("HS 11", StringComparison.OrdinalIgnoreCase) || c.Equals("HS11", StringComparison.OrdinalIgnoreCase)) &&
+            r.Any(c => c.Equals("TBKT", StringComparison.OrdinalIgnoreCase)));
+        if (newGradeHeaderIdx >= 0)
         {
-            ImportFile1GradeSheet(workspace, rows, machineRowIdx, fileName, summary, targetSemester);
+            Import30ColSubjectGradeSheet(workspace, rows, newGradeHeaderIdx, fileName, sheetName, summary, targetSemester);
             return;
         }
 
-        // Kiểm tra File 1 không có dòng tiếng Anh nhưng có "BẢNG ĐIỂM CHI TIẾT MÔN HỌC" + "HỆ SỐ 1" + "TBKT"
+        // 2. Tương thích thêm định dạng Bảng điểm chi tiết kiểu Mark11..Mark211
+        int machineRowIdx = FindRowIndex(rows, r =>
+            r.Any(c => c.Equals("StudentCode", StringComparison.OrdinalIgnoreCase)) &&
+            r.Any(c => c.Equals("Mark11", StringComparison.OrdinalIgnoreCase)));
+        if (machineRowIdx >= 0)
+        {
+            ImportLegacyMachineGradeSheet(workspace, rows, machineRowIdx, fileName, summary, targetSemester);
+            return;
+        }
+
         if (FindRowIndex(rows, r => r.Any(c => c.Contains("BẢNG ĐIỂM CHI TIẾT MÔN HỌC", StringComparison.OrdinalIgnoreCase))) >= 0)
         {
-            int vnHeaderIdx = FindRowIndex(rows, r => r.Any(c => c.Contains("MÃ SỐ", StringComparison.OrdinalIgnoreCase)) &&
-                                                      r.Any(c => c.Contains("TBKT", StringComparison.OrdinalIgnoreCase)));
+            int vnHeaderIdx = FindRowIndex(rows, r =>
+                r.Any(c => c.Contains("MÃ SỐ", StringComparison.OrdinalIgnoreCase)) &&
+                r.Any(c => c.Contains("TBKT", StringComparison.OrdinalIgnoreCase)));
             if (vnHeaderIdx >= 0)
             {
-                ImportFile1VietnameseHeader(workspace, rows, vnHeaderIdx, fileName, summary, targetSemester);
+                ImportLegacyVietnameseGradeSheet(workspace, rows, vnHeaderIdx, fileName, summary, targetSemester);
                 return;
             }
         }
 
-        // 2. Kiểm tra File 3 (HỒ SƠ SINH VIÊN: có Mã SV, Họ đệm, Tên, Hộ khẩu thường trú, Trạng thái / Tên mẹ / Lớp học)
-        int file3HeaderIdx = FindRowIndex(rows, r =>
+        // 3. Kiểm tra Mẫu 1 (Danh sách học viên 51 cột: HỒ SƠ SINH VIÊN / THÔNG TIN SINH VIÊN hoặc Trích ngang / Biên chế lớp)
+        int studentHeaderIdx = FindRowIndex(rows, r =>
             r.Any(c => c.Equals("Mã SV", StringComparison.OrdinalIgnoreCase) || c.Contains("Mã số HS", StringComparison.OrdinalIgnoreCase)) &&
             r.Any(c => c.Equals("Họ đệm", StringComparison.OrdinalIgnoreCase)) &&
             r.Any(c => c.Contains("Hộ khẩu", StringComparison.OrdinalIgnoreCase)));
-
-        if (file3HeaderIdx >= 0)
+        if (studentHeaderIdx >= 0)
         {
-            ImportFile3StudentProfiles(workspace, rows, file3HeaderIdx, fileName, sheetName, summary);
+            ImportStudentListProfiles(workspace, rows, studentHeaderIdx, fileName, sheetName, summary);
             return;
         }
 
-        // 3. Kiểm tra Bảng tổng hợp kết quả học tập nhiều môn (File 2: BẢNG TỔNG HỢP KẾT QUẢ HỌC TẬP - RÈN LUYỆN)
+        // 4. Bảng tổng hợp kết quả học tập nhiều môn trong học kỳ
         if (FindRowIndex(rows, r => r.Any(c => c.Contains("BẢNG TỔNG HỢP KẾT QUẢ HỌC TẬP", StringComparison.OrdinalIgnoreCase))) >= 0)
         {
             ImportSemesterSynthesisSheet(workspace, rows, sheetName, summary);
-            return;
         }
     }
 
-    private static void ImportFile1GradeSheet(
+    private static void Import30ColSubjectGradeSheet(
+        CohortWorkspace workspace,
+        List<List<string>> rows,
+        int headerIdx,
+        string fallbackFileName,
+        string sheetName,
+        ImportSummaryResult summary,
+        string? targetSemester)
+    {
+        // Phân tích dòng tiêu đề: "BẢNG ĐIỂM MÔN D-HQTCSDLACES-HQT CSDL ACCESS _ LỚP TCTHUDAK28 _ NIÊN HỌC 2025 - 2026 _ HỌC KÌ 1"
+        string bannerLine = FindBannerLine(rows, headerIdx, "BẢNG ĐIỂM MÔN");
+        var (subjectCode, subjectName, classShortCode, academicYear, parsedSemester) =
+            ParseGradeBannerLine(bannerLine, sheetName, fallbackFileName);
+
+        var colMap = BuildColumnIndexMap(rows[headerIdx]);
+
+        // Thu thập danh sách Mã SV trong bảng điểm này để tìm đúng Lớp học đã nạp từ Mẫu 1 (Danh sách học viên)
+        var studentCodesInSheet = new List<string>();
+        for (int r = headerIdx + 1; r < rows.Count; r++)
+        {
+            if (IsFooterStartRow(rows[r])) break;
+            var code = GetCellAny(rows[r], colMap, "Mã SV");
+            if (IsValidStudentCodeRow(code))
+                studentCodesInSheet.Add(code);
+        }
+
+        var schoolClass = ResolveClassSmart(workspace, classShortCode, studentCodesInSheet, fallbackFileName);
+        if (!string.IsNullOrWhiteSpace(classShortCode) && string.IsNullOrWhiteSpace(schoolClass.ClassCode))
+            schoolClass.ClassCode = classShortCode;
+        if (!string.IsNullOrWhiteSpace(academicYear) && string.IsNullOrWhiteSpace(schoolClass.AcademicYears))
+            schoolClass.AcademicYears = academicYear;
+
+        var resolvedSemester = !string.IsNullOrWhiteSpace(parsedSemester)
+            ? parsedSemester
+            : (!string.IsNullOrWhiteSpace(targetSemester) ? targetSemester : "Học kỳ I (Năm thứ nhất)");
+
+        var subject = GetOrCreateSubject(schoolClass, subjectName, subjectCode, resolvedSemester, academicYear, out bool isNewSub);
+        if (isNewSub) summary.ImportedSubjects++;
+
+        for (int r = headerIdx + 1; r < rows.Count; r++)
+        {
+            var row = rows[r];
+            if (IsFooterStartRow(row)) break;
+            var code = GetCellAny(row, colMap, "Mã SV");
+            if (!IsValidStudentCodeRow(code)) continue;
+
+            var firstName = GetCellAny(row, colMap, "Họ đệm");
+            var lastName = GetCellAny(row, colMap, "Tên");
+            var dob = GetCellAny(row, colMap, "Ngày sinh");
+
+            var student = UpsertStudentBasic(schoolClass, code, firstName, lastName, summary);
+            if (!string.IsNullOrWhiteSpace(dob) && string.IsNullOrWhiteSpace(student.BirthDate))
+                student.BirthDate = StudentProfile.NormalizeBirthDate(dob);
+
+            var grade = GetOrCreateGrade(subject, student.StudentCode);
+            grade.Mark11 = ParseNullableDouble(GetCellAny(row, colMap, "HS 11", "HS11"));
+            grade.Mark12 = ParseNullableDouble(GetCellAny(row, colMap, "HS 12", "HS12"));
+            grade.Mark13 = ParseNullableDouble(GetCellAny(row, colMap, "HS 13", "HS13"));
+            grade.Mark14 = ParseNullableDouble(GetCellAny(row, colMap, "HS 14", "HS14"));
+
+            grade.Mark21 = ParseNullableDouble(GetCellAny(row, colMap, "HS 21", "HS21"));
+            grade.Mark22 = ParseNullableDouble(GetCellAny(row, colMap, "HS 22", "HS22"));
+            grade.Mark23 = ParseNullableDouble(GetCellAny(row, colMap, "HS 23", "HS23"));
+            grade.Mark24 = ParseNullableDouble(GetCellAny(row, colMap, "HS 24", "HS24"));
+            grade.Mark25 = ParseNullableDouble(GetCellAny(row, colMap, "HS 25", "HS25"));
+            grade.Mark26 = ParseNullableDouble(GetCellAny(row, colMap, "HS 26", "HS26"));
+
+            grade.TestAverage = ParseNullableDouble(GetCellAny(row, colMap, "TBKT"));
+            grade.Exam1 = ParseNullableDouble(GetCellAny(row, colMap, "Thi 1", "Thi1"));
+            grade.Exam2 = ParseNullableDouble(GetCellAny(row, colMap, "Thi 2", "Thi2"));
+            grade.Exam3 = ParseNullableDouble(GetCellAny(row, colMap, "Thi 3", "Thi3"));
+
+            grade.Summary1 = ParseNullableDouble(GetCellAny(row, colMap, "Lần 1", "TKM 1"));
+            grade.Summary2 = ParseNullableDouble(GetCellAny(row, colMap, "Lần 2", "TKM 2"));
+            grade.Summary3 = ParseNullableDouble(GetCellAny(row, colMap, "Lần 3", "TKM 3"));
+
+            SetIfNotEmpty(v => grade.StudyGroup = v, GetCellAny(row, colMap, "Nhóm"));
+            if (int.TryParse(GetCellAny(row, colMap, "Lần học"), out var attempt) && attempt > 0)
+                grade.AttemptCount = attempt;
+
+            grade.NotRegistered = ParseCheckbox(GetCellAny(row, colMap, "Không ĐK"));
+            grade.TransferredGrade = ParseCheckbox(GetCellAny(row, colMap, "Điểm chuyển"));
+            grade.Exempted = ParseCheckbox(GetCellAny(row, colMap, "Miễn học"));
+
+            SetIfNotEmpty(v => grade.CreatedDate = v, GetCellAny(row, colMap, "Ngày tạo"));
+            SetIfNotEmpty(v => grade.CreatedBy = v, GetCellAny(row, colMap, "Người tạo"));
+            SetIfNotEmpty(v => grade.ModifiedDate = v, GetCellAny(row, colMap, "Ngày sửa"));
+            SetIfNotEmpty(v => grade.ModifiedBy = v, GetCellAny(row, colMap, "Người sửa"));
+
+            GradeCalculator.RecalculateGrade(grade, subject, student);
+            summary.ImportedGradeRecords++;
+        }
+
+        summary.Messages.Add($"Đã nạp Danh sách điểm môn '{subject.DisplayCodeAndName}' ({resolvedSemester}) vào lớp '{schoolClass.Name}' ({subject.Grades.Count} HV).");
+    }
+
+    private static (string SubjectCode, string SubjectName, string ClassShortCode, string AcademicYear, string Semester) ParseGradeBannerLine(
+        string bannerLine,
+        string sheetName,
+        string fallbackFileName)
+    {
+        if (string.IsNullOrWhiteSpace(bannerLine))
+        {
+            var fallbackSub = !string.IsNullOrWhiteSpace(sheetName) && !sheetName.Equals("Sheet1", StringComparison.OrdinalIgnoreCase)
+                ? sheetName
+                : fallbackFileName;
+            return (string.Empty, fallbackSub, string.Empty, "2025 - 2026", string.Empty);
+        }
+
+        string subCode = string.Empty;
+        string subName = fallbackFileName;
+        string classCode = string.Empty;
+        string acadYear = "2025 - 2026";
+        string semester = string.Empty;
+
+        var parts = bannerLine.Split('_').Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
+        foreach (var part in parts)
+        {
+            if (part.StartsWith("BẢNG ĐIỂM MÔN", StringComparison.OrdinalIgnoreCase))
+            {
+                var rawSub = part["BẢNG ĐIỂM MÔN".Length..].Trim();
+                (subCode, subName) = SplitSubjectCodeAndName(rawSub);
+            }
+            else if (part.StartsWith("LỚP ", StringComparison.OrdinalIgnoreCase))
+            {
+                classCode = part["LỚP ".Length..].Trim();
+            }
+            else if (part.StartsWith("NIÊN HỌC", StringComparison.OrdinalIgnoreCase))
+            {
+                acadYear = part["NIÊN HỌC".Length..].Trim();
+            }
+            else if (part.StartsWith("HỌC KÌ", StringComparison.OrdinalIgnoreCase) || part.StartsWith("HỌC KỲ", StringComparison.OrdinalIgnoreCase))
+            {
+                semester = NormalizeBannerSemester(part);
+            }
+        }
+
+        return (subCode, subName, classCode, acadYear, semester);
+    }
+
+    public static (string Code, string Name) SplitSubjectCodeAndName(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return (string.Empty, "Môn học mới");
+        var s = raw.Trim();
+
+        // Tìm dấu '-' cuối cùng mà toàn bộ chuỗi bên trái không chứa khoảng trắng (ví dụ: "D-HQTCSDLACES-HQT CSDL ACCESS")
+        int splitIdx = -1;
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] == '-')
+            {
+                var left = s[..i];
+                if (!left.Contains(' ') && left.Length >= 2)
+                {
+                    splitIdx = i;
+                }
+            }
+        }
+
+        if (splitIdx > 0 && splitIdx + 1 < s.Length)
+        {
+            return (s[..splitIdx].Trim(), s[(splitIdx + 1)..].Trim());
+        }
+
+        return (string.Empty, s);
+    }
+
+    private static string NormalizeBannerSemester(string raw)
+    {
+        var digits = new string(raw.Where(char.IsDigit).ToArray());
+        return digits switch
+        {
+            "1" => "Học kỳ I (Năm thứ nhất)",
+            "2" => "Học kỳ II (Năm thứ nhất)",
+            "3" => "Học kỳ I (Năm thứ hai)",
+            "4" => "Học kỳ II (Năm thứ hai)",
+            _ => raw.Trim()
+        };
+    }
+
+    private static bool IsFooterStartRow(List<string> row)
+    {
+        for (int i = 0; i < Math.Min(5, row.Count); i++)
+        {
+            var c = row[i].Trim();
+            if (string.IsNullOrEmpty(c)) continue;
+            if (c.Contains("PHÒNG ĐÀO TẠO", StringComparison.OrdinalIgnoreCase) ||
+                c.Contains("TRƯỞNG KHOA", StringComparison.OrdinalIgnoreCase) ||
+                c.Contains("NGƯỜI LẬP", StringComparison.OrdinalIgnoreCase) ||
+                c.Contains("CB TỔNG HỢP", StringComparison.OrdinalIgnoreCase) ||
+                c.Contains("GIẢNG VIÊN GIẢNG DẠY", StringComparison.OrdinalIgnoreCase) ||
+                c.StartsWith("Cộng:", StringComparison.OrdinalIgnoreCase) ||
+                c.StartsWith("Tổng số", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool IsValidStudentCodeRow(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return false;
+        var s = code.Trim();
+        if (s.Contains(' ') ||
+            s.Contains("PHÒNG ĐÀO TẠO", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("TRƯỞNG KHOA", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("NGƯỜI LẬP", StringComparison.OrdinalIgnoreCase) ||
+            s.StartsWith("Cộng:", StringComparison.OrdinalIgnoreCase) ||
+            s.StartsWith("Tổng", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return true;
+    }
+
+    private static void ImportLegacyMachineGradeSheet(
         CohortWorkspace workspace,
         List<List<string>> rows,
         int headerIdx,
@@ -221,22 +446,27 @@ public sealed class ExcelImportService
                              ?? ExtractPrefixedValue(rows, headerIdx, "Tên MH/MĐ:")
                              ?? fallbackName;
 
-        var schoolClass = GetOrCreateClass(workspace, className);
-        var semester = string.IsNullOrWhiteSpace(targetSemester) ? "Học kỳ I (Năm thứ nhất)" : targetSemester;
-        var subject = GetOrCreateSubject(schoolClass, subjectName, semester, out bool isNewSub);
-        if (isNewSub) summary.ImportedSubjects++;
-
         var colMap = BuildColumnIndexMap(rows[headerIdx]);
+        var codes = new List<string>();
+        for (int r = headerIdx + 1; r < rows.Count; r++)
+        {
+            var c = GetCell(rows[r], colMap, "StudentCode");
+            if (IsValidStudentCodeRow(c)) codes.Add(c);
+        }
+
+        var schoolClass = ResolveClassSmart(workspace, className, codes, fallbackName);
+        var semester = string.IsNullOrWhiteSpace(targetSemester) ? "Học kỳ I (Năm thứ nhất)" : targetSemester;
+        var subject = GetOrCreateSubject(schoolClass, subjectName, string.Empty, semester, schoolClass.AcademicYears, out bool isNewSub);
+        if (isNewSub) summary.ImportedSubjects++;
 
         for (int r = headerIdx + 1; r < rows.Count; r++)
         {
             var row = rows[r];
             var code = GetCell(row, colMap, "StudentCode");
+            if (!IsValidStudentCodeRow(code)) continue;
+
             var firstName = GetCell(row, colMap, "StudentFirstName");
             var lastName = GetCell(row, colMap, "StudentLastName");
-
-            if (string.IsNullOrWhiteSpace(code) || code.Contains("TRƯỞNG KHOA", StringComparison.OrdinalIgnoreCase))
-                continue;
 
             var student = UpsertStudentBasic(schoolClass, code, firstName, lastName, summary);
             var grade = GetOrCreateGrade(subject, student.StudentCode);
@@ -244,6 +474,7 @@ public sealed class ExcelImportService
             grade.Mark11 = ParseNullableDouble(GetCell(row, colMap, "Mark11"));
             grade.Mark12 = ParseNullableDouble(GetCell(row, colMap, "Mark12"));
             grade.Mark13 = ParseNullableDouble(GetCell(row, colMap, "Mark13"));
+            grade.Mark14 = ParseNullableDouble(GetCell(row, colMap, "Mark14"));
 
             grade.Mark21 = ParseNullableDouble(GetCell(row, colMap, "Mark21"));
             grade.Mark22 = ParseNullableDouble(GetCell(row, colMap, "Mark22"));
@@ -270,10 +501,10 @@ public sealed class ExcelImportService
             summary.ImportedGradeRecords++;
         }
 
-        summary.Messages.Add($"Đã nạp bảng điểm môn '{subject.Name}' cho lớp '{schoolClass.Name}' ({subject.Grades.Count} HS).");
+        summary.Messages.Add($"Đã nạp Danh sách điểm môn '{subject.Name}' cho lớp '{schoolClass.Name}' ({subject.Grades.Count} HV).");
     }
 
-    private static void ImportFile1VietnameseHeader(
+    private static void ImportLegacyVietnameseGradeSheet(
         CohortWorkspace workspace,
         List<List<string>> rows,
         int headerIdx,
@@ -283,9 +514,9 @@ public sealed class ExcelImportService
     {
         string className = ExtractPrefixedValue(rows, headerIdx, "Lớp:") ?? fallbackName;
         string subjectName = ExtractPrefixedValue(rows, headerIdx, "Môn học/mô đun:") ?? fallbackName;
-        var schoolClass = GetOrCreateClass(workspace, className);
+        var schoolClass = ResolveClassSmart(workspace, className, [], fallbackName);
         var semester = string.IsNullOrWhiteSpace(targetSemester) ? "Học kỳ I (Năm thứ nhất)" : targetSemester;
-        var subject = GetOrCreateSubject(schoolClass, subjectName, semester, out bool isNewSub);
+        var subject = GetOrCreateSubject(schoolClass, subjectName, string.Empty, semester, schoolClass.AcademicYears, out bool isNewSub);
         if (isNewSub) summary.ImportedSubjects++;
 
         int startRow = headerIdx + 1;
@@ -296,7 +527,7 @@ public sealed class ExcelImportService
         {
             var row = rows[r];
             var code = GetCellAt(row, 1);
-            if (string.IsNullOrWhiteSpace(code)) continue;
+            if (!IsValidStudentCodeRow(code)) continue;
 
             var student = UpsertStudentBasic(schoolClass, code, GetCellAt(row, 2), GetCellAt(row, 3), summary);
             var grade = GetOrCreateGrade(subject, student.StudentCode);
@@ -326,10 +557,10 @@ public sealed class ExcelImportService
             summary.ImportedGradeRecords++;
         }
 
-        summary.Messages.Add($"Đã nạp bảng điểm môn '{subject.Name}' cho lớp '{schoolClass.Name}'.");
+        summary.Messages.Add($"Đã nạp Danh sách điểm môn '{subject.Name}' cho lớp '{schoolClass.Name}'.");
     }
 
-    private static void ImportFile3StudentProfiles(
+    private static void ImportStudentListProfiles(
         CohortWorkspace workspace,
         List<List<string>> rows,
         int headerIdx,
@@ -346,8 +577,7 @@ public sealed class ExcelImportService
         {
             var row = rows[r];
             var code = GetCellAny(row, colMap, "Mã SV", "Mã số HS, SV", "Mã số HS,SV");
-            if (string.IsNullOrWhiteSpace(code) || code.StartsWith("Cộng:", StringComparison.OrdinalIgnoreCase))
-                continue;
+            if (!IsValidStudentCodeRow(code)) continue;
 
             var firstName = GetCellAny(row, colMap, "Họ đệm");
             var lastName = GetCellAny(row, colMap, "Tên");
@@ -355,11 +585,21 @@ public sealed class ExcelImportService
                 continue;
 
             var rowClassName = GetCellAny(row, colMap, "Lớp học", "Mã lớp");
-            var resolvedClass = !string.IsNullOrWhiteSpace(rowClassName)
+            var resolvedClassLabel = !string.IsNullOrWhiteSpace(rowClassName)
                 ? rowClassName
                 : (!string.IsNullOrWhiteSpace(headerClassName) ? headerClassName : InferClassFromStudentCode(code, fileName));
 
-            var schoolClass = GetOrCreateClass(workspace, resolvedClass);
+            var schoolClass = ResolveClassSmart(workspace, resolvedClassLabel, [code], fileName);
+
+            // Nếu trước đó nạp Danh sách điểm trước (tên lớp đang là mã ngắn TCTHUDAK28), nay nạp Danh sách học viên có tên đầy đủ thì nâng cấp tên lớp!
+            if (!string.IsNullOrWhiteSpace(rowClassName) && rowClassName.Contains(' ') && !schoolClass.Name.Contains(' '))
+            {
+                if (string.IsNullOrWhiteSpace(schoolClass.ClassCode))
+                    schoolClass.ClassCode = schoolClass.Name;
+                schoolClass.Name = rowClassName.Trim();
+                InferMajorFromClassName(schoolClass);
+            }
+
             var existing = schoolClass.Students.FirstOrDefault(s => s.StudentCode.Equals(code, StringComparison.OrdinalIgnoreCase));
             bool isNew = existing is null;
             var st = existing ?? new StudentProfile { StudentCode = code.Trim() };
@@ -457,7 +697,7 @@ public sealed class ExcelImportService
         }
 
         int processed = (summary.ImportedStudents + summary.UpdatedStudents) - countBefore;
-        summary.Messages.Add($"Đã thu thập {processed} hồ sơ học sinh từ '{sheetName}'.");
+        summary.Messages.Add($"Đã nạp Danh sách học viên ({processed} học viên) từ '{sheetName}'.");
     }
 
     private static void ImportSemesterSynthesisSheet(
@@ -478,11 +718,10 @@ public sealed class ExcelImportService
                                                 r.Any(c => c.Contains("TBC học tập", StringComparison.OrdinalIgnoreCase)));
         if (headerIdx < 0) return;
 
-        var schoolClass = GetOrCreateClass(workspace, className);
+        var schoolClass = ResolveClassSmart(workspace, className, [], sheetName);
         var headerRow = rows[headerIdx];
         var creditRow = headerIdx > 0 ? rows[headerIdx - 1] : [];
 
-        // Các môn học bắt đầu từ cột 6 cho tới trước cột "TBC học tập" (mỗi môn rộng 5 cột: KT, Thi L1, Thi L2, Đ.MH L1, Đ.MH L2)
         int tbcCol = headerRow.FindIndex(c => c.Contains("TBC học tập", StringComparison.OrdinalIgnoreCase));
         if (tbcCol < 0) tbcCol = headerRow.Count;
 
@@ -492,10 +731,9 @@ public sealed class ExcelImportService
             var subName = headerRow[c].Trim();
             if (string.IsNullOrWhiteSpace(subName)) continue;
 
-            var sub = GetOrCreateSubject(schoolClass, subName, semester, out bool isNewSub);
+            var sub = GetOrCreateSubject(schoolClass, subName, string.Empty, semester, schoolClass.AcademicYears, out bool isNewSub);
             if (isNewSub) summary.ImportedSubjects++;
 
-            // Tìm số tín chỉ ở dòng ngay trên (thường nằm ở cột c..c+4)
             for (int k = c; k < Math.Min(c + 5, creditRow.Count); k++)
             {
                 if (double.TryParse(creditRow[k], NumberStyles.Any, CultureInfo.InvariantCulture, out var cr) && cr > 0 && cr <= 15)
@@ -508,13 +746,13 @@ public sealed class ExcelImportService
             subjectCols.Add((c, sub));
         }
 
-        int dataStart = headerIdx + 3; // bỏ qua 2 dòng phụ KT/Thi & L1/L2
+        int dataStart = headerIdx + 3;
         for (int r = dataStart; r < rows.Count; r++)
         {
             var row = rows[r];
             if (!int.TryParse(GetCellAt(row, 0), out _)) continue;
             var code = GetCellAt(row, 1);
-            if (string.IsNullOrWhiteSpace(code)) continue;
+            if (!IsValidStudentCodeRow(code)) continue;
 
             var student = UpsertStudentBasic(schoolClass, code, GetCellAt(row, 2), GetCellAt(row, 3), summary);
             var dob = GetCellAt(row, 5);
@@ -544,123 +782,280 @@ public sealed class ExcelImportService
         summary.Messages.Add($"Đã nạp bảng tổng hợp học kỳ '{semester}' ({subjectCols.Count} môn) cho lớp '{schoolClass.Name}'.");
     }
 
-    public static void ExportFile1CompatibleExcel(SchoolClass schoolClass, SubjectModule subject, string outputPath, string departmentHead = "", string teacherName = "")
+    // =========================================================================
+    // XUẤT MẪU 2 CHUẨN 30 CỘT: DANH SÁCH ĐIỂM MÔN HỌC (1 MÔN HOẶC NHIỀU MÔN A,B,C)
+    // =========================================================================
+
+    public static void ExportSubjectGradeListExcel(
+        SchoolClass schoolClass,
+        SubjectModule subject,
+        string outputPath,
+        AppSettings? settings = null)
     {
         using var wb = new XLWorkbook();
-        var ws = wb.Worksheets.Add("BangDiemChiTiet");
+        var sheetName = MakeUniqueExcelSheetName(wb, subject.Name);
+        WriteSubjectGrade30ColSheet(wb, sheetName, schoolClass, subject, settings ?? new AppSettings());
+        wb.SaveAs(outputPath);
+    }
+
+    public static void ExportMultipleSubjectsToSingleExcel(
+        SchoolClass schoolClass,
+        IReadOnlyList<SubjectModule> subjects,
+        string outputPath,
+        AppSettings settings,
+        MultiSubjectSheetLayout layout = MultiSubjectSheetLayout.Standard30ColGradeList,
+        CustomTemplateDefinition? customTemplate = null,
+        bool includeStudentRosterSheet = false,
+        bool includeSemesterSummarySheet = false)
+    {
+        if (subjects.Count == 0)
+            throw new InvalidOperationException("Vui lòng chọn ít nhất 1 môn học để xuất Excel.");
+
+        if (layout == MultiSubjectSheetLayout.UserCustomTemplate && customTemplate is not null)
+        {
+            ExportMultipleSubjectsUsingCustomTemplate(schoolClass, subjects, customTemplate, settings, outputPath, includeStudentRosterSheet);
+            return;
+        }
+
+        using var wb = new XLWorkbook();
+
+        if (includeStudentRosterSheet)
+        {
+            WriteStudentRoster51ColSheet(wb, "DanhSachHocVien", schoolClass);
+        }
+
+        foreach (var sub in subjects)
+        {
+            var sheetName = MakeUniqueExcelSheetName(wb, sub.Name);
+            switch (layout)
+            {
+                case MultiSubjectSheetLayout.Standard30ColGradeList:
+                    WriteSubjectGrade30ColSheet(wb, sheetName, schoolClass, sub, settings);
+                    break;
+                case MultiSubjectSheetLayout.OfficialFinalSummary:
+                    var finalKind = sub.ExamMode == SubjectExamMode.Internship
+                        ? BuiltInTemplateKind.DiemTongKetThucTap
+                        : BuiltInTemplateKind.DiemTongKetMonHoc;
+                    var finalDoc = BuiltInReportEngine.BuildDocument(finalKind, schoolClass, sub, sub.Semester, settings);
+                    BuiltInReportEngine.WriteReportDocumentToWorksheet(wb, sheetName, finalDoc);
+                    break;
+                case MultiSubjectSheetLayout.ExamEligibilitySheet:
+                    var eligDoc = BuiltInReportEngine.BuildDocument(BuiltInTemplateKind.XetDieuKienDuThi, schoolClass, sub, sub.Semester, settings);
+                    BuiltInReportEngine.WriteReportDocumentToWorksheet(wb, sheetName, eligDoc);
+                    break;
+                case MultiSubjectSheetLayout.ExamAttendanceSheet:
+                    var examKind = sub.ExamMode == SubjectExamMode.OralOrPractical
+                        ? BuiltInTemplateKind.DanhSachDuThiVanDap
+                        : BuiltInTemplateKind.DanhSachDuThiViet;
+                    var examDoc = BuiltInReportEngine.BuildDocument(examKind, schoolClass, sub, sub.Semester, settings);
+                    BuiltInReportEngine.WriteReportDocumentToWorksheet(wb, sheetName, examDoc);
+                    break;
+            }
+        }
+
+        if (includeSemesterSummarySheet)
+        {
+            var semDoc = BuiltInReportEngine.BuildDocument(
+                BuiltInTemplateKind.BangTongHopKetQuaHocKy,
+                schoolClass,
+                subjects[0],
+                "Tất cả các học kỳ (Toàn khóa)",
+                settings);
+            BuiltInReportEngine.WriteReportDocumentToWorksheet(wb, MakeUniqueExcelSheetName(wb, "TongHopChung"), semDoc);
+        }
+
+        wb.SaveAs(outputPath);
+    }
+
+    private static void ExportMultipleSubjectsUsingCustomTemplate(
+        SchoolClass schoolClass,
+        IReadOnlyList<SubjectModule> subjects,
+        CustomTemplateDefinition customTemplate,
+        AppSettings settings,
+        string outputPath,
+        bool includeStudentRosterSheet)
+    {
+        using var masterWb = new XLWorkbook();
+        if (includeStudentRosterSheet)
+        {
+            WriteStudentRoster51ColSheet(masterWb, "DanhSachHocVien", schoolClass);
+        }
+
+        foreach (var sub in subjects)
+        {
+            var tempSingle = Path.Combine(Path.GetTempPath(), $"sctccd_sub_{Guid.NewGuid():N}.xlsx");
+            try
+            {
+                CustomTemplateEngine.ExportPopulatedExcel(customTemplate, schoolClass, sub, sub.Semester, settings, tempSingle);
+                using var subWb = new XLWorkbook(tempSingle);
+                var srcSheet = subWb.Worksheets.First();
+                var targetName = MakeUniqueExcelSheetName(masterWb, sub.Name);
+                srcSheet.CopyTo(masterWb, targetName);
+            }
+            finally
+            {
+                if (File.Exists(tempSingle)) File.Delete(tempSingle);
+            }
+        }
+
+        masterWb.SaveAs(outputPath);
+    }
+
+    public static void WriteSubjectGrade30ColSheet(
+        XLWorkbook wb,
+        string sheetName,
+        SchoolClass schoolClass,
+        SubjectModule subject,
+        AppSettings settings)
+    {
+        var ws = wb.Worksheets.Add(sheetName);
         ws.Style.Font.FontName = "Times New Roman";
         ws.Style.Font.FontSize = 11;
 
-        ws.Cell(1, 1).Value = "BẢNG ĐIỂM CHI TIẾT MÔN HỌC";
+        ws.Cell(1, 1).Value = settings.GoverningBody;
         ws.Cell(1, 1).Style.Font.Bold = true;
-        ws.Cell(1, 1).Style.Font.FontSize = 14;
-        ws.Range(1, 1, 1, 24).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-
-        ws.Cell(2, 1).Value = $"Lớp: {schoolClass.Name}";
+        ws.Cell(2, 1).Value = settings.SchoolName;
         ws.Cell(2, 1).Style.Font.Bold = true;
-        ws.Cell(3, 1).Value = $"Môn học/mô đun: {subject.Name}";
+
+        var subTitlePart = string.IsNullOrWhiteSpace(subject.SubjectCode)
+            ? subject.Name.ToUpperInvariant()
+            : $"{subject.SubjectCode.ToUpperInvariant()}-{subject.Name.ToUpperInvariant()}";
+        var classCodePart = !string.IsNullOrWhiteSpace(schoolClass.ClassCode)
+            ? schoolClass.ClassCode.ToUpperInvariant()
+            : BuildClassAcronym(schoolClass.Name);
+        var yearPart = !string.IsNullOrWhiteSpace(subject.AcademicYear) ? subject.AcademicYear : schoolClass.AcademicYears;
+        var semPart = FormatShortBannerSemester(subject.Semester);
+
+        ws.Cell(3, 1).Value = $"BẢNG ĐIỂM MÔN {subTitlePart} _ LỚP {classCodePart} _ NIÊN HỌC {yearPart} _ {semPart}";
         ws.Cell(3, 1).Style.Font.Bold = true;
+        ws.Cell(3, 1).Style.Font.FontSize = 12;
+        ws.Range(3, 1, 3, 30).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
-        ws.Cell(4, 1).Value = "TT";
-        ws.Cell(4, 2).Value = "MÃ SỐ";
-        ws.Cell(4, 3).Value = "HỌ ĐỆM";
-        ws.Cell(4, 4).Value = "TÊN";
-        ws.Cell(4, 5).Value = "HỆ SỐ 1";
-        ws.Range(4, 5, 4, 7).Merge();
-        ws.Cell(4, 8).Value = "HỆ SỐ 2";
-        ws.Range(4, 8, 4, 18).Merge();
-        ws.Cell(4, 19).Value = "TBKT";
-        ws.Cell(4, 20).Value = "ĐIỂM THI";
-        ws.Range(4, 20, 4, 21).Merge();
-        ws.Cell(4, 22).Value = "TKM";
-        ws.Range(4, 22, 4, 23).Merge();
-        ws.Cell(4, 24).Value = "GHI CHÚ";
+        // Dòng 4: Nhóm tiêu đề cột
+        SetMergedGroupHeader(ws, 4, 1, 4, "SINH VIÊN");
+        SetMergedGroupHeader(ws, 4, 5, 8, "KT THƯỜNG XUYÊN (HS1)");
+        SetMergedGroupHeader(ws, 4, 9, 14, "KT ĐỊNH KÌ (HS2)");
+        ws.Cell(4, 15).Value = "TBKT";
+        SetMergedGroupHeader(ws, 4, 16, 18, "KT HẾT MÔN");
+        SetMergedGroupHeader(ws, 4, 19, 21, "TKM");
+        SetMergedGroupHeader(ws, 4, 22, 23, "LẦN HỌC");
+        SetMergedGroupHeader(ws, 4, 24, 26, "ĐĂNG KÝ");
+        SetMergedGroupHeader(ws, 4, 27, 30, "Hệ thống");
 
-        for (int i = 1; i <= 14; i++) ws.Cell(5, 3 + i + 1).Value = i;
-        ws.Cell(5, 20).Value = "L1";
-        ws.Cell(5, 21).Value = "L2";
-        ws.Cell(5, 22).Value = "L1";
-        ws.Cell(5, 23).Value = "L2";
-
-        string[] machineCols =
+        // Dòng 5: 30 tiêu đề cột chi tiết chuẩn Mẫu 2
+        string[] cols =
         [
-            "TT","StudentCode","StudentFirstName","StudentLastName",
-            "Mark11","Mark12","Mark13",
-            "Mark21","Mark22","Mark23","Mark24","Mark25","Mark26","Mark27","Mark28","Mark29","Mark210","Mark211",
-            "TestAverage","Exam1","Exam2","Summary1","Summary2","Description"
+            "Mã SV", "Họ đệm", "Tên", "Ngày sinh",
+            "HS 11", "HS 12", "HS 13", "HS 14",
+            "HS 21", "HS 22", "HS 23", "HS 24", "HS 25", "HS 26",
+            "TBKT",
+            "Thi 1", "Thi 2", "Thi 3",
+            "Lần 1", "Lần 2", "Lần 3",
+            "Nhóm", "Lần học",
+            "Không ĐK", "Điểm chuyển", "Miễn học",
+            "Ngày tạo", "Người tạo", "Ngày sửa", "Người sửa"
         ];
-        for (int c = 0; c < machineCols.Length; c++)
+
+        for (int c = 0; c < cols.Length; c++)
         {
-            ws.Cell(6, c + 1).Value = machineCols[c];
-            ws.Cell(6, c + 1).Style.Font.FontSize = 9;
-            ws.Cell(6, c + 1).Style.Font.FontColor = XLColor.FromHtml("#64748B");
+            ws.Cell(5, c + 1).Value = cols[c];
         }
 
-        ws.Range(4, 1, 6, 24).Style.Font.Bold = true;
-        ws.Range(4, 1, 6, 24).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-        ws.Range(4, 1, 6, 24).Style.Fill.BackgroundColor = XLColor.FromHtml("#F1F5F9");
+        var headerRange = ws.Range(4, 1, 5, 30);
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#F1F5F9");
+        headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        headerRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
 
-        int rowIdx = 7;
-        int tt = 1;
+        int rowIdx = 6;
+        string todayIso = DateTime.Now.ToString("yyyy-MM-dd");
         foreach (var st in schoolClass.Students)
         {
             var g = subject.Grades.FirstOrDefault(x => x.StudentCode.Equals(st.StudentCode, StringComparison.OrdinalIgnoreCase))
                     ?? new StudentSubjectGrade { StudentCode = st.StudentCode };
-            ws.Cell(rowIdx, 1).Value = tt++;
-            ws.Cell(rowIdx, 2).Value = st.StudentCode;
-            ws.Cell(rowIdx, 3).Value = st.FirstName;
-            ws.Cell(rowIdx, 4).Value = st.LastName;
+
+            ws.Cell(rowIdx, 1).Value = st.StudentCode;
+            ws.Cell(rowIdx, 2).Value = st.FirstName;
+            ws.Cell(rowIdx, 3).Value = st.LastName;
+            ws.Cell(rowIdx, 4).Value = st.BirthDate;
 
             SetNum(ws.Cell(rowIdx, 5), g.Mark11);
             SetNum(ws.Cell(rowIdx, 6), g.Mark12);
             SetNum(ws.Cell(rowIdx, 7), g.Mark13);
-            SetNum(ws.Cell(rowIdx, 8), g.Mark21);
-            SetNum(ws.Cell(rowIdx, 9), g.Mark22);
-            SetNum(ws.Cell(rowIdx, 10), g.Mark23);
-            SetNum(ws.Cell(rowIdx, 11), g.Mark24);
-            SetNum(ws.Cell(rowIdx, 12), g.Mark25);
-            SetNum(ws.Cell(rowIdx, 13), g.Mark26);
-            SetNum(ws.Cell(rowIdx, 14), g.Mark27);
-            SetNum(ws.Cell(rowIdx, 15), g.Mark28);
-            SetNum(ws.Cell(rowIdx, 16), g.Mark29);
-            SetNum(ws.Cell(rowIdx, 17), g.Mark210);
-            SetNum(ws.Cell(rowIdx, 18), g.Mark211);
-            SetNum(ws.Cell(rowIdx, 19), g.TestAverage);
-            SetNum(ws.Cell(rowIdx, 20), g.Exam1);
-            SetNum(ws.Cell(rowIdx, 21), g.Exam2);
-            SetNum(ws.Cell(rowIdx, 22), g.Summary1);
-            SetNum(ws.Cell(rowIdx, 23), g.Summary2);
-            ws.Cell(rowIdx, 24).Value = g.Note;
+            SetNum(ws.Cell(rowIdx, 8), g.Mark14);
+
+            SetNum(ws.Cell(rowIdx, 9), g.Mark21);
+            SetNum(ws.Cell(rowIdx, 10), g.Mark22);
+            SetNum(ws.Cell(rowIdx, 11), g.Mark23);
+            SetNum(ws.Cell(rowIdx, 12), g.Mark24);
+            SetNum(ws.Cell(rowIdx, 13), g.Mark25);
+            SetNum(ws.Cell(rowIdx, 14), g.Mark26);
+
+            SetNum(ws.Cell(rowIdx, 15), g.TestAverage);
+            ws.Cell(rowIdx, 15).Style.Font.Bold = true;
+
+            SetNum(ws.Cell(rowIdx, 16), g.Exam1);
+            SetNum(ws.Cell(rowIdx, 17), g.Exam2);
+            SetNum(ws.Cell(rowIdx, 18), g.Exam3);
+
+            SetNum(ws.Cell(rowIdx, 19), g.Summary1);
+            ws.Cell(rowIdx, 19).Style.Font.Bold = true;
+            SetNum(ws.Cell(rowIdx, 20), g.Summary2);
+            SetNum(ws.Cell(rowIdx, 21), g.Summary3);
+
+            ws.Cell(rowIdx, 22).Value = string.IsNullOrWhiteSpace(g.StudyGroup) ? "0" : g.StudyGroup;
+            ws.Cell(rowIdx, 23).Value = g.AttemptCount > 0 ? g.AttemptCount : 1;
+
+            ws.Cell(rowIdx, 24).Value = BoolChk(g.NotRegistered);
+            ws.Cell(rowIdx, 25).Value = BoolChk(g.TransferredGrade);
+            ws.Cell(rowIdx, 26).Value = BoolChk(g.Exempted);
+
+            ws.Cell(rowIdx, 27).Value = string.IsNullOrWhiteSpace(g.CreatedDate) ? todayIso : g.CreatedDate;
+            ws.Cell(rowIdx, 28).Value = string.IsNullOrWhiteSpace(g.CreatedBy) ? settings.CompilerName : g.CreatedBy;
+            ws.Cell(rowIdx, 29).Value = string.IsNullOrWhiteSpace(g.ModifiedDate) ? todayIso : g.ModifiedDate;
+            ws.Cell(rowIdx, 30).Value = string.IsNullOrWhiteSpace(g.ModifiedBy) ? settings.CompilerName : g.ModifiedBy;
             rowIdx++;
         }
 
-        var tableRange = ws.Range(4, 1, Math.Max(6, rowIdx - 1), 24);
+        var tableRange = ws.Range(4, 1, Math.Max(5, rowIdx - 1), 30);
         tableRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         tableRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
 
         rowIdx += 1;
-        ws.Cell(rowIdx, 3).Value = "TRƯỞNG KHOA";
-        ws.Cell(rowIdx, 3).Style.Font.Bold = true;
-        ws.Cell(rowIdx, 19).Value = "GIẢNG VIÊN GIẢNG DẠY";
-        ws.Cell(rowIdx, 19).Style.Font.Bold = true;
-        ws.Cell(rowIdx + 1, 3).Value = "(Ký, ghi rõ họ tên)";
-        ws.Cell(rowIdx + 1, 19).Value = "(Ký, ghi rõ họ tên)";
-        if (!string.IsNullOrWhiteSpace(departmentHead))
-            ws.Cell(rowIdx + 5, 3).Value = departmentHead;
-        if (!string.IsNullOrWhiteSpace(teacherName))
-            ws.Cell(rowIdx + 5, 19).Value = teacherName;
+        ws.Cell(rowIdx, 1).Value = "PHÒNG ĐÀO TẠO";
+        ws.Cell(rowIdx, 1).Style.Font.Bold = true;
+
+        var now = DateTime.Now;
+        ws.Cell(rowIdx, 10).Value = $"{settings.ProvinceName}, ngày {now:dd} tháng {now:MM} năm {now:yyyy}";
+        ws.Cell(rowIdx, 10).Style.Font.Italic = true;
+        ws.Cell(rowIdx + 1, 10).Value = "NGƯỜI LẬP BIỂU";
+        ws.Cell(rowIdx + 1, 10).Style.Font.Bold = true;
+
+        if (!string.IsNullOrWhiteSpace(settings.TrainingHeadName))
+            ws.Cell(rowIdx + 5, 1).Value = settings.TrainingHeadName;
+        if (!string.IsNullOrWhiteSpace(settings.CompilerName))
+            ws.Cell(rowIdx + 5, 10).Value = settings.CompilerName;
 
         ws.Columns().AdjustToContents();
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
         ws.PageSetup.FitToPages(1, 0);
+    }
+
+    // =========================================================================
+    // XUẤT MẪU 1 CHUẨN 51 CỘT: DANH SÁCH HỌC VIÊN
+    // =========================================================================
+
+    public static void ExportStudentRosterExcel(SchoolClass schoolClass, string outputPath)
+    {
+        using var wb = new XLWorkbook();
+        WriteStudentRoster51ColSheet(wb, "DanhSachHocVien", schoolClass);
         wb.SaveAs(outputPath);
     }
 
-    public static void ExportFile3CompatibleExcel(SchoolClass schoolClass, string outputPath)
+    public static void WriteStudentRoster51ColSheet(XLWorkbook wb, string sheetName, SchoolClass schoolClass)
     {
-        using var wb = new XLWorkbook();
-        var ws = wb.Worksheets.Add("HoSoSinhVien");
+        var ws = wb.Worksheets.Add(sheetName);
         ws.Style.Font.FontName = "Times New Roman";
         ws.Style.Font.FontSize = 11;
 
@@ -744,7 +1139,40 @@ public sealed class ExcelImportService
         ws.Range(2, 1, Math.Max(2, r - 1), 51).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         ws.Range(2, 1, Math.Max(2, r - 1), 51).Style.Border.InsideBorder = XLBorderStyleValues.Thin;
         ws.Columns().AdjustToContents();
-        wb.SaveAs(outputPath);
+    }
+
+    public static string MakeUniqueExcelSheetName(XLWorkbook wb, string rawName)
+    {
+        char[] invalidChars = [':', '\\', '/', '?', '*', '[', ']'];
+        var clean = new string((rawName ?? "MonHoc").Where(c => !invalidChars.Contains(c)).ToArray()).Trim();
+        if (string.IsNullOrWhiteSpace(clean)) clean = "MonHoc";
+
+        var baseName = clean.Length > 28 ? clean[..28].Trim() : clean;
+        var candidate = baseName;
+        int suffix = 2;
+        while (wb.Worksheets.Any(w => w.Name.Equals(candidate, StringComparison.OrdinalIgnoreCase)))
+        {
+            candidate = $"{baseName}_{suffix++}";
+            if (candidate.Length > 31)
+                candidate = $"{baseName[..Math.Min(26, baseName.Length)]}_{suffix}";
+        }
+        return candidate;
+    }
+
+    private static void SetMergedGroupHeader(IXLWorksheet ws, int row, int col1, int col2, string text)
+    {
+        ws.Cell(row, col1).Value = text;
+        ws.Range(row, col1, row, col2).Merge();
+    }
+
+    private static string FormatShortBannerSemester(string? semester)
+    {
+        if (string.IsNullOrWhiteSpace(semester)) return "HỌC KÌ 1";
+        if (semester.Contains("II (Năm thứ nhất)", StringComparison.OrdinalIgnoreCase)) return "HỌC KÌ 2";
+        if (semester.Contains("I (Năm thứ hai)", StringComparison.OrdinalIgnoreCase)) return "HỌC KÌ 3";
+        if (semester.Contains("II (Năm thứ hai)", StringComparison.OrdinalIgnoreCase)) return "HỌC KÌ 4";
+        if (semester.Contains("I (Năm thứ nhất)", StringComparison.OrdinalIgnoreCase)) return "HỌC KÌ 1";
+        return semester.ToUpperInvariant();
     }
 
     private static string BoolChk(bool val) => val ? "Checked" : "Unchecked";
@@ -755,12 +1183,37 @@ public sealed class ExcelImportService
             cell.Value = val.Value;
     }
 
-    private static SchoolClass GetOrCreateClass(CohortWorkspace ws, string className)
+    private static SchoolClass ResolveClassSmart(
+        CohortWorkspace ws,
+        string? classLabelOrCode,
+        IReadOnlyCollection<string> studentCodesInSheet,
+        string fallbackName)
     {
-        var clean = NormalizeClassName(className);
+        // 1. Ưu tiên tuyệt đối ghép theo Mã SV trùng khớp (ví dụ TC04K28A01 có trong cả Mẫu 1 "Trung cấp Tin học ứng dụng A khóa 28" và Mẫu 2 "TCTHUDAK28")
+        if (studentCodesInSheet.Count > 0)
+        {
+            var codeSet = new HashSet<string>(studentCodesInSheet, StringComparer.OrdinalIgnoreCase);
+            var byStudentOverlap = ws.Classes
+                .Select(c => (Class: c, Hits: c.Students.Count(s => codeSet.Contains(s.StudentCode))))
+                .Where(x => x.Hits > 0)
+                .OrderByDescending(x => x.Hits)
+                .FirstOrDefault();
+
+            if (byStudentOverlap.Class is not null)
+                return byStudentOverlap.Class;
+        }
+
+        var clean = NormalizeClassName(string.IsNullOrWhiteSpace(classLabelOrCode) ? fallbackName : classLabelOrCode);
+        var cleanIdentity = NormalizeClassIdentity(clean);
+        var cleanAcronym = BuildClassAcronym(clean);
+
+        // 2. Ghép theo Tên lớp, Mã lớp hoặc Chữ viết tắt tiếng Việt ("Trung cấp Tin học ứng dụng A khóa 28" <-> "TCTHUDAK28")
         var found = ws.Classes.FirstOrDefault(c =>
-            NormalizeClassIdentity(c.Name) == NormalizeClassIdentity(clean) ||
-            (!string.IsNullOrWhiteSpace(c.ClassCode) && clean.Contains(c.ClassCode, StringComparison.OrdinalIgnoreCase)));
+            NormalizeClassIdentity(c.Name) == cleanIdentity ||
+            (!string.IsNullOrWhiteSpace(c.ClassCode) && NormalizeClassIdentity(c.ClassCode) == cleanIdentity) ||
+            (!string.IsNullOrWhiteSpace(cleanAcronym) &&
+                (BuildClassAcronym(c.Name).Equals(cleanAcronym, StringComparison.OrdinalIgnoreCase) ||
+                 NormalizeClassIdentity(c.ClassCode).Equals(cleanAcronym, StringComparison.OrdinalIgnoreCase))));
 
         if (found is not null)
             return found;
@@ -768,29 +1221,83 @@ public sealed class ExcelImportService
         var created = new SchoolClass
         {
             Name = clean,
-            ClassCode = ExtractShortClassCode(clean)
+            ClassCode = clean.Contains(' ') ? cleanAcronym : clean
         };
-        if (clean.Contains("khóa 28", StringComparison.OrdinalIgnoreCase))
-        {
-            created.CohortLabel = "Khóa 28";
-            created.AcademicYears = "2024 - 2026";
-        }
-        else if (clean.Contains("khóa 29", StringComparison.OrdinalIgnoreCase))
-        {
-            created.CohortLabel = "Khóa 29";
-            created.AcademicYears = "2025 - 2027";
-        }
+        InferMajorFromClassName(created);
         ws.Classes.Add(created);
         return created;
     }
 
-    private static SubjectModule GetOrCreateSubject(SchoolClass schoolClass, string subjectName, string semester, out bool isNew)
+    private static void InferMajorFromClassName(SchoolClass sc)
+    {
+        var n = sc.Name;
+        if (n.Contains("Tin học ứng dụng", StringComparison.OrdinalIgnoreCase))
+            sc.MajorName = "Tin học ứng dụng";
+        else if (n.Contains("chế biến món ăn", StringComparison.OrdinalIgnoreCase))
+            sc.MajorName = "Kỹ thuật chế biến món ăn";
+
+        var kIdx = n.IndexOf("khóa ", StringComparison.OrdinalIgnoreCase);
+        if (kIdx >= 0)
+            sc.CohortLabel = n[kIdx..].Trim();
+    }
+
+    public static string BuildClassAcronym(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+        if (!name.Contains(' ')) return NormalizeClassIdentity(name).ToUpperInvariant();
+
+        var unaccented = RemoveVietnameseDiacritics(name);
+        // Chuẩn hóa "khoa 28" -> "K28"
+        var words = unaccented.Split(new[] { ' ', '-', '_', ',', '(', ')' }, StringSplitOptions.RemoveEmptyEntries);
+        var sb = new StringBuilder();
+        for (int i = 0; i < words.Length; i++)
+        {
+            var w = words[i];
+            if (w.Equals("khoa", StringComparison.OrdinalIgnoreCase) && i + 1 < words.Length && words[i + 1].All(char.IsDigit))
+            {
+                sb.Append('K').Append(words[i + 1]);
+                i++;
+            }
+            else if (w.Length <= 3 && w.Any(char.IsDigit))
+            {
+                sb.Append(w.ToUpperInvariant());
+            }
+            else
+            {
+                sb.Append(char.ToUpperInvariant(w[0]));
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static string RemoveVietnameseDiacritics(string text)
+    {
+        var normalized = text.Replace('đ', 'd').Replace('Đ', 'D').Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(normalized.Length);
+        foreach (var ch in normalized)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
+                sb.Append(ch);
+        }
+        return sb.ToString().Normalize(NormalizationForm.FormC);
+    }
+
+    private static SubjectModule GetOrCreateSubject(
+        SchoolClass schoolClass,
+        string subjectName,
+        string subjectCode,
+        string semester,
+        string academicYear,
+        out bool isNew)
     {
         var clean = subjectName.Trim();
         var found = schoolClass.Subjects.FirstOrDefault(s =>
-            s.Name.Equals(clean, StringComparison.OrdinalIgnoreCase));
+            s.Name.Equals(clean, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrWhiteSpace(subjectCode) && s.SubjectCode.Equals(subjectCode, StringComparison.OrdinalIgnoreCase)));
         if (found is not null)
         {
+            if (!string.IsNullOrWhiteSpace(subjectCode) && string.IsNullOrWhiteSpace(found.SubjectCode))
+                found.SubjectCode = subjectCode;
             isNew = false;
             return found;
         }
@@ -805,7 +1312,9 @@ public sealed class ExcelImportService
         var sub = new SubjectModule
         {
             Name = clean,
+            SubjectCode = subjectCode,
             Semester = semester,
+            AcademicYear = string.IsNullOrWhiteSpace(academicYear) ? "2025 - 2026" : academicYear,
             ExamMode = mode
         };
         schoolClass.Subjects.Add(sub);
@@ -852,17 +1361,10 @@ public sealed class ExcelImportService
         return string.IsNullOrWhiteSpace(s) ? "Lớp chưa đặt tên" : s;
     }
 
-    private static string NormalizeClassIdentity(string name)
-        => new string(name.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
-
-    private static string ExtractShortClassCode(string name)
-    {
-        if (name.Contains("khóa 28", StringComparison.OrdinalIgnoreCase) && name.Contains(" A ", StringComparison.OrdinalIgnoreCase))
-            return "TC10K28A";
-        if (name.Contains("khóa 29", StringComparison.OrdinalIgnoreCase) && name.Contains(" B", StringComparison.OrdinalIgnoreCase))
-            return "TC10K29B";
-        return string.Empty;
-    }
+    private static string NormalizeClassIdentity(string? name)
+        => string.IsNullOrWhiteSpace(name)
+            ? string.Empty
+            : new string(RemoveVietnameseDiacritics(name).ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
 
     private static string InferClassFromStudentCode(string code, string fallback)
     {
@@ -878,6 +1380,19 @@ public sealed class ExcelImportService
             if (predicate(rows[i])) return i;
         }
         return -1;
+    }
+
+    private static string FindBannerLine(List<List<string>> rows, int maxRow, string containsToken)
+    {
+        for (int i = 0; i <= Math.Min(maxRow, rows.Count - 1); i++)
+        {
+            foreach (var cell in rows[i])
+            {
+                if (cell.Contains(containsToken, StringComparison.OrdinalIgnoreCase))
+                    return cell.Trim();
+            }
+        }
+        return string.Empty;
     }
 
     private static string? ExtractPrefixedValue(List<List<string>> rows, int maxRow, string prefix)
@@ -949,4 +1464,13 @@ public sealed class ExcelImportService
         if (!string.IsNullOrWhiteSpace(val))
             setter(val.Trim());
     }
+}
+
+public enum MultiSubjectSheetLayout
+{
+    Standard30ColGradeList = 0, // Mẫu chuẩn Danh sách điểm 30 cột (BẢNG ĐIỂM MÔN ...)
+    OfficialFinalSummary = 1,   // Biểu mẫu Điểm tổng kết môn học / mô đun
+    ExamEligibilitySheet = 2,   // Biểu mẫu Xét điều kiện dự thi kết thúc MH/MĐ
+    ExamAttendanceSheet = 3,    // Biểu mẫu Danh sách học sinh dự thi
+    UserCustomTemplate = 4      // Mẫu Excel tùy biến của người dùng
 }

@@ -116,6 +116,14 @@ public static class GradeCalculator
                 1,
                 MidpointRounding.AwayFromZero);
         }
+
+        if (grade.TestAverage.HasValue && grade.Exam3.HasValue)
+        {
+            grade.Summary3 = Math.Round(
+                wTest * grade.TestAverage.Value + wExam * grade.Exam3.Value,
+                1,
+                MidpointRounding.AwayFromZero);
+        }
     }
 
     public static bool IsEligibleForExam(
@@ -160,7 +168,7 @@ public static class GradeCalculator
         if (student is not null && student.IsWithdrawnOrDropped)
             return false;
 
-        if (grade is null)
+        if (grade is null || grade.Exempted || grade.NotRegistered)
             return false;
 
         var finalScore = grade.EffectiveFinalScore;

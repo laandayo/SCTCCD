@@ -179,14 +179,14 @@ public partial class StudentsProfilePage : UserControl
         if (_shell.SelectedClass is null) return;
         var dlg = new SaveFileDialog
         {
-            Title = "Xuất Hồ sơ sinh viên 51 cột (Chuẩn File 3)",
+            Title = "Xuất Danh sách học viên 51 cột (Mẫu 1)",
             Filter = "Excel Workbook (*.xlsx)|*.xlsx",
-            FileName = $"HoSoSinhVien_{_shell.SelectedClass.ClassCode}_{DateTime.Now:yyyyMMdd}.xlsx"
+            FileName = $"DanhSachHocVien_{_shell.SelectedClass.ClassCode}_{DateTime.Now:yyyyMMdd}.xlsx"
         };
         if (dlg.ShowDialog() == true)
         {
-            ExcelImportService.ExportFile3CompatibleExcel(_shell.SelectedClass, dlg.FileName);
-            _shell.StatusText = $"Đã xuất Hồ sơ File 3: {dlg.FileName}";
+            ExcelImportService.ExportStudentRosterExcel(_shell.SelectedClass, dlg.FileName);
+            _shell.StatusText = $"Đã xuất Danh sách học viên (Mẫu 1): {dlg.FileName}";
         }
     }
 

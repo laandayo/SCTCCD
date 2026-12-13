@@ -14,14 +14,14 @@
                 </Border>
                 <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,10,0">
                     <StackPanel>
-                        <TextBlock Text="HỒ SƠ HỌC SINH (FILE 3)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock Text="DANH SÁCH HỌC VIÊN (MẪU 1)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
                         <TextBlock x:Name="StatStudentsText" Text="0" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" Margin="0,4,0,2" />
                         <TextBlock x:Name="StatActiveStudentsSubText" Text="Đang học / Tốt nghiệp" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,10,0">
                     <StackPanel>
-                        <TextBlock Text="MÔN HỌC / MÔ ĐUN (FILE 1)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock Text="DANH SÁCH ĐIỂM MÔN (MẪU 2)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
                         <TextBlock x:Name="StatSubjectsText" Text="0" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" Margin="0,4,0,2" />
                         <TextBlock x:Name="StatGradeRowsSubText" Text="0 bản ghi điểm" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </StackPanel>
@@ -40,7 +40,7 @@
                 <StackPanel>
                     <TextBlock Text="1. Thu Thập &amp; Hợp Nhất Dữ Liệu Từ Phần Mềm Trường (Excel .xlsx / .xls / .csv)"
                                FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="Nạp File 3 (Hồ sơ sinh viên 51 trường) và một hoặc nhiều File 1 (Bảng điểm chi tiết môn học). Phần mềm tự động nhận diện, ghép nối theo Mã SV và lưu trữ để nhập điểm &amp; đổ ra mọi biểu mẫu."
+                    <TextBlock Text="Nạp Danh sách học viên (Mẫu 1 - 51 trường) và một hoặc nhiều Danh sách điểm môn học của lớp (Mẫu 2 - BẢNG ĐIỂM MÔN...). Phần mềm tự động ghép nối theo Mã SV &amp; Lớp học để quản lý điểm, xuất nhiều môn ra chung 1 file Excel nhiều Sheet và đổ lên mọi biểu mẫu."
                                Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,14" />
 
                     <Grid Margin="0,0,0,12">
@@ -49,7 +49,7 @@
                             <ColumnDefinition Width="260" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Gán Học kỳ mặc định khi nạp File 1:" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="Học kỳ mặc định (nếu file điểm chưa ghi học kỳ):" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextSecondaryBrush}" />
                         <ComboBox x:Name="ImportSemesterCombo" Grid.Column="1">
                             <ComboBoxItem Content="Học kỳ I (Năm thứ nhất)" IsSelected="True" />
                             <ComboBoxItem Content="Học kỳ II (Năm thứ nhất)" />
@@ -60,18 +60,18 @@
                     </Grid>
 
                     <WrapPanel>
-                        <Button Content="📥 Nhập File 3 (Hồ sơ sinh viên)"
+                        <Button Content="📥 Nhập Danh Sách Học Viên (Mẫu 1)"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Margin="0,0,10,8"
                                 Click="OnImportFile3Click" />
-                        <Button Content="📥 Nhập File 1 (Bảng điểm chi tiết môn - Chọn nhiều file)"
+                        <Button Content="📥 Nhập Danh Sách Điểm Môn Học (Mẫu 2 - Chọn nhiều môn)"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Margin="0,0,10,8"
                                 Click="OnImportFile1Click" />
-                        <Button Content="📂 Nhập File Tổng hợp bất kỳ (Tự nhận diện File 1 / 2 / 3)"
+                        <Button Content="📂 Nhập File Excel Bất Kỳ (Tự nhận diện)"
                                 Margin="0,0,10,8"
                                 Click="OnImportAnyExcelClick" />
-                        <Button Content="✨ Nạp bộ dữ liệu mẫu (K28A &amp; K29B)"
+                        <Button Content="✨ Nạp dữ liệu mẫu (Tin học ứng dụng K28A - 3 môn)"
                                 Margin="0,0,10,8"
                                 Click="OnLoadSampleDataClick" />
                     </WrapPanel>

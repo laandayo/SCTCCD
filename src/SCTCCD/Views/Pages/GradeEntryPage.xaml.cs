@@ -73,12 +73,14 @@ public sealed class StudentGradeRowViewModel : INotifyPropertyChanged
     public string Mark11 { get => Fmt(_grade.Mark11); set { _grade.Mark11 = ParseScore(value); Recalc(); } }
     public string Mark12 { get => Fmt(_grade.Mark12); set { _grade.Mark12 = ParseScore(value); Recalc(); } }
     public string Mark13 { get => Fmt(_grade.Mark13); set { _grade.Mark13 = ParseScore(value); Recalc(); } }
+    public string Mark14 { get => Fmt(_grade.Mark14); set { _grade.Mark14 = ParseScore(value); Recalc(); } }
 
     public string Mark21 { get => Fmt(_grade.Mark21); set { _grade.Mark21 = ParseScore(value); Recalc(); } }
     public string Mark22 { get => Fmt(_grade.Mark22); set { _grade.Mark22 = ParseScore(value); Recalc(); } }
     public string Mark23 { get => Fmt(_grade.Mark23); set { _grade.Mark23 = ParseScore(value); Recalc(); } }
     public string Mark24 { get => Fmt(_grade.Mark24); set { _grade.Mark24 = ParseScore(value); Recalc(); } }
     public string Mark25 { get => Fmt(_grade.Mark25); set { _grade.Mark25 = ParseScore(value); Recalc(); } }
+    public string Mark26 { get => Fmt(_grade.Mark26); set { _grade.Mark26 = ParseScore(value); Recalc(); } }
 
     public string TestAverage
     {
@@ -132,11 +134,11 @@ public sealed class StudentGradeRowViewModel : INotifyPropertyChanged
 
     public void ClearAllScores()
     {
-        _grade.Mark11 = _grade.Mark12 = _grade.Mark13 = null;
-        _grade.Mark21 = _grade.Mark22 = _grade.Mark23 = _grade.Mark24 = _grade.Mark25 = null;
+        _grade.Mark11 = _grade.Mark12 = _grade.Mark13 = _grade.Mark14 = null;
+        _grade.Mark21 = _grade.Mark22 = _grade.Mark23 = _grade.Mark24 = _grade.Mark25 = _grade.Mark26 = null;
         _grade.TestAverage = null;
         _grade.WrittenScore = _grade.OralScore = _grade.SupervisorScore = _grade.EnterpriseScore = null;
-        _grade.Exam1 = _grade.Exam2 = _grade.Summary1 = _grade.Summary2 = null;
+        _grade.Exam1 = _grade.Exam2 = _grade.Exam3 = _grade.Summary1 = _grade.Summary2 = _grade.Summary3 = null;
         NotifyAll();
     }
 
@@ -222,6 +224,7 @@ public partial class GradeEntryPage : UserControl
         if (sc is null || sub is null) return;
 
         _suppressEvents = true;
+        SubCodeBox.Text = sub.SubjectCode;
         SubNameBox.Text = sub.Name;
         SubCreditsBox.Text = sub.Credits.ToString("0.#", CultureInfo.InvariantCulture);
         SubHoursBox.Text = $"{sub.TotalHours}/{sub.TheoryHours}/{sub.PracticeHours}";
@@ -390,6 +393,7 @@ public partial class GradeEntryPage : UserControl
     {
         if (_suppressEvents || _shell.SelectedSubject is null) return;
         var sub = _shell.SelectedSubject;
+        sub.SubjectCode = SubCodeBox.Text.Trim();
         sub.Name = SubNameBox.Text.Trim();
         if (double.TryParse(SubCreditsBox.Text.Trim().Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out var cr) && cr > 0)
             sub.Credits = cr;
@@ -501,24 +505,51 @@ public partial class GradeEntryPage : UserControl
         }
     }
 
-    private void OnExportFile1Click(object sender, RoutedEventArgs e)
+    private void OnExportSingleSubjectGradeClick(object sender, RoutedEventArgs e)
     {
         if (_shell.SelectedClass is null || _shell.SelectedSubject is null) return;
         var dlg = new SaveFileDialog
         {
-            Title = "Xuất Bảng điểm chi tiết môn học (Chuẩn File 1)",
+            Title = "Xuất Danh sách điểm môn học (Mẫu chuẩn 30 cột)",
             Filter = "Excel Workbook (*.xlsx)|*.xlsx",
-            FileName = $"BangDiemChiTiet_{_shell.SelectedSubject.Name}_{DateTime.Now:yyyyMMdd}.xlsx"
+            FileName = $"BangDiem_{_shell.SelectedSubject.Name}_{DateTime.Now:yyyyMMdd}.xlsx"
         };
         if (dlg.ShowDialog() == true)
         {
-            ExcelImportService.ExportFile1CompatibleExcel(
+            ExcelImportService.ExportSubjectGradeListExcel(
                 _shell.SelectedClass,
                 _shell.SelectedSubject,
                 dlg.FileName,
-                _shell.SettingsService.Current.DepartmentHeadName,
-                _shell.SelectedSubject.TeacherName);
-            _shell.StatusText = $"Đã xuất File 1: {dlg.FileName}";
+                _shell.SettingsService.Current);
+            _shell.StatusText = $"Đã xuất Danh sách điểm môn '{_shell.SelectedSubject.Name}': {dlg.FileName}";
+        }
+    }
+
+    private void OnExportMultiSubjectsClick(object sender, RoutedEventArgs e)
+    {
+        if (_shell.SelectedClass is null) return;
+        if (_shell.SelectedClass.Subjects.Count == 0)
+        {
+            MessageBox.Show("Lớp hiện tại chưa có môn học nào để xuất.", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dlg = new ExportMultiSubjectsDialog(
+            _shell.SelectedClass,
+            _shell.Workspace.CustomTemplates,
+            _shell.SettingsService.Current)
+        {
+            Owner = Window.GetWindow(this)
+        };
+
+        if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.ExportedFilePath))
+        {
+            _shell.StatusText = $"Đã xuất gộp {dlg.ExportedSubjectCount} môn học vào chung 1 file Excel (từng Sheet): {dlg.ExportedFilePath}";
+            MessageBox.Show(
+                $"Đã xuất thành công danh sách điểm của {dlg.ExportedSubjectCount} môn học vào chung 1 file Excel (mỗi môn 1 Sheet):\n\n{dlg.ExportedFilePath}",
+                "Xuất Excel nhiều môn hoàn tất",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
         }
     }
 

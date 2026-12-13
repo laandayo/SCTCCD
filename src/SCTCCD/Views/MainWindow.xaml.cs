@@ -82,22 +82,22 @@ public partial class MainWindow : Window
 
         if (rb == NavOverview)
         {
-            CurrentPageTitleText.Text = "Tổng Quan & Thu Thập Dữ Liệu (File 1 & File 3)";
+            CurrentPageTitleText.Text = "Tổng Quan & Thu Thập Dữ Liệu (Danh Sách Học Viên & Điểm Môn)";
             PageHost.Content = _overviewPage;
         }
         else if (rb == NavStudents)
         {
-            CurrentPageTitleText.Text = "Quản Lý Biên Chế Lớp & Hồ Sơ Học Sinh";
+            CurrentPageTitleText.Text = "Danh Sách Học Viên & Biên Chế Lớp";
             PageHost.Content = _studentsPage;
         }
         else if (rb == NavGrades)
         {
-            CurrentPageTitleText.Text = "Nhập Điểm Học Sinh, Xét Điều Kiện Dự Thi & Tổng Kết";
+            CurrentPageTitleText.Text = "Danh Sách Điểm Môn Học — Nhập Điểm & Xuất Nhiều Môn Ra Từng Sheet";
             PageHost.Content = _gradesPage;
         }
         else if (rb == NavReports)
         {
-            CurrentPageTitleText.Text = "Kho 12 Biểu Mẫu Đào Tạo Chuẩn (File 2) — Xuất Excel & In A4";
+            CurrentPageTitleText.Text = "Kho 12 Biểu Mẫu Đào Tạo Chuẩn — Xuất Excel & In A4";
             PageHost.Content = _reportsPage;
         }
         else if (rb == NavTemplates)

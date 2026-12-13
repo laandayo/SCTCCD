@@ -4,21 +4,21 @@ Phần mềm Desktop Windows (`.NET 8 / WPF`) xây dựng chuẩn theo kiến tr
 
 ## 📥 Tải Về Bản Chạy Ngay (`.exe`)
 
-Truy cập mục **[Releases](https://github.com/laandayo/SCTCCD/releases)** (hoặc thẻ **Actions** → gói Artifact `SCTCCD-v1.0.0-Windows-EXE`):
-- **`SCTCCD-v1.0.0-win-x64-Portable.exe`**: Bản chạy ngay 1 file duy nhất (đã tích hợp sẵn .NET 8 Runtime, mở trực tiếp trên mọi máy Windows 10/11 64-bit).
-- **`SCTCCD-Setup-v1.0.0.exe`**: Bộ cài đặt tự động tạo biểu tượng ngoài Desktop & Start Menu.
+Truy cập mục **[Releases](https://github.com/laandayo/SCTCCD/releases)** (hoặc thẻ **Actions** → gói Artifact `SCTCCD-v1.1.0-Windows-EXE`):
+- **`SCTCCD-v1.1.0-win-x64-Portable.exe`**: Bản chạy ngay 1 file duy nhất (đã tích hợp sẵn .NET 8 Runtime, mở trực tiếp trên mọi máy Windows 10/11 64-bit).
+- **`SCTCCD-Setup-v1.1.0.exe`**: Bộ cài đặt tự động tạo biểu tượng ngoài Desktop & Start Menu.
 
 ---
 
 ## ✨ Tính Năng Trọng Tâm
 
 1. **Thu thập & Hợp nhất dữ liệu thông minh (`.xlsx`, `.xls`, `.csv`)**:
-   - **File 3 (`Hồ sơ sinh viên` - 51 trường)**: Tự động đọc toàn bộ thông tin cá nhân, ngày sinh, dân tộc, hộ khẩu, cha mẹ, hồ sơ giấy tờ, trạng thái học tập, xếp loại.
-   - **File 1 (`Bảng điểm chi tiết môn học`)**: Tự động đọc một hoặc nhiều file điểm môn học (`Mark11..13`, `Mark21..211`, `TBKT`, `Exam1/2`, `Summary1/2`), tự ghép nối theo `Mã SV` với hồ sơ từ File 3.
-2. **Bảng Nhập Điểm Học Sinh Tốc Độ Cao**:
-   - Nhập điểm Hệ số 1, Hệ số 2, % giờ vắng, SBD, Số tờ, Số phách, Đề số, Điểm Viết + Vấn đáp, Điểm GV hướng dẫn + Doanh nghiệp, Điểm Thi L1/L2.
-   - Tự động tính tức thì `TBKT`, xét **`Đủ điều kiện` / `Không đủ điều kiện`** dự thi, tính tổng kết môn (`0,4 * TBKT + 0,6 * Thi`), đọc điểm ra **chữ tiếng Việt**, tổng hợp **TBC học kỳ theo tín chỉ**, thống kê tỷ lệ **`XS / Giỏi / Khá / TB / Yếu`** và tự lọc **Danh sách học sinh thi lại** theo môn (`I, II, III...`).
-   - Hỗ trợ dán nhanh cột điểm từ Excel (`Ctrl+V`).
+   - **Mẫu 1 — Danh sách học viên (`HỒ SƠ SINH VIÊN` - 51 trường)**: Tự động đọc toàn bộ thông tin cá nhân, ngày sinh, dân tộc, hộ khẩu, cha mẹ, hồ sơ giấy tờ, trạng thái học tập, xếp loại.
+   - **Mẫu 2 — Danh sách điểm môn học (`BẢNG ĐIỂM MÔN ...` - 30 cột & tương thích cả mẫu cũ)**: Tự động đọc một hoặc nhiều file điểm môn học của lớp (`HS 11..14`, `HS 21..26`, `TBKT`, `Thi 1..3`, `Lần 1..3`, `Lần học`, `Đăng ký`, `Hệ thống`), tự động ghép nối thông minh giữa mã lớp viết tắt (ví dụ `TCTHUDAK28`) với tên lớp đầy đủ (`Trung cấp Tin học ứng dụng A khóa 28`) và `Mã SV`.
+2. **Danh sách Điểm môn học & Xuất Gộp Nhiều Môn (A, B, C...) Vào Chung 1 File Excel Từng Sheet**:
+   - Nhập trực tiếp điểm `HS 11..14`, `HS 21..26`, % giờ vắng, SBD, Số tờ, Số phách, Đề số, Điểm Viết + Vấn đáp, Điểm GV hướng dẫn + Doanh nghiệp, Điểm Thi 1/2.
+   - Tự động tính tức thì `TBKT`, xét **`Đủ điều kiện` / `Không đủ điều kiện`** dự thi, tính tổng kết môn (`0,4 * TBKT + 0,6 * Thi`), đọc điểm ra **chữ tiếng Việt**, tổng hợp **TBC học kỳ theo tín chỉ** và lọc **Danh sách học viên thi lại**.
+   - **Xuất Nhiều Môn (Từng Sheet)**: Cho phép tích chọn các môn học A, B, C... của một lớp (ví dụ lớp Tin học ứng dụng có môn *HQT CSDL Access*, *Tin học văn phòng*, *Lập trình cơ bản*) để xuất gộp vào **chung 1 file Excel `.xlsx` dưới dạng từng Sheet riêng biệt** (hỗ trợ chọn kiểu mẫu từng Sheet: *Mẫu chuẩn 30 cột*, *Điểm tổng kết*, *Xét ĐK dự thi*, *Phòng thi*, hoặc *Mẫu Excel Tùy biến*).
 3. **Kho 12 Biểu Mẫu Đào Tạo Chuẩn (Đầy đủ các Sheet từ File 2 + File 1 + File 3)**:
    1. Danh sách trích ngang học sinh / sinh viên
    2. Danh sách học sinh trúng tuyển biên chế lớp (kèm Quyết định)

@@ -18,7 +18,7 @@ public class CoreBusinessAndUpdateTests
         Assert.Equal("SCTCCD", AppMetadata.AppShortCode);
         Assert.Equal("SCTCCD", AppMetadata.GitHubRepo);
         Assert.Equal("laandayo", AppMetadata.GitHubOwner);
-        Assert.False(string.IsNullOrWhiteSpace(AppMetadata.Version));
+        Assert.Equal("1.1.0", AppMetadata.Version);
     }
 
     [Fact]
@@ -26,56 +26,118 @@ public class CoreBusinessAndUpdateTests
     {
         var subject = new SubjectModule
         {
-            Name = "Chế biến món ăn Á-Âu",
+            Name = "HQT CSDL ACCESS",
+            SubjectCode = "D-HQTCSDLACES",
             TestWeight = 0.4,
             ExamWeight = 0.6
         };
 
-        // Nguyễn Viết Hoàng Anh (File 1): HS1 = 8, HS2 = 7, 8 -> TBKT = (8 + 14 + 16)/5 = 7.6; Thi = 7 -> TKM = 0.4*7.6 + 0.6*7 = 7.24 -> 7.2
+        // Nguyễn Đàm Quốc Bảo (TC04K28A01): HS11=7, HS21=8, HS22=7, HS23=7 -> TBKT = (7 + 16 + 14 + 14)/7 = 51/7 = 7.3; Thi1=8 -> TKM = 0.4*7.3 + 0.6*8 = 7.72 -> 7.7
         var grade = new StudentSubjectGrade
         {
-            StudentCode = "TC10K28A03",
-            Mark11 = 8,
-            Mark21 = 7,
-            Mark22 = 8,
-            Exam1 = 7
+            StudentCode = "TC04K28A01",
+            Mark11 = 7,
+            Mark21 = 8,
+            Mark22 = 7,
+            Mark23 = 7,
+            Exam1 = 8
         };
 
         GradeCalculator.RecalculateGrade(grade, subject);
 
-        Assert.Equal(7.6, grade.TestAverage);
-        Assert.Equal(7.2, grade.Summary1);
+        Assert.Equal(7.3, grade.TestAverage);
+        Assert.Equal(7.7, grade.Summary1);
         Assert.True(GradeCalculator.IsEligibleForExam(grade));
-        Assert.Equal("Bảy phẩy hai", GradeCalculator.ScoreToVietnameseWords(grade.Summary1));
+        Assert.Equal("Bảy phẩy bảy", GradeCalculator.ScoreToVietnameseWords(grade.Summary1));
         Assert.Equal("Tám phẩy năm", GradeCalculator.ScoreToVietnameseWords(8.5));
     }
 
     [Fact]
-    public void ExcelImportService_MergesFile3AndFile1ByStudentCodeWithoutLoss()
+    public void ExcelImportService_MergesStudentRosterAnd30ColSubjectGradeInEitherOrder()
     {
-        var ws = new CohortWorkspace();
         var importer = new ExcelImportService();
 
-        var r3 = importer.ImportCsvText(ws, SampleDataSeeder.SampleFile3K28ACsv, "File3");
-        var r1 = importer.ImportCsvText(ws, SampleDataSeeder.SampleFile1K28ACsv, "File1", "Học kỳ II (Năm thứ nhất)");
+        // Thứ tự 1: Nạp Danh sách học viên (Mẫu 1) trước -> Nạp Danh sách điểm môn (Mẫu 2) sau
+        var ws1 = new CohortWorkspace();
+        importer.ImportCsvText(ws1, SampleDataSeeder.SampleStudentRosterTinHocK28ACsv, "DanhSachHocVien");
+        importer.ImportCsvText(ws1, SampleDataSeeder.SampleSubjectGradeAccessTinHocK28ACsv, "BangDiemAccess");
 
-        Assert.Single(ws.Classes);
-        var k28a = ws.Classes[0];
-        Assert.Equal(35, k28a.Students.Count);
-        Assert.Single(k28a.Subjects);
+        Assert.Single(ws1.Classes);
+        var cls1 = ws1.Classes[0];
+        Assert.Equal("Trung cấp Tin học ứng dụng A khóa 28", cls1.Name);
+        Assert.Equal("TCTHUDAK28", cls1.ClassCode);
+        Assert.Equal(18, cls1.Students.Count);
+        Assert.Single(cls1.Subjects);
+        Assert.Equal("D-HQTCSDLACES", cls1.Subjects[0].SubjectCode);
+        Assert.Equal("HQT CSDL ACCESS", cls1.Subjects[0].Name);
 
-        var st1 = k28a.Students.First(s => s.StudentCode == "TC10K28A01");
-        Assert.Equal("Phạm Tuấn", st1.FirstName);
-        Assert.Equal("Anh", st1.LastName);
-        Assert.Equal("0829722357", st1.Phone);
+        var baoGrade = cls1.Subjects[0].Grades.First(g => g.StudentCode == "TC04K28A01");
+        Assert.Equal(7.3, baoGrade.TestAverage);
+        Assert.Equal(8.0, baoGrade.Exam1);
+        Assert.Equal(7.7, baoGrade.Summary1);
+        Assert.Equal("duongthidiu", baoGrade.CreatedBy);
 
-        var g1 = k28a.Subjects[0].Grades.First(g => g.StudentCode == "TC10K28A01");
-        Assert.Equal(8.0, g1.TestAverage);
-        Assert.Equal(8.5, g1.Exam1);
-        Assert.Equal(8.3, g1.Summary1);
+        // Thứ tự 2: Nạp Danh sách điểm môn (Mẫu 2 - mã lớp TCTHUDAK28) trước -> Nạp Danh sách học viên (Mẫu 1) sau
+        var ws2 = new CohortWorkspace();
+        importer.ImportCsvText(ws2, SampleDataSeeder.SampleSubjectGradeAccessTinHocK28ACsv, "BangDiemAccess");
+        importer.ImportCsvText(ws2, SampleDataSeeder.SampleStudentRosterTinHocK28ACsv, "DanhSachHocVien");
 
-        Assert.True(r3.ImportedStudents == 35);
-        Assert.True(r1.ImportedGradeRecords == 35);
+        Assert.Single(ws2.Classes);
+        Assert.Equal("Trung cấp Tin học ứng dụng A khóa 28", ws2.Classes[0].Name);
+        Assert.Equal(18, ws2.Classes[0].Students.Count);
+        Assert.Equal("Xã Hòa Trạch, Quảng Trị", ws2.Classes[0].Students.First(s => s.StudentCode == "TC04K28A01").PermanentAddress);
+    }
+
+    [Fact]
+    public void ExportMultipleSubjectsToSingleExcel_CreatesSeparateSheetPerSubjectAndRoundTrips()
+    {
+        var ws = new CohortWorkspace();
+        SampleDataSeeder.SeedRealisticCohortData(ws);
+
+        // Lớp Trung cấp Tin học ứng dụng A khóa 28 có 3 môn A, B, C: HQT CSDL ACCESS, TIN HỌC VĂN PHÒNG, LẬP TRÌNH CƠ BẢN
+        var tinHocClass = ws.Classes.First(c => c.Name.Contains("Tin học ứng dụng", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(3, tinHocClass.Subjects.Count);
+
+        var tempMultiPath = Path.Combine(Path.GetTempPath(), $"sctccd_multi_abc_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            ExcelImportService.ExportMultipleSubjectsToSingleExcel(
+                tinHocClass,
+                tinHocClass.Subjects,
+                tempMultiPath,
+                new AppSettings(),
+                MultiSubjectSheetLayout.Standard30ColGradeList,
+                includeStudentRosterSheet: false,
+                includeSemesterSummarySheet: false);
+
+            Assert.True(File.Exists(tempMultiPath));
+
+            using (var wb = new XLWorkbook(tempMultiPath))
+            {
+                Assert.Equal(3, wb.Worksheets.Count);
+                Assert.Equal("HQT CSDL ACCESS", wb.Worksheets.ElementAt(0).Name);
+                Assert.Equal("TIN HỌC VĂN PHÒNG", wb.Worksheets.ElementAt(1).Name);
+                Assert.Equal("LẬP TRÌNH CƠ BẢN", wb.Worksheets.ElementAt(2).Name);
+
+                // Kiểm tra tiêu đề chuẩn Mẫu 2 trên từng sheet
+                Assert.Contains("BẢNG ĐIỂM MÔN D-HQTCSDLACES-HQT CSDL ACCESS", wb.Worksheet(1).Cell(3, 1).GetString());
+                Assert.Contains("BẢNG ĐIỂM MÔN D-THVP-TIN HỌC VĂN PHÒNG", wb.Worksheet(2).Cell(3, 1).GetString());
+                Assert.Contains("BẢNG ĐIỂM MÔN D-LTCB-LẬP TRÌNH CƠ BẢN", wb.Worksheet(3).Cell(3, 1).GetString());
+            }
+
+            // Kiểm tra đọc ngược lại file Excel 3 sheet vừa xuất vào workspace mới
+            var reimportedWs = new CohortWorkspace();
+            var importer = new ExcelImportService();
+            var res = importer.ImportFiles(reimportedWs, [tempMultiPath]);
+
+            Assert.Single(reimportedWs.Classes);
+            Assert.Equal(3, reimportedWs.Classes[0].Subjects.Count);
+            Assert.Equal(18 * 3, res.ImportedGradeRecords);
+        }
+        finally
+        {
+            if (File.Exists(tempMultiPath)) File.Delete(tempMultiPath);
+        }
     }
 
     [Fact]
@@ -92,7 +154,6 @@ public class CoreBusinessAndUpdateTests
         Assert.NotEmpty(report.RetakeGroups);
         Assert.Contains(report.RetakeGroups, g => g.Students.Any(s => s.Student.StudentCode == "TC10K29B06"));
 
-        // Kiểm tra xuất sổ điểm tổng hợp 10 Sheet (File 2)
         var tempOut = Path.Combine(Path.GetTempPath(), $"sctccd_file2_test_{Guid.NewGuid():N}.xlsx");
         try
         {
@@ -143,20 +204,20 @@ public class CoreBusinessAndUpdateTests
 
             var ws = new CohortWorkspace();
             SampleDataSeeder.SeedRealisticCohortData(ws);
-            var k28a = ws.Classes[0];
-            var subject = k28a.Subjects[0];
+            var tinHoc = ws.Classes[0]; // 18 học viên
+            var subject = tinHoc.Subjects[0]; // HQT CSDL ACCESS
 
-            CustomTemplateEngine.ExportPopulatedExcel(tpl, k28a, subject, subject.Semester, new AppSettings(), tempOutPath);
+            CustomTemplateEngine.ExportPopulatedExcel(tpl, tinHoc, subject, subject.Semester, new AppSettings(), tempOutPath);
             Assert.True(File.Exists(tempOutPath));
 
             using var outWb = new XLWorkbook(tempOutPath);
             var outSheet = outWb.Worksheet("PhieuDiem");
-            Assert.Contains(k28a.Name, outSheet.Cell("A1").GetString());
-            Assert.Equal("TC10K28A01", outSheet.Cell("B4").GetString());
-            Assert.Equal(8.3, outSheet.Cell("D4").GetDouble());
+            Assert.Contains(tinHoc.Name, outSheet.Cell("A1").GetString());
+            Assert.Equal("TC04K28A01", outSheet.Cell("B4").GetString());
+            Assert.Equal(7.7, outSheet.Cell("D4").GetDouble());
 
-            // Có 35 học sinh chèn từ dòng 4 -> dòng chữ ký ban đầu ở C6 được đẩy xuống C40 nguyên vẹn!
-            Assert.Equal("CHỮ KÝ TRƯỞNG KHOA", outSheet.Cell(6 + 34, 3).GetString());
+            // 18 học viên chèn từ dòng 4 -> dòng chữ ký ở C6 được đẩy xuống C23 nguyên vẹn!
+            Assert.Equal("CHỮ KÝ TRƯỞNG KHOA", outSheet.Cell(6 + 17, 3).GetString());
         }
         finally
         {
@@ -168,35 +229,35 @@ public class CoreBusinessAndUpdateTests
     [Fact]
     public async Task GitHubUpdateService_HandlesVersionComparisonAnd404Gracefully()
     {
-        Assert.True(GitHubUpdateService.CompareSemanticVersions("v1.2.0", "1.0.0") > 0);
-        Assert.Equal(0, GitHubUpdateService.CompareSemanticVersions("v1.0.0", "1.0.0"));
+        Assert.True(GitHubUpdateService.CompareSemanticVersions("v1.2.0", "1.1.0") > 0);
+        Assert.Equal(0, GitHubUpdateService.CompareSemanticVersions("v1.1.0", "1.1.0"));
 
         var fake404Client = new HttpClient(new StubHttpHandler(HttpStatusCode.NotFound, "{}"));
         var svc404 = new GitHubUpdateService(fake404Client);
-        var res404 = await svc404.CheckForUpdatesAsync("laandayo", "SCTCCD", "1.0.0");
+        var res404 = await svc404.CheckForUpdatesAsync("laandayo", "SCTCCD", "1.1.0");
         Assert.True(res404.HasNoReleasesYet);
         Assert.False(res404.IsUpdateAvailable);
 
         const string releasePayload = """
         {
-          "tag_name": "v1.1.0",
-          "name": "SCTCCD v1.1.0",
-          "body": "Cập nhật tính năng mẫu biểu",
+          "tag_name": "v1.2.0",
+          "name": "SCTCCD v1.2.0",
+          "body": "Cập nhật tính năng xuất đa sheet",
           "assets": [
             {
-              "name": "SCTCCD-Setup-v1.1.0.exe",
+              "name": "SCTCCD-Setup-v1.2.0.exe",
               "size": 45000000,
-              "browser_download_url": "https://github.com/laandayo/SCTCCD/releases/download/v1.1.0/SCTCCD-Setup-v1.1.0.exe"
+              "browser_download_url": "https://github.com/laandayo/SCTCCD/releases/download/v1.2.0/SCTCCD-Setup-v1.2.0.exe"
             }
           ]
         }
         """;
         var fake200Client = new HttpClient(new StubHttpHandler(HttpStatusCode.OK, releasePayload));
         var svc200 = new GitHubUpdateService(fake200Client);
-        var res200 = await svc200.CheckForUpdatesAsync("laandayo", "SCTCCD", "1.0.0");
+        var res200 = await svc200.CheckForUpdatesAsync("laandayo", "SCTCCD", "1.1.0");
         Assert.True(res200.IsUpdateAvailable);
-        Assert.Equal("1.1.0", res200.LatestVersion);
-        Assert.Equal("SCTCCD-Setup-v1.1.0.exe", res200.AssetName);
+        Assert.Equal("1.2.0", res200.LatestVersion);
+        Assert.Equal("SCTCCD-Setup-v1.2.0.exe", res200.AssetName);
     }
 
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler

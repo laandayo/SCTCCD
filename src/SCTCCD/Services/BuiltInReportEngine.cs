@@ -109,15 +109,15 @@ public static class BuiltInReportEngine
             RequiresSubject: false, IsLandscape: false),
 
         new(BuiltInTemplateKind.BangDiemChiTietFile1,
-            "11. Bảng điểm chi tiết môn học (Định dạng chuẩn File 1)",
+            "11. Danh sách điểm môn học 30 cột (Mẫu chuẩn BẢNG ĐIỂM MÔN)",
             "Đồng bộ phần mềm trường",
-            "Xuất đúng cấu trúc 24 cột (Mark11..Mark211, TestAverage, Exam1/2, Summary1/2) tương thích ngược 100% với File 1.",
+            "Xuất đúng cấu trúc 30 cột (HS 11..14, HS 21..26, TBKT, Thi 1..3, Lần 1..3, Lần học, Đăng ký, Hệ thống) chuẩn mẫu Danh sách điểm môn.",
             RequiresSubject: true, IsLandscape: true),
 
         new(BuiltInTemplateKind.HoSoSinhVienFile3,
-            "12. Hồ sơ sinh viên tổng hợp 51 cột (Định dạng chuẩn File 3)",
+            "12. Danh sách học viên tổng hợp 51 cột (Mẫu chuẩn HỒ SƠ SINH VIÊN)",
             "Đồng bộ phần mềm trường",
-            "Xuất toàn bộ 51 trường thông tin hồ sơ sinh viên tương thích ngược 100% với File 3.",
+            "Xuất toàn bộ 51 trường thông tin Danh sách học viên tương thích 100% với phần mềm trường.",
             RequiresSubject: false, IsLandscape: true)
     ];
 
@@ -161,12 +161,12 @@ public static class BuiltInReportEngine
         var activeSub = subject ?? schoolClass.Subjects.FirstOrDefault();
         if (kind == BuiltInTemplateKind.BangDiemChiTietFile1 && activeSub is not null)
         {
-            ExcelImportService.ExportFile1CompatibleExcel(schoolClass, activeSub, outputPath, settings.DepartmentHeadName, activeSub.TeacherName);
+            ExcelImportService.ExportSubjectGradeListExcel(schoolClass, activeSub, outputPath, settings);
             return;
         }
         if (kind == BuiltInTemplateKind.HoSoSinhVienFile3)
         {
-            ExcelImportService.ExportFile3CompatibleExcel(schoolClass, outputPath);
+            ExcelImportService.ExportStudentRosterExcel(schoolClass, outputPath);
             return;
         }
 
@@ -798,30 +798,33 @@ public static class BuiltInReportEngine
 
     private static GeneratedReportDocument BuildFile1Preview(SchoolClass sc, SubjectModule? sub, AppSettings settings, string signDate)
     {
-        var dt = CreateTable("TT", "Mã số", "Họ đệm", "Tên", "HS1-1", "HS1-2", "HS1-3", "HS2-1", "HS2-2", "HS2-3", "HS2-4", "HS2-5", "TBKT", "Thi L1", "Thi L2", "TKM L1", "TKM L2", "Ghi chú");
-        int tt = 1;
+        var dt = CreateTable("Mã SV", "Họ đệm", "Tên", "Ngày sinh", "HS 11", "HS 12", "HS 13", "HS 14", "HS 21", "HS 22", "HS 23", "HS 24", "HS 25", "HS 26", "TBKT", "Thi 1", "Thi 2", "Thi 3", "Lần 1", "Lần 2", "Lần 3", "Lần học");
         foreach (var s in sc.Students)
         {
             var g = FindGrade(sub, s.StudentCode);
-            dt.Rows.Add(tt++, s.StudentCode, s.FirstName, s.LastName,
-                Fmt(g.Mark11), Fmt(g.Mark12), Fmt(g.Mark13),
-                Fmt(g.Mark21), Fmt(g.Mark22), Fmt(g.Mark23), Fmt(g.Mark24), Fmt(g.Mark25),
-                Fmt(g.TestAverage), Fmt(g.Exam1), Fmt(g.Exam2), Fmt(g.Summary1), Fmt(g.Summary2), g.Note);
+            dt.Rows.Add(s.StudentCode, s.FirstName, s.LastName, s.BirthDate,
+                Fmt(g.Mark11), Fmt(g.Mark12), Fmt(g.Mark13), Fmt(g.Mark14),
+                Fmt(g.Mark21), Fmt(g.Mark22), Fmt(g.Mark23), Fmt(g.Mark24), Fmt(g.Mark25), Fmt(g.Mark26),
+                Fmt(g.TestAverage), Fmt(g.Exam1), Fmt(g.Exam2), Fmt(g.Exam3),
+                Fmt(g.Summary1), Fmt(g.Summary2), Fmt(g.Summary3), g.AttemptCount.ToString());
         }
+
+        var codePart = !string.IsNullOrWhiteSpace(sc.ClassCode) ? sc.ClassCode : ExcelImportService.BuildClassAcronym(sc.Name);
+        var subPart = sub?.DisplayCodeAndName ?? "...";
 
         return new GeneratedReportDocument
         {
             GoverningBody = settings.GoverningBody,
             SchoolName = settings.SchoolName,
-            ReportTitle = "BẢNG ĐIỂM CHI TIẾT MÔN HỌC (CHUẨN FILE 1)",
-            SubtitleLines = [$"Lớp: {sc.Name}", $"Môn học/mô đun: {sub?.Name ?? "..."}"],
+            ReportTitle = $"BẢNG ĐIỂM MÔN {subPart.ToUpperInvariant()} _ LỚP {codePart.ToUpperInvariant()}",
+            SubtitleLines = [$"Lớp: {sc.Name} — Niên học: {sub?.AcademicYear ?? sc.AcademicYears} — {sub?.Semester ?? "Học kỳ 1"}"],
             Table = dt,
-            FooterNotes = [$"Tổng số: {sc.Students.Count} học sinh (Khi xuất Excel sẽ bao gồm đầy đủ 24 cột mã trường Mark11..Mark211 chuẩn File 1)."],
+            FooterNotes = [$"Tổng số: {sc.Students.Count} học viên (Khi xuất Excel sẽ bao gồm đầy đủ 30 cột chuẩn BẢNG ĐIỂM MÔN)."],
             SignDateText = signDate,
             Signatures =
             [
-                new("TRƯỞNG KHOA", "(Ký, ghi rõ họ tên)", settings.DepartmentHeadName),
-                new("GIẢNG VIÊN GIẢNG DẠY", "(Ký, ghi rõ họ tên)", sub?.TeacherName ?? "")
+                new("PHÒNG ĐÀO TẠO", "(Ký, ghi rõ họ tên)", settings.TrainingHeadName),
+                new("NGƯỜI LẬP BIỂU", "(Ký, ghi rõ họ tên)", settings.CompilerName)
             ],
             IsLandscape = true
         };
@@ -840,10 +843,10 @@ public static class BuiltInReportEngine
         {
             GoverningBody = settings.GoverningBody,
             SchoolName = settings.SchoolName,
-            ReportTitle = "HỒ SƠ THÔNG TIN SINH VIÊN (CHUẨN FILE 3 - 51 CỘT)",
+            ReportTitle = "DANH SÁCH HỌC VIÊN (MẪU CHUẨN 51 CỘT)",
             SubtitleLines = [$"Lớp: {sc.Name}"],
             Table = dt,
-            FooterNotes = [$"Tổng số: {sc.Students.Count} hồ sơ (Khi xuất Excel sẽ xuất đầy đủ 51 cột thông tin & giấy tờ chuẩn File 3)."],
+            FooterNotes = [$"Tổng số: {sc.Students.Count} học viên (Khi xuất Excel sẽ xuất đầy đủ 51 cột chuẩn HỒ SƠ SINH VIÊN)."],
             SignDateText = signDate,
             Signatures = [],
             IsLandscape = true

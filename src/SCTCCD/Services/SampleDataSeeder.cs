@@ -8,14 +8,119 @@ public static class SampleDataSeeder
     {
         var importer = new ExcelImportService();
 
-        // 1. Nạp Hồ sơ File 3 & Bảng điểm File 1 của Lớp Trung cấp Kỹ thuật chế biến món ăn A khóa 28
-        importer.ImportCsvText(workspace, SampleFile3K28ACsv, "HoSo_K28A");
-        importer.ImportCsvText(workspace, SampleFile1K28ACsv, "BangDiem_CheBienMonAnAAu_K28A", "Học kỳ II (Năm thứ nhất)");
+        // 1. Nạp Lớp Trung cấp Tin học ứng dụng A khóa 28 (Danh sách học viên Mẫu 1 + 3 môn học Mẫu 2: Access, Tin học VP, Lập trình CB)
+        importer.ImportCsvText(workspace, SampleStudentRosterTinHocK28ACsv, "DanhSachHocVien_TCTHUDAK28");
+        importer.ImportCsvText(workspace, SampleSubjectGradeAccessTinHocK28ACsv, "BangDiem_Access_TCTHUDAK28");
+        importer.ImportCsvText(workspace, SampleSubjectGradeOfficeTinHocK28ACsv, "BangDiem_TinHocVP_TCTHUDAK28");
+        importer.ImportCsvText(workspace, SampleSubjectGradeProgTinHocK28ACsv, "BangDiem_LapTrinhCB_TCTHUDAK28");
 
-        // 2. Nạp Lớp Trung cấp Chế biến món ăn B - Khóa 29 (đầy đủ hồ sơ + điểm nhiều môn HK1 & HK2 từ File 2)
+        // 2. Nạp thêm Lớp Chế biến món ăn K28A & K29B để thử nghiệm đa khóa / đa ngành
+        importer.ImportCsvText(workspace, SampleFile3K28ACsv, "DanhSachHocVien_CBMA_K28A");
+        importer.ImportCsvText(workspace, SampleFile1K28ACsv, "BangDiem_CheBienMonAnAAu_K28A", "Học kỳ II (Năm thứ nhất)");
         importer.ImportCsvText(workspace, SampleRosterK29BCsv, "BienChe_K29B");
         importer.ImportCsvText(workspace, SampleSemester1K29BCsv, "TongHop_HK1_K29B");
     }
+
+    public const string SampleStudentRosterTinHocK28ACsv = """
+HỒ SƠ SINH VIÊN,,,,,,THÔNG TIN SINH VIÊN,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+Chọn,Mã SV,Họ đệm,Tên,Giới tính,Ngày sinh,Nhóm lớp,CMND,Nơi sinh,Dân tộc,Tôn giáo,Lớp học,Bậc đào tạo,Lớp VH,Số điện thoại,Điểm 1,Điểm 2,Điểm 3,Cán bộ tuyển sinh,Hộ khẩu thường trú,TĐHV,Địa chỉ liên lạc,Trường THPT,Năm TN,Số hiệu BTN,Tên mẹ,Điện thoại mẹ,Tên cha,Điện thoại cha,X.nhận C.tác,Giấy Báo Nhập học,Giấy KS,Giấy CMND,HKTT,C.nhận TN TT,Bằng TN,C.nhận / BTN khác,Bảng điểm,Học bạ,Ảnh thẻ,Học phí đợt 1,Nợ học phí,Quyết định,Trạng thái,Ghi chú,Xếp loại,TCB,Tỉnh-TP,Đối tượng miễn giảm,PT miễn,Quận-Huyện
+Unchecked,TC04K28A01,Nguyễn Đàm Quốc,Bảo,Nam,07/10/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Hòa Trạch, Quảng Trị",,,,,,Đàm Thị Long,,Nguyễn Nhật Thanh,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Hòa Trạch
+Unchecked,TC04K28A02,Trần Văn,Dũng,Nam,06/07/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Quảng Trạch, Quảng Trị",,,,,,Bùi Thị Ngân,,Trần Văn Dương,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Quảng Trạch
+Unchecked,TC04K28A03,Trịnh Đức,Duy,Nam,11/08/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Quảng Trạch, Quảng Trị",,,,,,Trịnh Thị Hạnh,,,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Quảng Trạch
+Unchecked,TC04K28A04,Nguyễn Tuấn,Đạt,Nam,08/05/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Quảng Trạch, Quảng Trị",,,,,,Phạm Thị Hương,,Nguyễn Trường Thành,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Quảng Trạch
+Unchecked,TC04K28A05,Trần Hoàng,Đức,Nam,05/09/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Quảng Trạch, Quảng Trị",,,,,,Hoàng Thị Xinh,,Trần Văn Lương,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Quảng Trạch
+Unchecked,TC04K28A06,Võ Minh,Hiếu,Nam,18/10/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Quảng Trạch, Quảng Trị",,,,,,Nguyễn Thị Lan,,Võ Văn Phương,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Quảng Trạch
+Unchecked,TC04K28A07,Vũ Thị Ngọc,Huyền,Nam,15/12/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Phú Trạch, Quảng Trị",,,,,,Phạm Thị Hạnh ,,Vũ Văn Quý,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Phú Trạch
+Unchecked,TC04K28A08,Nguyễn Chiến,Khang,Nam,02/10/2008,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Quảng Trạch, Quảng Trị",,,,,,Nguyễn Thị Xinh,,Nguyễn Thanh Sơn,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Quảng Trạch
+Unchecked,TC04K28A09,Phạm Thành,Long,Nam,28/01/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Quảng Trạch, Quảng Trị",,,,,,Đặng Thị Năm,,Phạm Văn Châu,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Quảng Trạch
+Unchecked,TC04K28A10,Nguyễn Hà,My,Nam,17/08/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Phú Trạch, Quảng Trị",,,,,,Nguyễn Thị Hà,,Nguyễn Văn Chiến,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Phú Trạch
+Unchecked,TC04K28A11,Trần Minh,Nghĩa,Nam,19/10/2008,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Phường Bắc Gianh, Quảng Trị",,,,,,Nguyễn Thị Đuyền,,Trần Văn Dữ,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Phường Bắc Gianh
+Unchecked,TC04K28A12,Nguyễn Thị Hồng,Ngọc,Nam,14/10/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Trung Thuần, Quảng Trị",,,,,,Trương Thị Tình,,Nguyễn Văn Sanh,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Trung Thuần
+Unchecked,TC04K28A13,Phạm Thị Như,Ngọc,Nam,24/05/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Xã Phú Trạch, Quảng Trị",,,,,,Từ Thị Hồng,,Phạm Thành Chung,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Xã Phú Trạch
+Unchecked,TC04K28A14,Trần Thị Cát,Tường,Nam,14/08/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Phường Ba Đồn, Quảng Trị",,,,,,Vũ Thị Kim Oanh,,Trần Quang Chung,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Phường Ba Đồn
+Unchecked,TC04K28A15,Nguyễn Văn,Thịnh,Nam,15/12/1990,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Quảng Hưng, Quảng Trạch, Quảng Bình",,,,,,Phạm Thị Ấn,,Nguyễn Văn Phòng,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Checked,,Đang học,,,,,,0,
+Unchecked,TC04K28A16,Trình Thị,Thỏa,Nam,14/08/1976,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Quảng Châu, Quảng Trạch, Quảng Bình",,,,,,Đàm Thị Điểm,,Trình Văn Chài,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Checked,,Đang học,,,,,,0,
+Unchecked,TC04K28A17,Hoàng Thị Thùy,Trang,Nam,02/12/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Phường Ba Đồn, Quảng Trị",,,,,,Nguyễn Thị Hồng,,Nguyễn Văn Tuyết,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Phường Ba Đồn
+Unchecked,TC04K28A18,Trần Việt,Hoàng,Nam,25/09/2009,0,,,Kinh,,Trung cấp Tin học ứng dụng A khóa 28,Trung cấp,,,0,0,0,,"Phường Ba Đồn, Quảng Trị",,,,,,Trần Thị Huyền,,Trần Văn Hùng,,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,Unchecked,,Unchecked,Unchecked,Unchecked,Checked,Unchecked,,Đang học,,,,Quảng Trị,,0,Phường Ba Đồn
+""";
+
+    public const string SampleSubjectGradeAccessTinHocK28ACsv = """
+UBND TỈNH QUẢNG TRỊ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+TRƯỜNG CAO ĐẲNG KỸ THUẬT CÔNG - NÔNG NGHIỆP QUẢNG TRỊ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+BẢNG ĐIỂM MÔN D-HQTCSDLACES-HQT CSDL ACCESS _ LỚP TCTHUDAK28 _ NIÊN HỌC 2025 - 2026 _ HỌC KÌ 1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+SINH VIÊN,,,,KT THƯỜNG XUYÊN (HS1),,,,KT ĐỊNH KÌ (HS2),,,,,,TBKT,KT HẾT MÔN,,,TKM,,,LẦN HỌC,,ĐĂNG KÝ,,,Hệ thống,,,
+Mã SV,Họ đệm,Tên,Ngày sinh,HS 11,HS 12,HS 13,HS 14,HS 21,HS 22,HS 23,HS 24,HS 25,HS 26,TBKT,Thi 1,Thi 2,Thi 3,Lần 1,Lần 2,Lần 3,Nhóm,Lần học,Không ĐK,Điểm chuyển,Miễn học,Ngày tạo,Người tạo,Ngày sửa,Người sửa
+TC04K28A01,Nguyễn Đàm Quốc,Bảo,07/10/2009,7,,,,8,7,7,,,,7.3,8,,,7.7,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A02,Trần Văn,Dũng,06/07/2009,8,,,,8,6,7,,,,7.1,9,,,8.2,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A03,Trịnh Đức,Duy,11/08/2009,7,,,,7,8,7,,,,7.3,8.5,,,8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A04,Nguyễn Tuấn,Đạt,08/05/2009,7,,,,8,6,7,,,,7,8.5,,,7.9,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A05,Trần Hoàng,Đức,05/09/2009,7,,,,7,6,8,,,,7,9,,,8.2,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A06,Võ Minh,Hiếu,18/10/2009,6,,,,8,7,7,,,,7.1,8,,,7.6,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A07,Vũ Thị Ngọc,Huyền,15/12/2009,7,,,,8,7,7,,,,7.3,8,,,7.7,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A08,Nguyễn Chiến,Khang,02/10/2008,8,,,,7,8,8,,,,7.7,8.5,,,8.2,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A09,Phạm Thành,Long,28/01/2009,8,,,,8,7,8,,,,7.7,9,,,8.5,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A10,Nguyễn Hà,My,17/08/2009,7,,,,7,8,8,,,,7.6,8.5,,,8.1,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A11,Trần Minh,Nghĩa,19/10/2008,6,,,,6,7,7,,,,6.6,8,,,7.4,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A12,Nguyễn Thị Hồng,Ngọc,14/10/2009,8,,,,8,6,7,,,,7.1,9,,,8.2,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A13,Phạm Thị Như,Ngọc,24/05/2009,9,,,,8,8,8,,,,8.1,8.5,,,8.3,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A14,Trần Thị Cát,Tường,14/08/2009,8,,,,8,8,8,,,,8,8,,,8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A15,Nguyễn Văn,Thịnh,15/12/1990,6,,,,7,7,7,,,,6.9,7.5,,,7.3,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A16,Trình Thị,Thỏa,14/08/1976,,,,,,,,,,,,0,,,0,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A17,Hoàng Thị Thùy,Trang,02/12/2009,7,,,,7,8,8,,,,7.6,8,,,7.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A18,Trần Việt,Hoàng,25/09/2009,7,,,,8,8,8,,,,7.9,8,,,8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+""";
+
+    public const string SampleSubjectGradeOfficeTinHocK28ACsv = """
+UBND TỈNH QUẢNG TRỊ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+TRƯỜNG CAO ĐẲNG KỸ THUẬT CÔNG - NÔNG NGHIỆP QUẢNG TRỊ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+BẢNG ĐIỂM MÔN D-THVP-TIN HỌC VĂN PHÒNG _ LỚP TCTHUDAK28 _ NIÊN HỌC 2025 - 2026 _ HỌC KÌ 1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+SINH VIÊN,,,,KT THƯỜNG XUYÊN (HS1),,,,KT ĐỊNH KÌ (HS2),,,,,,TBKT,KT HẾT MÔN,,,TKM,,,LẦN HỌC,,ĐĂNG KÝ,,,Hệ thống,,,
+Mã SV,Họ đệm,Tên,Ngày sinh,HS 11,HS 12,HS 13,HS 14,HS 21,HS 22,HS 23,HS 24,HS 25,HS 26,TBKT,Thi 1,Thi 2,Thi 3,Lần 1,Lần 2,Lần 3,Nhóm,Lần học,Không ĐK,Điểm chuyển,Miễn học,Ngày tạo,Người tạo,Ngày sửa,Người sửa
+TC04K28A01,Nguyễn Đàm Quốc,Bảo,07/10/2009,8,8,,,8,8,,,,,8,8.5,,,8.3,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A02,Trần Văn,Dũng,06/07/2009,7,8,,,7,8,,,,,7.5,8,,,7.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A03,Trịnh Đức,Duy,11/08/2009,8,7,,,8,7,,,,,7.5,8,,,7.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A04,Nguyễn Tuấn,Đạt,08/05/2009,7,7,,,8,7,,,,,7.3,7.5,,,7.4,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A05,Trần Hoàng,Đức,05/09/2009,8,8,,,8,9,,,,,8.3,8.5,,,8.4,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A06,Võ Minh,Hiếu,18/10/2009,7,7,,,7,7,,,,,7,7.5,,,7.3,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A07,Vũ Thị Ngọc,Huyền,15/12/2009,8,8,,,8,8,,,,,8,8.5,,,8.3,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A08,Nguyễn Chiến,Khang,02/10/2008,8,9,,,8,8,,,,,8.2,9,,,8.7,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A09,Phạm Thành,Long,28/01/2009,9,8,,,9,8,,,,,8.5,9,,,8.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A10,Nguyễn Hà,My,17/08/2009,8,8,,,7,8,,,,,7.7,8,,,7.9,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A11,Trần Minh,Nghĩa,19/10/2008,7,7,,,7,6,,,,,6.7,7,,,6.9,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A12,Nguyễn Thị Hồng,Ngọc,14/10/2009,8,8,,,8,8,,,,,8,8.5,,,8.3,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A13,Phạm Thị Như,Ngọc,24/05/2009,9,9,,,8,9,,,,,8.7,9,,,8.9,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A14,Trần Thị Cát,Tường,14/08/2009,8,8,,,8,8,,,,,8,8.5,,,8.3,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A15,Nguyễn Văn,Thịnh,15/12/1990,7,7,,,7,7,,,,,7,7.5,,,7.3,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A16,Trình Thị,Thỏa,14/08/1976,,,,,,,,,,,,0,,,0,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A17,Hoàng Thị Thùy,Trang,02/12/2009,8,7,,,8,8,,,,,7.8,8,,,7.9,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A18,Trần Việt,Hoàng,25/09/2009,8,8,,,8,8,,,,,8,8.5,,,8.3,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+""";
+
+    public const string SampleSubjectGradeProgTinHocK28ACsv = """
+UBND TỈNH QUẢNG TRỊ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+TRƯỜNG CAO ĐẲNG KỸ THUẬT CÔNG - NÔNG NGHIỆP QUẢNG TRỊ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+BẢNG ĐIỂM MÔN D-LTCB-LẬP TRÌNH CƠ BẢN _ LỚP TCTHUDAK28 _ NIÊN HỌC 2025 - 2026 _ HỌC KÌ 1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+SINH VIÊN,,,,KT THƯỜNG XUYÊN (HS1),,,,KT ĐỊNH KÌ (HS2),,,,,,TBKT,KT HẾT MÔN,,,TKM,,,LẦN HỌC,,ĐĂNG KÝ,,,Hệ thống,,,
+Mã SV,Họ đệm,Tên,Ngày sinh,HS 11,HS 12,HS 13,HS 14,HS 21,HS 22,HS 23,HS 24,HS 25,HS 26,TBKT,Thi 1,Thi 2,Thi 3,Lần 1,Lần 2,Lần 3,Nhóm,Lần học,Không ĐK,Điểm chuyển,Miễn học,Ngày tạo,Người tạo,Ngày sửa,Người sửa
+TC04K28A01,Nguyễn Đàm Quốc,Bảo,07/10/2009,8,,,,8,7,,,,,7.6,8,,,7.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A02,Trần Văn,Dũng,06/07/2009,7,,,,7,8,,,,,7.4,8,,,7.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A03,Trịnh Đức,Duy,11/08/2009,8,,,,8,8,,,,,8,8.5,,,8.3,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A04,Nguyễn Tuấn,Đạt,08/05/2009,7,,,,7,7,,,,,7,7.5,,,7.3,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A05,Trần Hoàng,Đức,05/09/2009,8,,,,8,8,,,,,8,8,,,8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A06,Võ Minh,Hiếu,18/10/2009,7,,,,7,6,,,,,6.6,7,,,6.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A07,Vũ Thị Ngọc,Huyền,15/12/2009,7,,,,8,7,,,,,7.4,8,,,7.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A08,Nguyễn Chiến,Khang,02/10/2008,8,,,,8,9,,,,,8.4,8.5,,,8.5,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A09,Phạm Thành,Long,28/01/2009,8,,,,9,8,,,,,8.4,9,,,8.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A10,Nguyễn Hà,My,17/08/2009,7,,,,8,8,,,,,7.8,8,,,7.9,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A11,Trần Minh,Nghĩa,19/10/2008,6,,,,7,6,,,,,6.4,7,,,6.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A12,Nguyễn Thị Hồng,Ngọc,14/10/2009,8,,,,7,8,,,,,7.6,8.5,,,8.1,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A13,Phạm Thị Như,Ngọc,24/05/2009,9,,,,8,9,,,,,8.6,9,,,8.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A14,Trần Thị Cát,Tường,14/08/2009,8,,,,8,7,,,,,7.6,8,,,7.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A15,Nguyễn Văn,Thịnh,15/12/1990,6,,,,7,7,,,,,6.8,7,,,6.9,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A16,Trình Thị,Thỏa,14/08/1976,,,,,,,,,,,,0,,,0,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A17,Hoàng Thị Thùy,Trang,02/12/2009,7,,,,8,7,,,,,7.4,8,,,7.8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+TC04K28A18,Trần Việt,Hoàng,25/09/2009,8,,,,8,8,,,,,8,8,,,8,,,0,1,Unchecked,Unchecked,Unchecked,2026-04-15,duongthidiu,2026-04-15,duongthidiu
+""";
 
     public const string SampleFile1K28ACsv = """
 BẢNG ĐIỂM CHI TIẾT MÔN HỌC ,,,,,,,,,,,,,,,,,,,,,,,

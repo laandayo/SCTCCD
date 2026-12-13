@@ -26,17 +26,18 @@
                           SelectionChanged="OnSubjectSelectionChanged" />
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
-                    <Button Content="➕ Thêm Môn Mới" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0" Click="OnAddSubjectClick" />
-                    <Button Content="📥 Nạp File 1" Margin="0,0,6,0" Click="OnImportFile1QuickClick" />
+                    <Button Content="➕ Thêm Môn" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0" Click="OnAddSubjectClick" />
+                    <Button Content="📥 Nạp Điểm (Mẫu 2)" Margin="0,0,6,0" Click="OnImportFile1QuickClick" />
                     <Button Content="🗑️ Xóa Môn" Style="{StaticResource DangerButtonStyle}" Click="OnDeleteSubjectClick" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Padding="10,4" Margin="0,0,6,0">
-                        <TextBlock x:Name="LiveSummaryBadge" Text="Đủ ĐK: 0 | Đạt: 0 | Thi lại: 0" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" FontSize="12" />
+                    <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Padding="8,4" Margin="0,0,6,0">
+                        <TextBlock x:Name="LiveSummaryBadge" Text="Đủ ĐK: 0 | Đạt: 0 | Thi lại: 0" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" FontSize="11.5" />
                     </Border>
-                    <Button Content="📊 Xuất Điểm TK" Margin="0,0,6,0" Click="OnExportFinalGradeExcelClick" />
-                    <Button Content="🖨️ In Bảng Điểm" Style="{StaticResource PrimaryButtonStyle}" Click="OnPrintGradeSheetClick" />
+                    <Button Content="📊 Xuất Môn Này" ToolTip="Xuất danh sách điểm của môn đang chọn ra Excel" Margin="0,0,6,0" Click="OnExportSingleSubjectGradeClick" />
+                    <Button Content="📚 Xuất Nhiều Môn (Từng Sheet)" Style="{StaticResource PrimaryButtonStyle}" ToolTip="Xuất danh sách điểm của các môn A, B, C... trong lớp vào chung 1 file Excel dưới dạng từng Sheet" Margin="0,0,6,0" Click="OnExportMultiSubjectsClick" />
+                    <Button Content="🖨️ In" Click="OnPrintGradeSheetClick" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -55,18 +56,23 @@
             <StackPanel>
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.6*" />
-                        <ColumnDefinition Width="1.3*" />
-                        <ColumnDefinition Width="0.6*" />
                         <ColumnDefinition Width="0.9*" />
-                        <ColumnDefinition Width="1.3*" />
+                        <ColumnDefinition Width="1.5*" />
+                        <ColumnDefinition Width="1.25*" />
+                        <ColumnDefinition Width="0.55*" />
+                        <ColumnDefinition Width="0.85*" />
+                        <ColumnDefinition Width="1.25*" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                        <TextBlock Text="Mã môn (VD: D-THVP):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                        <TextBox x:Name="SubCodeBox" LostFocus="OnSubjectMetaChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
                         <TextBlock Text="Tên Môn học / Mô đun:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
                         <TextBox x:Name="SubNameBox" LostFocus="OnSubjectMetaChanged" />
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <StackPanel Grid.Column="2" Margin="0,0,8,0">
                         <TextBlock Text="Học kỳ:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
                         <ComboBox x:Name="SubSemesterCombo" SelectionChanged="OnSubjectSemesterChanged">
                             <ComboBoxItem Content="Học kỳ I (Năm thứ nhất)" />
@@ -76,15 +82,15 @@
                             <ComboBoxItem Content="Học kỳ Thực tập / Tốt nghiệp" />
                         </ComboBox>
                     </StackPanel>
-                    <StackPanel Grid.Column="2" Margin="0,0,8,0">
-                        <TextBlock Text="Số tín chỉ:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                    <StackPanel Grid.Column="3" Margin="0,0,8,0">
+                        <TextBlock Text="Tín chỉ:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
                         <TextBox x:Name="SubCreditsBox" LostFocus="OnSubjectMetaChanged" />
                     </StackPanel>
-                    <StackPanel Grid.Column="3" Margin="0,0,8,0">
+                    <StackPanel Grid.Column="4" Margin="0,0,8,0">
                         <TextBlock Text="Giờ (Tổng/LT/TH):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
                         <TextBox x:Name="SubHoursBox" ToolTip="Ví dụ: 60/20/40" LostFocus="OnSubjectMetaChanged" />
                     </StackPanel>
-                    <StackPanel Grid.Column="4">
+                    <StackPanel Grid.Column="5">
                         <TextBlock Text="Hình thức thi / Công thức môn:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
                         <ComboBox x:Name="SubExamModeCombo" SelectionChanged="OnExamModeChanged">
                             <ComboBoxItem Content="Chuẩn (0,4*TBKT + 0,6*Thi)" />
@@ -134,55 +140,59 @@
                   SelectionUnit="FullRow">
             <DataGrid.ContextMenu>
                 <ContextMenu>
-                    <MenuItem Header="🔢 Đánh Số báo danh (SBD) tự động cho HS đủ điều kiện" Click="OnAutoNumberSbdClick" />
-                    <MenuItem Header="📋 Dán cột điểm Thi L1 từ Clipboard (Excel)" Click="OnPasteExamScoresFromClipboardClick" />
-                    <MenuItem Header="📊 Xuất Bảng điểm chi tiết (Chuẩn File 1)" Click="OnExportFile1Click" />
+                    <MenuItem Header="📚 Xuất Danh sách điểm nhiều môn (A, B, C...) ra 1 file Excel nhiều Sheet" Click="OnExportMultiSubjectsClick" />
+                    <MenuItem Header="📊 Xuất Danh sách điểm môn này (Mẫu chuẩn 30 cột)" Click="OnExportSingleSubjectGradeClick" />
+                    <MenuItem Header="📄 Xuất Biểu mẫu Điểm tổng kết chính thức của môn này" Click="OnExportFinalGradeExcelClick" />
+                    <MenuItem Header="🔢 Đánh Số báo danh (SBD) tự động cho HV đủ điều kiện" Click="OnAutoNumberSbdClick" />
+                    <MenuItem Header="📋 Dán cột điểm Thi 1 từ Clipboard (Excel)" Click="OnPasteExamScoresFromClipboardClick" />
                     <MenuItem Header="🧹 Xóa trắng điểm của dòng đang chọn" Click="OnClearSelectedRowGradeClick" />
                 </ContextMenu>
             </DataGrid.ContextMenu>
 
             <DataGrid.Columns>
-                <DataGridTextColumn Header="TT" Binding="{Binding Index}" Width="44" IsReadOnly="True" />
-                <DataGridTextColumn Header="Mã SV" Binding="{Binding StudentCode}" Width="108" IsReadOnly="True" />
-                <DataGridTextColumn Header="Họ đệm" Binding="{Binding FirstName}" Width="135" IsReadOnly="True" />
-                <DataGridTextColumn Header="Tên" Binding="{Binding LastName}" Width="72" IsReadOnly="True" />
+                <DataGridTextColumn Header="TT" Binding="{Binding Index}" Width="42" IsReadOnly="True" />
+                <DataGridTextColumn Header="Mã SV" Binding="{Binding StudentCode}" Width="106" IsReadOnly="True" />
+                <DataGridTextColumn Header="Họ đệm" Binding="{Binding FirstName}" Width="132" IsReadOnly="True" />
+                <DataGridTextColumn Header="Tên" Binding="{Binding LastName}" Width="68" IsReadOnly="True" />
 
                 <!-- Phòng thi (ẩn/hiện linh hoạt) -->
-                <DataGridTextColumn x:Name="ColSbd" Header="SBD" Binding="{Binding ExamNumber, UpdateSourceTrigger=LostFocus}" Width="52" Visibility="Collapsed" />
-                <DataGridTextColumn x:Name="ColSheets" Header="Số tờ" Binding="{Binding PaperSheets, UpdateSourceTrigger=LostFocus}" Width="56" Visibility="Collapsed" />
-                <DataGridTextColumn x:Name="ColSeal" Header="Phách" Binding="{Binding SealCode, UpdateSourceTrigger=LostFocus}" Width="62" Visibility="Collapsed" />
-                <DataGridTextColumn x:Name="ColQuestion" Header="Đề số" Binding="{Binding QuestionCode, UpdateSourceTrigger=LostFocus}" Width="60" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColSbd" Header="SBD" Binding="{Binding ExamNumber, UpdateSourceTrigger=LostFocus}" Width="50" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColSheets" Header="Số tờ" Binding="{Binding PaperSheets, UpdateSourceTrigger=LostFocus}" Width="54" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColSeal" Header="Phách" Binding="{Binding SealCode, UpdateSourceTrigger=LostFocus}" Width="60" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColQuestion" Header="Đề số" Binding="{Binding QuestionCode, UpdateSourceTrigger=LostFocus}" Width="58" Visibility="Collapsed" />
 
-                <!-- Điểm Hệ số 1 (ĐKTTX) -->
-                <DataGridTextColumn Header="HS1 (1)" Binding="{Binding Mark11, UpdateSourceTrigger=LostFocus}" Width="64" />
-                <DataGridTextColumn Header="HS1 (2)" Binding="{Binding Mark12, UpdateSourceTrigger=LostFocus}" Width="64" />
-                <DataGridTextColumn Header="HS1 (3)" Binding="{Binding Mark13, UpdateSourceTrigger=LostFocus}" Width="64" />
+                <!-- KT Thường xuyên - Hệ số 1 (HS 11..HS 14) -->
+                <DataGridTextColumn Header="HS 11" Binding="{Binding Mark11, UpdateSourceTrigger=LostFocus}" Width="58" />
+                <DataGridTextColumn Header="HS 12" Binding="{Binding Mark12, UpdateSourceTrigger=LostFocus}" Width="58" />
+                <DataGridTextColumn Header="HS 13" Binding="{Binding Mark13, UpdateSourceTrigger=LostFocus}" Width="58" />
+                <DataGridTextColumn Header="HS 14" Binding="{Binding Mark14, UpdateSourceTrigger=LostFocus}" Width="58" />
 
-                <!-- Điểm Hệ số 2 (ĐKTĐK) -->
-                <DataGridTextColumn Header="HS2 (1)" Binding="{Binding Mark21, UpdateSourceTrigger=LostFocus}" Width="64" />
-                <DataGridTextColumn Header="HS2 (2)" Binding="{Binding Mark22, UpdateSourceTrigger=LostFocus}" Width="64" />
-                <DataGridTextColumn Header="HS2 (3)" Binding="{Binding Mark23, UpdateSourceTrigger=LostFocus}" Width="64" />
-                <DataGridTextColumn Header="HS2 (4)" Binding="{Binding Mark24, UpdateSourceTrigger=LostFocus}" Width="64" />
-                <DataGridTextColumn Header="HS2 (5)" Binding="{Binding Mark25, UpdateSourceTrigger=LostFocus}" Width="64" />
+                <!-- KT Định kỳ - Hệ số 2 (HS 21..HS 26) -->
+                <DataGridTextColumn Header="HS 21" Binding="{Binding Mark21, UpdateSourceTrigger=LostFocus}" Width="58" />
+                <DataGridTextColumn Header="HS 22" Binding="{Binding Mark22, UpdateSourceTrigger=LostFocus}" Width="58" />
+                <DataGridTextColumn Header="HS 23" Binding="{Binding Mark23, UpdateSourceTrigger=LostFocus}" Width="58" />
+                <DataGridTextColumn Header="HS 24" Binding="{Binding Mark24, UpdateSourceTrigger=LostFocus}" Width="58" />
+                <DataGridTextColumn Header="HS 25" Binding="{Binding Mark25, UpdateSourceTrigger=LostFocus}" Width="58" />
+                <DataGridTextColumn Header="HS 26" Binding="{Binding Mark26, UpdateSourceTrigger=LostFocus}" Width="58" />
 
                 <!-- Điểm TB Kiểm tra & Xét ĐK dự thi -->
-                <DataGridTextColumn Header="TBKT" Binding="{Binding TestAverage, UpdateSourceTrigger=LostFocus}" Width="66" FontWeight="SemiBold" />
-                <DataGridTextColumn Header="% Vắng" Binding="{Binding AbsencePercent, UpdateSourceTrigger=LostFocus}" Width="66" />
-                <DataGridTextColumn Header="ĐK Dự Thi" Binding="{Binding EligibilityLabel}" Width="125" IsReadOnly="True" />
+                <DataGridTextColumn Header="TBKT" Binding="{Binding TestAverage, UpdateSourceTrigger=LostFocus}" Width="62" FontWeight="SemiBold" />
+                <DataGridTextColumn Header="% Vắng" Binding="{Binding AbsencePercent, UpdateSourceTrigger=LostFocus}" Width="62" />
+                <DataGridTextColumn Header="ĐK Dự Thi" Binding="{Binding EligibilityLabel}" Width="120" IsReadOnly="True" />
 
                 <!-- Điểm thành phần đặc thù (Viết/Vấn đáp & Thực tập GVHD/DN) -->
-                <DataGridTextColumn x:Name="ColWritten" Header="Đ.Viết" Binding="{Binding WrittenScore, UpdateSourceTrigger=LostFocus}" Width="65" Visibility="Collapsed" />
-                <DataGridTextColumn x:Name="ColOral" Header="Đ.Vấn đáp" Binding="{Binding OralScore, UpdateSourceTrigger=LostFocus}" Width="78" Visibility="Collapsed" />
-                <DataGridTextColumn x:Name="ColSup" Header="Đ.GVHD" Binding="{Binding SupervisorScore, UpdateSourceTrigger=LostFocus}" Width="70" Visibility="Collapsed" />
-                <DataGridTextColumn x:Name="ColEnt" Header="Đ.Doanh nghiệp" Binding="{Binding EnterpriseScore, UpdateSourceTrigger=LostFocus}" Width="98" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColWritten" Header="Đ.Viết" Binding="{Binding WrittenScore, UpdateSourceTrigger=LostFocus}" Width="62" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColOral" Header="Đ.Vấn đáp" Binding="{Binding OralScore, UpdateSourceTrigger=LostFocus}" Width="74" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColSup" Header="Đ.GVHD" Binding="{Binding SupervisorScore, UpdateSourceTrigger=LostFocus}" Width="68" Visibility="Collapsed" />
+                <DataGridTextColumn x:Name="ColEnt" Header="Đ.Doanh nghiệp" Binding="{Binding EnterpriseScore, UpdateSourceTrigger=LostFocus}" Width="94" Visibility="Collapsed" />
 
-                <!-- Điểm Thi & Tổng kết môn -->
-                <DataGridTextColumn Header="Thi L1" Binding="{Binding Exam1, UpdateSourceTrigger=LostFocus}" Width="66" FontWeight="SemiBold" />
-                <DataGridTextColumn Header="Thi L2" Binding="{Binding Exam2, UpdateSourceTrigger=LostFocus}" Width="64" />
-                <DataGridTextColumn Header="TKM L1" Binding="{Binding Summary1, UpdateSourceTrigger=LostFocus}" Width="72" FontWeight="Bold" />
-                <DataGridTextColumn Header="TKM L2" Binding="{Binding Summary2, UpdateSourceTrigger=LostFocus}" Width="68" />
-                <DataGridTextColumn Header="Điểm chữ" Binding="{Binding ScoreWords}" Width="115" IsReadOnly="True" />
-                <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note, UpdateSourceTrigger=LostFocus}" Width="*" MinWidth="110" />
+                <!-- KT Hết môn & Tổng kết môn -->
+                <DataGridTextColumn Header="Thi 1" Binding="{Binding Exam1, UpdateSourceTrigger=LostFocus}" Width="60" FontWeight="SemiBold" />
+                <DataGridTextColumn Header="Thi 2" Binding="{Binding Exam2, UpdateSourceTrigger=LostFocus}" Width="58" />
+                <DataGridTextColumn Header="TKM L1" Binding="{Binding Summary1, UpdateSourceTrigger=LostFocus}" Width="68" FontWeight="Bold" />
+                <DataGridTextColumn Header="TKM L2" Binding="{Binding Summary2, UpdateSourceTrigger=LostFocus}" Width="64" />
+                <DataGridTextColumn Header="Điểm chữ" Binding="{Binding ScoreWords}" Width="110" IsReadOnly="True" />
+                <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note, UpdateSourceTrigger=LostFocus}" Width="*" MinWidth="105" />
             </DataGrid.Columns>
         </DataGrid>
 

@@ -47,10 +47,10 @@ public partial class OverviewImportPage : UserControl
     }
 
     private void OnImportFile3Click(object sender, RoutedEventArgs e)
-        => RunExcelImport("Chọn File 3 - Hồ sơ thông tin sinh viên (.xlsx; .xls; .csv)");
+        => RunExcelImport("Chọn Mẫu 1 - Danh sách học viên (.xlsx; .xls; .csv)");
 
     private void OnImportFile1Click(object sender, RoutedEventArgs e)
-        => RunExcelImport("Chọn một hoặc nhiều File 1 - Bảng điểm chi tiết môn học (.xlsx; .xls; .csv)");
+        => RunExcelImport("Chọn một hoặc nhiều Mẫu 2 - Danh sách điểm môn học (.xlsx; .xls; .csv)");
 
     private void OnImportAnyExcelClick(object sender, RoutedEventArgs e)
         => RunExcelImport("Chọn tệp Excel / CSV cần thu thập (.xlsx; .xls; .csv)");

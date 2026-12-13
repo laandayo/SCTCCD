@@ -161,6 +161,7 @@ public sealed class SubjectModule
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = string.Empty;
     public string SubjectCode { get; set; } = string.Empty;
+    public string AcademicYear { get; set; } = "2025 - 2026";
     public string Semester { get; set; } = "Học kỳ I (Năm thứ nhất)";
     public double Credits { get; set; } = 3;
     public int TotalHours { get; set; } = 60;
@@ -175,19 +176,26 @@ public sealed class SubjectModule
 
     public List<StudentSubjectGrade> Grades { get; set; } = [];
 
-    public override string ToString() => string.IsNullOrWhiteSpace(Semester) ? Name : $"{Name} [{Semester}]";
+    public string DisplayCodeAndName => string.IsNullOrWhiteSpace(SubjectCode)
+        ? Name
+        : $"{SubjectCode} - {Name}";
+
+    public override string ToString() => string.IsNullOrWhiteSpace(Semester)
+        ? DisplayCodeAndName
+        : $"{DisplayCodeAndName} [{Semester}]";
 }
 
 public sealed class StudentSubjectGrade
 {
     public string StudentCode { get; set; } = string.Empty;
 
-    // Hệ số 1 (Mark11..Mark13)
+    // KT Thường xuyên - Hệ số 1 (HS 11..HS 14)
     public double? Mark11 { get; set; }
     public double? Mark12 { get; set; }
     public double? Mark13 { get; set; }
+    public double? Mark14 { get; set; }
 
-    // Hệ số 2 (Mark21..Mark211)
+    // KT Định kỳ - Hệ số 2 (HS 21..HS 26, mở rộng tới 211)
     public double? Mark21 { get; set; }
     public double? Mark22 { get; set; }
     public double? Mark23 { get; set; }
@@ -213,17 +221,30 @@ public sealed class StudentSubjectGrade
     public string SealCode { get; set; } = string.Empty;    // Số phách
     public string QuestionCode { get; set; } = string.Empty;// Đề số
 
-    // Điểm thành phần thi đặc thù (File 2)
+    // Điểm thành phần thi đặc thù
     public double? WrittenScore { get; set; }          // Điểm Viết
     public double? OralScore { get; set; }             // Điểm Vấn đáp
     public double? SupervisorScore { get; set; }       // Điểm GV hướng dẫn chấm
     public double? EnterpriseScore { get; set; }       // Điểm doanh nghiệp chấm
 
-    // Điểm thi & Tổng kết môn (File 1 & File 2)
+    // KT Hết môn (Thi 1, Thi 2, Thi 3) & TKM (Lần 1, Lần 2, Lần 3)
     public double? Exam1 { get; set; }
     public double? Exam2 { get; set; }
+    public double? Exam3 { get; set; }
     public double? Summary1 { get; set; }
     public double? Summary2 { get; set; }
+    public double? Summary3 { get; set; }
+
+    // Lần học, Đăng ký & Hệ thống (Mẫu Danh sách điểm 30 cột)
+    public string StudyGroup { get; set; } = "0";      // Nhóm
+    public int AttemptCount { get; set; } = 1;         // Lần học
+    public bool NotRegistered { get; set; }            // Không ĐK
+    public bool TransferredGrade { get; set; }         // Điểm chuyển
+    public bool Exempted { get; set; }                 // Miễn học
+    public string CreatedDate { get; set; } = string.Empty;  // Ngày tạo
+    public string CreatedBy { get; set; } = string.Empty;    // Người tạo
+    public string ModifiedDate { get; set; } = string.Empty; // Ngày sửa
+    public string ModifiedBy { get; set; } = string.Empty;   // Người sửa
 
     public string Note { get; set; } = string.Empty;
 
@@ -232,6 +253,7 @@ public sealed class StudentSubjectGrade
         if (Mark11.HasValue) yield return Mark11.Value;
         if (Mark12.HasValue) yield return Mark12.Value;
         if (Mark13.HasValue) yield return Mark13.Value;
+        if (Mark14.HasValue) yield return Mark14.Value;
     }
 
     public IEnumerable<double> GetPeriodicMarks()
@@ -245,8 +267,8 @@ public sealed class StudentSubjectGrade
 
     public bool HasComponentMarks => GetRegularMarks().Any() || GetPeriodicMarks().Any();
 
-    public double? EffectiveFinalScore => Summary2 ?? Summary1;
-    public double? EffectiveExamScore => Exam2 ?? Exam1;
+    public double? EffectiveFinalScore => Summary3 ?? Summary2 ?? Summary1;
+    public double? EffectiveExamScore => Exam3 ?? Exam2 ?? Exam1;
 }
 
 public sealed class CustomTemplateDefinition
