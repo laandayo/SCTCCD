@@ -1,0 +1,132 @@
+<Window x:Class="SCTCCD.Views.Dialogs.BulkImportGradesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Bulk Import — Nạp Hàng Loạt Nhiều File Excel Danh Sách Điểm Các Môn"
+        Icon="pack://application:,,,/Assets/icon.ico"
+        Width="860"
+        Height="610"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        AllowDrop="True"
+        DragOver="OnWindowDragOver"
+        Drop="OnWindowDrop"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Tiêu đề & Vùng Kéo Thả nhanh -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource AccentSubtleBrush}"
+                BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="1.5"
+                CornerRadius="10"
+                Padding="14,12"
+                Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="📥 Kéo &amp; Thả Hàng Loạt File Excel Hoặc Cả Thư Mục Điểm Vào Đây"
+                               FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                    <TextBlock Text="Hỗ trợ nạp cùng lúc hàng chục file Danh sách điểm môn học (.xlsx, .xls, .csv) và Danh sách học viên. Tự động nhận diện tên môn, mã môn, học kỳ và gộp đúng lớp học."
+                               FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button Content="➕ Chọn Nhiều File (Ctrl+A)"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Margin="0,0,8,0"
+                            Click="OnPickFilesClick" />
+                    <Button Content="📁 Chọn Cả Thư Mục"
+                            Click="OnPickFolderClick" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Thanh tùy chọn & Thống kê hàng đợi -->
+        <Grid Grid.Row="1" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="230" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Text="Học kỳ mặc định (nếu file không ghi):" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <ComboBox x:Name="FallbackSemesterCombo" Grid.Column="1" Margin="0,0,14,0">
+                <ComboBoxItem Content="Học kỳ I (Năm thứ nhất)" IsSelected="True" />
+                <ComboBoxItem Content="Học kỳ II (Năm thứ nhất)" />
+                <ComboBoxItem Content="Học kỳ I (Năm thứ hai)" />
+                <ComboBoxItem Content="Học kỳ II (Năm thứ hai)" />
+                <ComboBoxItem Content="Học kỳ Thực tập / Tốt nghiệp" />
+            </ComboBox>
+
+            <CheckBox x:Name="IncludeSubfoldersCheck"
+                      Grid.Column="2"
+                      Content="Quét cả thư mục con"
+                      IsChecked="True"
+                      VerticalAlignment="Center" />
+
+            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="QueueCounterText"
+                           Text="0 tệp trong danh sách"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Margin="0,0,10,0"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                <Button Content="🧹 Làm trống" Padding="10,5" Click="OnClearQueueClick" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Bảng danh sách file chờ nạp & trạng thái từng file -->
+        <DataGrid x:Name="FilesQueueGrid"
+                  Grid.Row="2"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  IsReadOnly="True"
+                  Margin="0,0,0,10">
+            <DataGrid.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="🗑️ Bỏ tệp đang chọn khỏi danh sách" Click="OnRemoveSelectedFileClick" />
+                </ContextMenu>
+            </DataGrid.ContextMenu>
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="TT" Binding="{Binding Index}" Width="44" />
+                <DataGridTextColumn Header="Tên tệp Excel / CSV" Binding="{Binding FileName}" Width="220" FontWeight="SemiBold" />
+                <DataGridTextColumn Header="Dung lượng" Binding="{Binding SizeText}" Width="90" />
+                <DataGridTextColumn Header="Kết quả / Môn học nhận diện" Binding="{Binding StatusDetail}" Width="*" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Thanh tiến trình Bulk Import -->
+        <StackPanel Grid.Row="3" Margin="0,0,0,12">
+            <TextBlock x:Name="ProgressLabelText"
+                       Text="Hãy chọn hoặc kéo thả các tệp danh sách điểm cần nạp."
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Margin="0,0,0,5" />
+            <ProgressBar x:Name="BulkProgressBar" Value="0" Maximum="100" />
+        </StackPanel>
+
+        <!-- Nút Thực thi & Đóng -->
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="StartImportBtn"
+                    Content="🚀 Bắt Đầu Nạp Hàng Loạt"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Margin="0,0,8,0"
+                    Click="OnStartBulkImportClick" />
+            <Button Content="Đóng"
+                    Width="90"
+                    Click="OnCloseClick" />
+        </StackPanel>
+    </Grid>
+</Window>

@@ -372,21 +372,40 @@ public partial class GradeEntryPage : UserControl
         ReloadSubjectsAndRows();
     }
 
-    private void OnImportFile1QuickClick(object sender, RoutedEventArgs e)
+    private void OnOpenBulkImportDialogClick(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog
-        {
-            Title = "Chọn File 1 - Bảng điểm chi tiết môn học (.xlsx; .xls; .csv)",
-            Filter = "Excel & CSV (*.xlsx;*.xls;*.csv)|*.xlsx;*.xls;*.csv|Tất cả (*.*)|*.*",
-            Multiselect = true
-        };
-        if (dlg.ShowDialog() != true) return;
+        OpenBulkImportDialog();
+    }
 
-        var sem = _shell.SelectedSubject?.Semester;
-        var res = _shell.ImportService.ImportFiles(_shell.Workspace, dlg.FileNames, sem);
-        _shell.SaveWorkspace();
-        ReloadSubjectsAndRows();
-        _shell.StatusText = $"Đã nạp {res.ImportedGradeRecords} dòng điểm từ {dlg.FileNames.Length} tệp.";
+    private void OpenBulkImportDialog(IEnumerable<string>? droppedPaths = null)
+    {
+        var dlg = new BulkImportGradesDialog(_shell, droppedPaths)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        dlg.ShowDialog();
+        if (dlg.LatestSummary is not null)
+        {
+            ReloadSubjectsAndRows();
+        }
+    }
+
+    private void OnPageDragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            e.Effects = DragDropEffects.Copy;
+            e.Handled = true;
+        }
+    }
+
+    private void OnPageDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
+        {
+            e.Handled = true;
+            OpenBulkImportDialog(paths);
+        }
     }
 
     private void OnSubjectMetaChanged(object sender, RoutedEventArgs e)

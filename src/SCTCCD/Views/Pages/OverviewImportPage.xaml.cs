@@ -4,6 +4,7 @@ using Microsoft.Win32;
 using SCTCCD.Models;
 using SCTCCD.Services;
 using SCTCCD.ViewModels;
+using SCTCCD.Views.Dialogs;
 
 namespace SCTCCD.Views.Pages;
 
@@ -49,11 +50,59 @@ public partial class OverviewImportPage : UserControl
     private void OnImportFile3Click(object sender, RoutedEventArgs e)
         => RunExcelImport("Chọn Mẫu 1 - Danh sách học viên (.xlsx; .xls; .csv)");
 
-    private void OnImportFile1Click(object sender, RoutedEventArgs e)
-        => RunExcelImport("Chọn một hoặc nhiều Mẫu 2 - Danh sách điểm môn học (.xlsx; .xls; .csv)");
+    private void OnOpenBulkImportManagerClick(object sender, RoutedEventArgs e)
+        => ShowBulkImportDialog();
 
-    private void OnImportAnyExcelClick(object sender, RoutedEventArgs e)
-        => RunExcelImport("Chọn tệp Excel / CSV cần thu thập (.xlsx; .xls; .csv)");
+    private void OnQuickImportFolderClick(object sender, RoutedEventArgs e)
+    {
+        var folderDlg = new OpenFolderDialog
+        {
+            Title = "Chọn thư mục chứa các file Excel danh sách điểm của nhiều môn",
+            Multiselect = true
+        };
+        if (folderDlg.ShowDialog() == true && folderDlg.FolderNames.Length > 0)
+        {
+            ShowBulkImportDialog(folderDlg.FolderNames);
+        }
+    }
+
+    private void ShowBulkImportDialog(IEnumerable<string>? initialPaths = null)
+    {
+        var dlg = new BulkImportGradesDialog(_shell, initialPaths)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        dlg.ShowDialog();
+        if (dlg.LatestSummary is { } res)
+        {
+            var lines = new List<string>
+            {
+                $"[{DateTime.Now:HH:mm:ss}] Bulk Import hoàn tất:",
+                $"  • Môn học mới: +{res.ImportedSubjects} | Học viên mới: +{res.ImportedStudents} | Cập nhật: {res.UpdatedStudents} | Bản ghi điểm: {res.ImportedGradeRecords}"
+            };
+            lines.AddRange(res.Messages.Select(m => "  • " + m));
+            ImportLogBox.Text = string.Join(Environment.NewLine, lines) + Environment.NewLine + Environment.NewLine + ImportLogBox.Text;
+            RefreshStats();
+        }
+    }
+
+    private void OnDropZoneDragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            e.Effects = DragDropEffects.Copy;
+            e.Handled = true;
+        }
+    }
+
+    private void OnDropZoneDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
+        {
+            e.Handled = true;
+            ShowBulkImportDialog(paths);
+        }
+    }
 
     private void RunExcelImport(string dialogTitle)
     {

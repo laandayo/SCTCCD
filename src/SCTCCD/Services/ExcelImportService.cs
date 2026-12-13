@@ -25,24 +25,89 @@ public sealed class ExcelImportService
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
     }
 
-    public ImportSummaryResult ImportFiles(CohortWorkspace workspace, IEnumerable<string> filePaths, string? targetSemester = null)
+    private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        var result = new ImportSummaryResult();
-        foreach (var path in filePaths)
-        {
-            if (!File.Exists(path))
-            {
-                result.Messages.Add($"Không tìm thấy tệp: {path}");
-                continue;
-            }
+        ".xlsx", ".xls", ".csv"
+    };
 
-            var sheets = ReadAllSheetsAsGrid(path);
-            foreach (var (sheetName, rows) in sheets)
+    public static List<string> ExpandPathsToExcelFiles(IEnumerable<string> filesOrDirectories, bool includeSubdirectories = true)
+    {
+        var discovered = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in filesOrDirectories)
+        {
+            if (string.IsNullOrWhiteSpace(item)) continue;
+
+            if (Directory.Exists(item))
             {
-                ImportGrid(workspace, rows, Path.GetFileNameWithoutExtension(path), sheetName, result, targetSemester);
+                var opt = includeSubdirectories ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
+                foreach (var f in Directory.EnumerateFiles(item, "*.*", opt))
+                {
+                    var name = Path.GetFileName(f);
+                    if (name.StartsWith("~$", StringComparison.Ordinal)) continue;
+                    if (SupportedExtensions.Contains(Path.GetExtension(f)) && seen.Add(Path.GetFullPath(f)))
+                    {
+                        discovered.Add(f);
+                    }
+                }
+            }
+            else if (File.Exists(item))
+            {
+                var name = Path.GetFileName(item);
+                if (!name.StartsWith("~$", StringComparison.Ordinal) &&
+                    SupportedExtensions.Contains(Path.GetExtension(item)) &&
+                    seen.Add(Path.GetFullPath(item)))
+                {
+                    discovered.Add(item);
+                }
             }
         }
-        return result;
+
+        return discovered;
+    }
+
+    public ImportSummaryResult ImportFiles(
+        CohortWorkspace workspace,
+        IEnumerable<string> filePaths,
+        string? targetSemester = null,
+        Action<int, int, string, ImportSummaryResult>? perFileProgress = null)
+    {
+        var expanded = ExpandPathsToExcelFiles(filePaths);
+        var totalResult = new ImportSummaryResult();
+
+        for (int i = 0; i < expanded.Count; i++)
+        {
+            var path = expanded[i];
+            var singleResult = new ImportSummaryResult();
+            try
+            {
+                var sheets = ReadAllSheetsAsGrid(path);
+                foreach (var (sheetName, rows) in sheets)
+                {
+                    ImportGrid(workspace, rows, Path.GetFileNameWithoutExtension(path), sheetName, singleResult, targetSemester);
+                }
+
+                if (singleResult.ImportedStudents == 0 && singleResult.UpdatedStudents == 0 && singleResult.ImportedGradeRecords == 0)
+                {
+                    singleResult.Messages.Add($"Không nhận diện được bảng điểm/danh sách học viên chuẩn trong '{Path.GetFileName(path)}'.");
+                }
+            }
+            catch (Exception ex)
+            {
+                singleResult.Messages.Add($"Lỗi đọc '{Path.GetFileName(path)}': {ex.Message}");
+            }
+
+            totalResult.ImportedStudents += singleResult.ImportedStudents;
+            totalResult.UpdatedStudents += singleResult.UpdatedStudents;
+            totalResult.ImportedSubjects += singleResult.ImportedSubjects;
+            totalResult.ImportedGradeRecords += singleResult.ImportedGradeRecords;
+            totalResult.Messages.AddRange(singleResult.Messages);
+
+            perFileProgress?.Invoke(i + 1, expanded.Count, path, singleResult);
+        }
+
+        return totalResult;
     }
 
     public ImportSummaryResult ImportCsvText(CohortWorkspace workspace, string csvContent, string sourceLabel = "CSV", string? targetSemester = null)

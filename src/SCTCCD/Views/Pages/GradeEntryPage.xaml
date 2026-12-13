@@ -1,6 +1,9 @@
 <UserControl x:Class="SCTCCD.Views.Pages.GradeEntryPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AllowDrop="True"
+             DragOver="OnPageDragOver"
+             Drop="OnPageDrop">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -27,7 +30,7 @@
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
                     <Button Content="➕ Thêm Môn" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0" Click="OnAddSubjectClick" />
-                    <Button Content="📥 Nạp Điểm (Mẫu 2)" Margin="0,0,6,0" Click="OnImportFile1QuickClick" />
+                    <Button Content="📥 Bulk Import Nhiều Môn" ToolTip="Nạp hàng loạt nhiều file Excel hoặc cả thư mục danh sách điểm các môn" Margin="0,0,6,0" Click="OnOpenBulkImportDialogClick" />
                     <Button Content="🗑️ Xóa Môn" Style="{StaticResource DangerButtonStyle}" Click="OnDeleteSubjectClick" />
                 </StackPanel>
 
@@ -140,6 +143,7 @@
                   SelectionUnit="FullRow">
             <DataGrid.ContextMenu>
                 <ContextMenu>
+                    <MenuItem Header="📥 Bulk Import hàng loạt nhiều file / thư mục điểm các môn" Click="OnOpenBulkImportDialogClick" />
                     <MenuItem Header="📚 Xuất Danh sách điểm nhiều môn (A, B, C...) ra 1 file Excel nhiều Sheet" Click="OnExportMultiSubjectsClick" />
                     <MenuItem Header="📊 Xuất Danh sách điểm môn này (Mẫu chuẩn 30 cột)" Click="OnExportSingleSubjectGradeClick" />
                     <MenuItem Header="📄 Xuất Biểu mẫu Điểm tổng kết chính thức của môn này" Click="OnExportFinalGradeExcelClick" />

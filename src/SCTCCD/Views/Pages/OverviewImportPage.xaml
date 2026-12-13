@@ -64,17 +64,32 @@
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Margin="0,0,10,8"
                                 Click="OnImportFile3Click" />
-                        <Button Content="📥 Nhập Danh Sách Điểm Môn Học (Mẫu 2 - Chọn nhiều môn)"
+                        <Button Content="📚 Bulk Import Nhiều File / Thư Mục Điểm (Mẫu 2)"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Margin="0,0,10,8"
-                                Click="OnImportFile1Click" />
-                        <Button Content="📂 Nhập File Excel Bất Kỳ (Tự nhận diện)"
+                                Click="OnOpenBulkImportManagerClick" />
+                        <Button Content="📁 Chọn Nhanh Cả Thư Mục Điểm"
                                 Margin="0,0,10,8"
-                                Click="OnImportAnyExcelClick" />
+                                Click="OnQuickImportFolderClick" />
                         <Button Content="✨ Nạp dữ liệu mẫu (Tin học ứng dụng K28A - 3 môn)"
                                 Margin="0,0,10,8"
                                 Click="OnLoadSampleDataClick" />
                     </WrapPanel>
+
+                    <Border Background="{DynamicResource AccentSubtleBrush}"
+                            BorderBrush="{DynamicResource AccentBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,8"
+                            Margin="0,4,0,0"
+                            AllowDrop="True"
+                            DragOver="OnDropZoneDragOver"
+                            Drop="OnDropZoneDrop">
+                        <TextBlock Text="💡 Mẹo nhanh: Kéo &amp; Thả trực tiếp hàng chục file Excel điểm của nhiều môn (hoặc cả thư mục) từ máy tính vào khung này để nạp hàng loạt!"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   FontWeight="Medium"
+                                   TextWrapping="Wrap" />
+                    </Border>
                 </StackPanel>
             </Border>
 

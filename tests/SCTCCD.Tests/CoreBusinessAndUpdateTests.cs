@@ -18,7 +18,56 @@ public class CoreBusinessAndUpdateTests
         Assert.Equal("SCTCCD", AppMetadata.AppShortCode);
         Assert.Equal("SCTCCD", AppMetadata.GitHubRepo);
         Assert.Equal("laandayo", AppMetadata.GitHubOwner);
-        Assert.Equal("1.1.0", AppMetadata.Version);
+        Assert.Equal("1.2.0", AppMetadata.Version);
+    }
+
+    [Fact]
+    public void BulkImport_FolderAndMultipleSubjectFiles_IgnoresTempLockFilesAndMergesAllSubjects()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_bulk_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var fileRoster = Path.Combine(tempDir, "00_DanhSachHocVien_TCTHUDAK28.csv");
+            var fileSubA = Path.Combine(tempDir, "01_BangDiem_Access.csv");
+            var fileSubB = Path.Combine(tempDir, "02_BangDiem_TinHocVP.csv");
+            var fileSubC = Path.Combine(tempDir, "03_BangDiem_LapTrinhCB.csv");
+            var lockFile = Path.Combine(tempDir, "~$01_BangDiem_Access.xlsx");
+
+            File.WriteAllText(fileRoster, SampleDataSeeder.SampleStudentRosterTinHocK28ACsv, Encoding.UTF8);
+            File.WriteAllText(fileSubA, SampleDataSeeder.SampleSubjectGradeAccessTinHocK28ACsv, Encoding.UTF8);
+            File.WriteAllText(fileSubB, SampleDataSeeder.SampleSubjectGradeOfficeTinHocK28ACsv, Encoding.UTF8);
+            File.WriteAllText(fileSubC, SampleDataSeeder.SampleSubjectGradeProgTinHocK28ACsv, Encoding.UTF8);
+            File.WriteAllText(lockFile, "temp-lock-content", Encoding.UTF8);
+
+            // Quét cả thư mục: phải lấy đúng 4 file thật và tự bỏ qua file tạm ~$ của Excel
+            var discovered = ExcelImportService.ExpandPathsToExcelFiles([tempDir]);
+            Assert.Equal(4, discovered.Count);
+            Assert.DoesNotContain(discovered, f => Path.GetFileName(f).StartsWith("~$"));
+
+            var ws = new CohortWorkspace();
+            var importer = new ExcelImportService();
+            int callbackHits = 0;
+
+            var summary = importer.ImportFiles(ws, [tempDir], perFileProgress: (done, total, _, _) =>
+            {
+                callbackHits++;
+                Assert.Equal(4, total);
+                Assert.True(done >= 1 && done <= 4);
+            });
+
+            Assert.Equal(4, callbackHits);
+            Assert.Single(ws.Classes);
+            Assert.Equal("Trung cấp Tin học ứng dụng A khóa 28", ws.Classes[0].Name);
+            Assert.Equal(18, ws.Classes[0].Students.Count);
+            Assert.Equal(3, ws.Classes[0].Subjects.Count);
+            Assert.Equal(18 * 3, summary.ImportedGradeRecords);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     [Fact]
@@ -229,35 +278,35 @@ public class CoreBusinessAndUpdateTests
     [Fact]
     public async Task GitHubUpdateService_HandlesVersionComparisonAnd404Gracefully()
     {
-        Assert.True(GitHubUpdateService.CompareSemanticVersions("v1.2.0", "1.1.0") > 0);
-        Assert.Equal(0, GitHubUpdateService.CompareSemanticVersions("v1.1.0", "1.1.0"));
+        Assert.True(GitHubUpdateService.CompareSemanticVersions("v1.3.0", "1.2.0") > 0);
+        Assert.Equal(0, GitHubUpdateService.CompareSemanticVersions("v1.2.0", "1.2.0"));
 
         var fake404Client = new HttpClient(new StubHttpHandler(HttpStatusCode.NotFound, "{}"));
         var svc404 = new GitHubUpdateService(fake404Client);
-        var res404 = await svc404.CheckForUpdatesAsync("laandayo", "SCTCCD", "1.1.0");
+        var res404 = await svc404.CheckForUpdatesAsync("laandayo", "SCTCCD", "1.2.0");
         Assert.True(res404.HasNoReleasesYet);
         Assert.False(res404.IsUpdateAvailable);
 
         const string releasePayload = """
         {
-          "tag_name": "v1.2.0",
-          "name": "SCTCCD v1.2.0",
-          "body": "Cập nhật tính năng xuất đa sheet",
+          "tag_name": "v1.3.0",
+          "name": "SCTCCD v1.3.0",
+          "body": "Cập nhật tính năng bulk import",
           "assets": [
             {
-              "name": "SCTCCD-Setup-v1.2.0.exe",
+              "name": "SCTCCD-Setup-v1.3.0.exe",
               "size": 45000000,
-              "browser_download_url": "https://github.com/laandayo/SCTCCD/releases/download/v1.2.0/SCTCCD-Setup-v1.2.0.exe"
+              "browser_download_url": "https://github.com/laandayo/SCTCCD/releases/download/v1.3.0/SCTCCD-Setup-v1.3.0.exe"
             }
           ]
         }
         """;
         var fake200Client = new HttpClient(new StubHttpHandler(HttpStatusCode.OK, releasePayload));
         var svc200 = new GitHubUpdateService(fake200Client);
-        var res200 = await svc200.CheckForUpdatesAsync("laandayo", "SCTCCD", "1.1.0");
+        var res200 = await svc200.CheckForUpdatesAsync("laandayo", "SCTCCD", "1.2.0");
         Assert.True(res200.IsUpdateAvailable);
-        Assert.Equal("1.2.0", res200.LatestVersion);
-        Assert.Equal("SCTCCD-Setup-v1.2.0.exe", res200.AssetName);
+        Assert.Equal("1.3.0", res200.LatestVersion);
+        Assert.Equal("SCTCCD-Setup-v1.3.0.exe", res200.AssetName);
     }
 
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
