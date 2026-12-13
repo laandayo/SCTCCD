@@ -1,6 +1,7 @@
 <UserControl x:Class="SCTCCD.Views.Pages.StudentsProfilePage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="clr-namespace:SCTCCD.Models">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -169,8 +170,7 @@
                             <ComboBox SelectedItem="{Binding DropoutDisplayChoice, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                       ItemsSource="{x:Static models:SemesterCatalog.DropoutChoices}"
                                       Padding="6,2"
-                                      SelectionChanged="OnDropoutComboSelectionChanged"
-                                      xmlns:models="clr-namespace:SCTCCD.Models" />
+                                      SelectionChanged="OnDropoutComboSelectionChanged" />
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

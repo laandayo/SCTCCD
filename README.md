@@ -5,8 +5,9 @@ Phần mềm Desktop Windows (`.NET 8 / WPF`) xây dựng chuẩn theo kiến tr
 ## 📥 Tải Về Bản Chạy Ngay (`.exe`)
 
 Truy cập mục **[Releases](https://github.com/laandayo/SCTCCD/releases)** (hoặc thẻ **Actions** → gói Artifact `SCTCCD-v1.1.0-Windows-EXE`):
-- **`SCTCCD-v1.1.0-win-x64-Portable.exe`**: Bản chạy ngay 1 file duy nhất (đã tích hợp sẵn .NET 8 Runtime, mở trực tiếp trên mọi máy Windows 10/11 64-bit).
-- **`SCTCCD-Setup-v1.1.0.exe`**: Bộ cài đặt tự động tạo biểu tượng ngoài Desktop & Start Menu.
+
+- **`SCTCCD-v1.2.1-win-x64-Portable.exe`**: Bản chạy ngay 1 file duy nhất (đã tích hợp sẵn .NET 8 Runtime, mở trực tiếp trên mọi máy Windows 10/11 64-bit).
+- **`SCTCCD-Setup-v1.2.1.exe`**: Bộ cài đặt tự động tạo biểu tượng ngoài Desktop & Start Menu.
 
 ---
 
@@ -18,7 +19,7 @@ Truy cập mục **[Releases](https://github.com/laandayo/SCTCCD/releases)** (ho
 2. **Danh sách Điểm môn học & Xuất Gộp Nhiều Môn (A, B, C...) Vào Chung 1 File Excel Từng Sheet**:
    - Nhập trực tiếp điểm `HS 11..14`, `HS 21..26`, % giờ vắng, SBD, Số tờ, Số phách, Đề số, Điểm Viết + Vấn đáp, Điểm GV hướng dẫn + Doanh nghiệp, Điểm Thi 1/2.
    - Tự động tính tức thì `TBKT`, xét **`Đủ điều kiện` / `Không đủ điều kiện`** dự thi, tính tổng kết môn (`0,4 * TBKT + 0,6 * Thi`), đọc điểm ra **chữ tiếng Việt**, tổng hợp **TBC học kỳ theo tín chỉ** và lọc **Danh sách học viên thi lại**.
-   - **Xuất Nhiều Môn (Từng Sheet)**: Cho phép tích chọn các môn học A, B, C... của một lớp (ví dụ lớp Tin học ứng dụng có môn *HQT CSDL Access*, *Tin học văn phòng*, *Lập trình cơ bản*) để xuất gộp vào **chung 1 file Excel `.xlsx` dưới dạng từng Sheet riêng biệt** (hỗ trợ chọn kiểu mẫu từng Sheet: *Mẫu chuẩn 30 cột*, *Điểm tổng kết*, *Xét ĐK dự thi*, *Phòng thi*, hoặc *Mẫu Excel Tùy biến*).
+   - **Xuất Nhiều Môn (Từng Sheet)**: Cho phép tích chọn các môn học A, B, C... của một lớp (ví dụ lớp Tin học ứng dụng có môn _HQT CSDL Access_, _Tin học văn phòng_, _Lập trình cơ bản_) để xuất gộp vào **chung 1 file Excel `.xlsx` dưới dạng từng Sheet riêng biệt** (hỗ trợ chọn kiểu mẫu từng Sheet: _Mẫu chuẩn 30 cột_, _Điểm tổng kết_, _Xét ĐK dự thi_, _Phòng thi_, hoặc _Mẫu Excel Tùy biến_).
 3. **Kho 12 Biểu Mẫu Đào Tạo Chuẩn (Đầy đủ các Sheet từ File 2 + File 1 + File 3)**:
    1. Danh sách trích ngang học sinh / sinh viên
    2. Danh sách học sinh trúng tuyển biên chế lớp (kèm Quyết định)
