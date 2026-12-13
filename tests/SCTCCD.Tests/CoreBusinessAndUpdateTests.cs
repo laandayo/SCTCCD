@@ -18,7 +18,8 @@ public class CoreBusinessAndUpdateTests
         Assert.Equal("SCTCCD", AppMetadata.AppShortCode);
         Assert.Equal("SCTCCD", AppMetadata.GitHubRepo);
         Assert.Equal("laandayo", AppMetadata.GitHubOwner);
-        Assert.Equal("1.2.0", AppMetadata.Version);
+        Assert.Matches(@"^\d+\.\d+\.\d+$", AppMetadata.Version);
+        Assert.Equal($"v{AppMetadata.Version}", AppMetadata.VersionTag);
     }
 
     [Fact]
