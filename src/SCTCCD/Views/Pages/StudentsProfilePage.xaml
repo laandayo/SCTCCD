@@ -84,10 +84,15 @@
 
                 <ComboBox x:Name="StatusFilterCombo"
                           Grid.Column="1"
+                          Width="195"
+                          HorizontalAlignment="Left"
                           SelectionChanged="OnFilterChanged">
-                    <ComboBoxItem Content="Tất cả trạng thái" IsSelected="True" />
-                    <ComboBoxItem Content="Đang học / Tốt nghiệp" />
-                    <ComboBoxItem Content="Thôi học / Rút HS" />
+                    <ComboBoxItem Content="Tất cả danh sách gốc" IsSelected="True" />
+                    <ComboBoxItem Content="Còn học ở Kỳ 1" />
+                    <ComboBoxItem Content="Còn học ở Kỳ 2" />
+                    <ComboBoxItem Content="Còn học ở Kỳ 3" />
+                    <ComboBoxItem Content="Còn học ở Kỳ 4" />
+                    <ComboBoxItem Content="Đã bỏ học / Thôi học" />
                 </ComboBox>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal">
@@ -107,10 +112,13 @@
                   CellEditEnding="OnCellEditEnding">
             <DataGrid.ContextMenu>
                 <ContextMenu>
-                    <MenuItem Header="✅ Chuyển trạng thái: Đang học" Click="OnSetStatusActiveClick" />
+                    <MenuItem Header="✅ Đang học đủ các kỳ (Hiển thị tất cả các kỳ)" Click="OnSetDropoutNoneClick" />
+                    <MenuItem Header="🚫 Bỏ học từ Kỳ 1 (Ẩn từ Kỳ 1 trở đi)" Click="OnSetDropoutSem1Click" />
+                    <MenuItem Header="🚫 Bỏ học từ Kỳ 2 (Còn ở Kỳ 1, ẩn từ Kỳ 2 trở đi)" Click="OnSetDropoutSem2Click" />
+                    <MenuItem Header="🚫 Bỏ học từ Kỳ 3 (Còn ở Kỳ 1-2, ẩn từ Kỳ 3 trở đi)" Click="OnSetDropoutSem3Click" />
+                    <MenuItem Header="🚫 Bỏ học từ Kỳ 4 (Còn ở Kỳ 1-3, ẩn từ Kỳ 4 trở đi)" Click="OnSetDropoutSem4Click" />
                     <MenuItem Header="🎓 Chuyển trạng thái: Tốt nghiệp" Click="OnSetStatusGraduatedClick" />
-                    <MenuItem Header="⚠️ Chuyển trạng thái: Thôi học / Rút HS" Click="OnSetStatusDroppedClick" />
-                    <MenuItem Header="🗑️ Xóa học sinh đang chọn" Click="OnDeleteSelectedStudentClick" />
+                    <MenuItem Header="🗑️ Xóa học viên đang chọn" Click="OnDeleteSelectedStudentClick" />
                 </ContextMenu>
             </DataGrid.ContextMenu>
 
@@ -155,7 +163,19 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <DataGridTextColumn Header="Trạng thái" Binding="{Binding Status, UpdateSourceTrigger=PropertyChanged}" Width="105" />
+                <DataGridTemplateColumn Header="Tình trạng bỏ học theo kỳ" Width="170">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ComboBox SelectedItem="{Binding DropoutDisplayChoice, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      ItemsSource="{x:Static models:SemesterCatalog.DropoutChoices}"
+                                      Padding="6,2"
+                                      SelectionChanged="OnDropoutComboSelectionChanged"
+                                      xmlns:models="clr-namespace:SCTCCD.Models" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Header="Trạng thái" Binding="{Binding Status, UpdateSourceTrigger=PropertyChanged}" Width="115" />
                 <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Width="130" />
             </DataGrid.Columns>
         </DataGrid>

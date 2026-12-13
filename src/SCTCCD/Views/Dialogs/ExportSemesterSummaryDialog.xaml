@@ -1,0 +1,89 @@
+<Window x:Class="SCTCCD.Views.Dialogs.ExportSemesterSummaryDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Xuất Bảng Tổng Hợp Kết Quả Học Tập Đa Kỳ (Kỳ 1, Kỳ 2, Kỳ 3...)"
+        Icon="pack://application:,,,/Assets/icon.ico"
+        Width="740"
+        Height="510"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="📑 Xuất Bảng Tổng Hợp Kết Quả Học Tập - Rèn Luyện Theo Từng Kỳ"
+                       FontSize="16" FontWeight="Bold" />
+            <TextBlock x:Name="ClassInfoText"
+                       FontSize="12.5"
+                       Foreground="{DynamicResource AccentBrush}"
+                       FontWeight="SemiBold"
+                       Margin="0,3,0,0" />
+            <TextBlock Text="Mỗi Học kỳ được tích chọn sẽ xuất thành 1 Sheet chuẩn (Kỳ 1, Kỳ 2, Kỳ 3...) gồm toàn bộ các môn trong kỳ đó (KT | Thi L1, L2 | Đ.MH/MĐ L1, L2 | TBC | XLHT) và tự động trừ sĩ số các học viên đã bỏ học ở kỳ tương ứng."
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Margin="0,4,0,0" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Chọn các Học kỳ muốn xuất vào chung 1 file Excel:"
+                       VerticalAlignment="Center"
+                       FontWeight="SemiBold" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="☑️ Chọn các kỳ có môn" Padding="10,5" Margin="0,0,6,0" Click="OnSelectWithSubjectsClick" />
+                <Button Content="☑️ Chọn tất cả" Padding="10,5" Margin="0,0,6,0" Click="OnSelectAllClick" />
+                <Button Content="⬜ Bỏ chọn" Padding="10,5" Click="OnUnselectAllClick" />
+            </StackPanel>
+        </Grid>
+
+        <DataGrid x:Name="SemestersGrid"
+                  Grid.Row="2"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  Margin="0,0,0,12">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="Xuất" Width="56">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Style="{StaticResource GridCheckBoxStyle}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Tên Sheet" Binding="{Binding ShortTabName}" Width="88" IsReadOnly="True" FontWeight="Bold" />
+                <DataGridTextColumn Header="Tên Học kỳ hiển thị trên biểu mẫu" Binding="{Binding CanonicalName}" Width="*" IsReadOnly="True" />
+                <DataGridTextColumn Header="Số môn học" Binding="{Binding SubjectCount}" Width="98" IsReadOnly="True" />
+                <DataGridTextColumn Header="Sĩ số HV thực học" Binding="{Binding ActiveStudentCount}" Width="132" IsReadOnly="True" FontWeight="SemiBold" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="12,8" Margin="0,0,0,12">
+            <TextBlock Text="💡 Gợi ý: Để giảm sĩ số từ 25 HV ở Kỳ 1 xuống 22 HV ở Kỳ 2, hãy chọn cột 'Tình trạng bỏ học theo kỳ' (ví dụ: 'Bỏ học từ Kỳ 2') tại mục Danh sách Học viên hoặc nhấp chuột phải vào học viên ngay trên bảng điểm."
+                       FontSize="11.5"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+        </Border>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="📊 Xuất Bảng Tổng Hợp Đa Kỳ (.xlsx)"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Margin="0,0,8,0"
+                    Click="OnExportClick" />
+            <Button Content="Hủy"
+                    Width="85"
+                    Click="OnCancelClick" />
+        </StackPanel>
+    </Grid>
+</Window>

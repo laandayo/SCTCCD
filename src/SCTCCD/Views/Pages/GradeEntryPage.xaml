@@ -12,35 +12,52 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Thanh chọn Môn học & Thống kê nhanh -->
-        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,10" Margin="0,0,0,8">
+        <!-- Thanh lọc Học kỳ, chọn Môn học & Thao tác xuất Excel -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,8">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="320" />
+                    <ColumnDefinition Width="170" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="245" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Text="Môn học / Mô đun:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
-                <ComboBox x:Name="SubjectCombo"
+                <TextBlock Text="Lọc kỳ:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox x:Name="GradeSemesterFilterCombo"
                           Grid.Column="1"
+                          Margin="0,0,10,0"
+                          SelectionChanged="OnSemesterFilterChanged">
+                    <ComboBoxItem Content="Tất cả học kỳ" Tag="ALL" IsSelected="True" />
+                    <ComboBoxItem Content="Kỳ 1 (HK1 - Năm 1)" Tag="Học kỳ 1 (Năm thứ 1)" />
+                    <ComboBoxItem Content="Kỳ 2 (HK2 - Năm 1)" Tag="Học kỳ 2 (Năm thứ 1)" />
+                    <ComboBoxItem Content="Kỳ 3 (HK1 - Năm 2)" Tag="Học kỳ 3 (HK1 - Năm thứ 2)" />
+                    <ComboBoxItem Content="Kỳ 4 (HK2 - Năm 2)" Tag="Học kỳ 4 (HK2 - Năm thứ 2)" />
+                    <ComboBoxItem Content="Kỳ 5 (HK1 - Năm 3)" Tag="Học kỳ 5 (HK1 - Năm thứ 3)" />
+                    <ComboBoxItem Content="Kỳ 6 (Thực tập/TN)" Tag="Học kỳ 6 (Thực tập / Tốt nghiệp)" />
+                </ComboBox>
+
+                <TextBlock Grid.Column="2" Text="Môn:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox x:Name="SubjectCombo"
+                          Grid.Column="3"
                           SelectionChanged="OnSubjectSelectionChanged" />
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
-                    <Button Content="➕ Thêm Môn" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0" Click="OnAddSubjectClick" />
-                    <Button Content="📥 Bulk Import Nhiều Môn" ToolTip="Nạp hàng loạt nhiều file Excel hoặc cả thư mục danh sách điểm các môn" Margin="0,0,6,0" Click="OnOpenBulkImportDialogClick" />
-                    <Button Content="🗑️ Xóa Môn" Style="{StaticResource DangerButtonStyle}" Click="OnDeleteSubjectClick" />
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="8,0,0,0">
+                    <Button Content="➕ Thêm Môn" Style="{StaticResource PrimaryButtonStyle}" Padding="10,7" Margin="0,0,5,0" Click="OnAddSubjectClick" />
+                    <Button Content="📥 Bulk Import" ToolTip="Nạp hàng loạt nhiều file Excel hoặc cả thư mục danh sách điểm các môn" Padding="10,7" Margin="0,0,5,0" Click="OnOpenBulkImportDialogClick" />
+                    <Button Content="🗑️ Xóa" Style="{StaticResource DangerButtonStyle}" Padding="9,7" Click="OnDeleteSubjectClick" />
                 </StackPanel>
 
-                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Padding="8,4" Margin="0,0,6,0">
-                        <TextBlock x:Name="LiveSummaryBadge" Text="Đủ ĐK: 0 | Đạt: 0 | Thi lại: 0" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" FontSize="11.5" />
+                        <TextBlock x:Name="LiveSummaryBadge" Text="HV: 0 | Đạt: 0 | Thi lại: 0" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" FontSize="11.5" />
                     </Border>
-                    <Button Content="📊 Xuất Môn Này" ToolTip="Xuất danh sách điểm của môn đang chọn ra Excel" Margin="0,0,6,0" Click="OnExportSingleSubjectGradeClick" />
-                    <Button Content="📚 Xuất Nhiều Môn (Từng Sheet)" Style="{StaticResource PrimaryButtonStyle}" ToolTip="Xuất danh sách điểm của các môn A, B, C... trong lớp vào chung 1 file Excel dưới dạng từng Sheet" Margin="0,0,6,0" Click="OnExportMultiSubjectsClick" />
-                    <Button Content="🖨️ In" Click="OnPrintGradeSheetClick" />
+                    <Button Content="📊 Xuất Môn" ToolTip="Xuất danh sách điểm của môn đang chọn ra Excel" Padding="10,7" Margin="0,0,5,0" Click="OnExportSingleSubjectGradeClick" />
+                    <Button Content="📚 Xuất Nhiều Môn" ToolTip="Xuất danh sách điểm các môn A, B, C... vào chung 1 file Excel từng Sheet" Padding="10,7" Margin="0,0,5,0" Click="OnExportMultiSubjectsClick" />
+                    <Button Content="📑 Xuất Tổng Hợp Kỳ" Style="{StaticResource PrimaryButtonStyle}" ToolTip="Xuất Bảng tổng hợp kết quả học tập - rèn luyện của Kỳ 1, Kỳ 2, Kỳ 3... ra Excel chuẩn" Padding="11,7" Margin="0,0,5,0" Click="OnExportMultiSemesterSummaryClick" />
+                    <Button Content="🖨️ In" Padding="10,7" Click="OnPrintGradeSheetClick" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -78,11 +95,12 @@
                     <StackPanel Grid.Column="2" Margin="0,0,8,0">
                         <TextBlock Text="Học kỳ:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
                         <ComboBox x:Name="SubSemesterCombo" SelectionChanged="OnSubjectSemesterChanged">
-                            <ComboBoxItem Content="Học kỳ I (Năm thứ nhất)" />
-                            <ComboBoxItem Content="Học kỳ II (Năm thứ nhất)" />
-                            <ComboBoxItem Content="Học kỳ I (Năm thứ hai)" />
-                            <ComboBoxItem Content="Học kỳ II (Năm thứ hai)" />
-                            <ComboBoxItem Content="Học kỳ Thực tập / Tốt nghiệp" />
+                            <ComboBoxItem Content="Học kỳ 1 (Năm thứ 1)" />
+                            <ComboBoxItem Content="Học kỳ 2 (Năm thứ 1)" />
+                            <ComboBoxItem Content="Học kỳ 3 (HK1 - Năm thứ 2)" />
+                            <ComboBoxItem Content="Học kỳ 4 (HK2 - Năm thứ 2)" />
+                            <ComboBoxItem Content="Học kỳ 5 (HK1 - Năm thứ 3)" />
+                            <ComboBoxItem Content="Học kỳ 6 (Thực tập / Tốt nghiệp)" />
                         </ComboBox>
                     </StackPanel>
                     <StackPanel Grid.Column="3" Margin="0,0,8,0">
@@ -143,12 +161,14 @@
                   SelectionUnit="FullRow">
             <DataGrid.ContextMenu>
                 <ContextMenu>
+                    <MenuItem Header="📑 Xuất Bảng tổng hợp kết quả học tập Đa Kỳ (Kỳ 1, Kỳ 2, Kỳ 3...)" Click="OnExportMultiSemesterSummaryClick" />
                     <MenuItem Header="📥 Bulk Import hàng loạt nhiều file / thư mục điểm các môn" Click="OnOpenBulkImportDialogClick" />
                     <MenuItem Header="📚 Xuất Danh sách điểm nhiều môn (A, B, C...) ra 1 file Excel nhiều Sheet" Click="OnExportMultiSubjectsClick" />
                     <MenuItem Header="📊 Xuất Danh sách điểm môn này (Mẫu chuẩn 30 cột)" Click="OnExportSingleSubjectGradeClick" />
                     <MenuItem Header="📄 Xuất Biểu mẫu Điểm tổng kết chính thức của môn này" Click="OnExportFinalGradeExcelClick" />
                     <MenuItem Header="🔢 Đánh Số báo danh (SBD) tự động cho HV đủ điều kiện" Click="OnAutoNumberSbdClick" />
                     <MenuItem Header="📋 Dán cột điểm Thi 1 từ Clipboard (Excel)" Click="OnPasteExamScoresFromClipboardClick" />
+                    <MenuItem Header="🚫 Đánh dấu học viên đang chọn: Bỏ học từ Học kỳ này (Ẩn từ kỳ này trở đi)" Click="OnMarkStudentDroppedFromCurrentSemesterClick" />
                     <MenuItem Header="🧹 Xóa trắng điểm của dòng đang chọn" Click="OnClearSelectedRowGradeClick" />
                 </ContextMenu>
             </DataGrid.ContextMenu>

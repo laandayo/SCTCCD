@@ -65,13 +65,22 @@ public partial class StudentsProfilePage : UserControl
         }
 
         int filterIdx = StatusFilterCombo?.SelectedIndex ?? 0;
-        if (filterIdx == 1)
-            query = query.Where(s => !s.IsWithdrawnOrDropped);
-        else if (filterIdx == 2)
-            query = query.Where(s => s.IsWithdrawnOrDropped);
+        query = filterIdx switch
+        {
+            1 => query.Where(s => s.IsEnrolledInSemester("Kỳ 1")),
+            2 => query.Where(s => s.IsEnrolledInSemester("Kỳ 2")),
+            3 => query.Where(s => s.IsEnrolledInSemester("Kỳ 3")),
+            4 => query.Where(s => s.IsEnrolledInSemester("Kỳ 4")),
+            5 => query.Where(s => s.IsWithdrawnOrDropped),
+            _ => query
+        };
 
+        var list = query.ToList();
         if (StudentsGrid is not null)
-            StudentsGrid.ItemsSource = query.ToList();
+            StudentsGrid.ItemsSource = list;
+
+        if (ClassQuickBadge is not null)
+            ClassQuickBadge.Text = $"— {sc.Name} (Hiển thị: {list.Count}/{sc.Students.Count} HV)";
     }
 
     private void OnFilterChanged(object sender, EventArgs e) => ApplyFilter();
@@ -123,9 +132,26 @@ public partial class StudentsProfilePage : UserControl
         Dispatcher.BeginInvoke(() => _shell.SaveWorkspace());
     }
 
-    private void OnSetStatusActiveClick(object sender, RoutedEventArgs e) => UpdateSelectedStatus("Đang học");
+    private void OnDropoutComboSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressMetaEvents) return;
+        _shell.StorageService.Save(_shell.Workspace);
+    }
+
+    private void OnSetDropoutNoneClick(object sender, RoutedEventArgs e) => UpdateSelectedDropout("Đang học đủ các kỳ");
+    private void OnSetDropoutSem1Click(object sender, RoutedEventArgs e) => UpdateSelectedDropout("Bỏ học từ Kỳ 1");
+    private void OnSetDropoutSem2Click(object sender, RoutedEventArgs e) => UpdateSelectedDropout("Bỏ học từ Kỳ 2");
+    private void OnSetDropoutSem3Click(object sender, RoutedEventArgs e) => UpdateSelectedDropout("Bỏ học từ Kỳ 3");
+    private void OnSetDropoutSem4Click(object sender, RoutedEventArgs e) => UpdateSelectedDropout("Bỏ học từ Kỳ 4");
     private void OnSetStatusGraduatedClick(object sender, RoutedEventArgs e) => UpdateSelectedStatus("Tốt nghiệp");
-    private void OnSetStatusDroppedClick(object sender, RoutedEventArgs e) => UpdateSelectedStatus("Thôi học");
+
+    private void UpdateSelectedDropout(string dropoutChoice)
+    {
+        var targets = GetTargetStudents();
+        foreach (var s in targets) s.DropoutDisplayChoice = dropoutChoice;
+        _shell.SaveWorkspace();
+        ApplyFilter();
+    }
 
     private void UpdateSelectedStatus(string status)
     {

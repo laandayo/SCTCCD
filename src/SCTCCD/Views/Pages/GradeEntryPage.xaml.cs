@@ -184,6 +184,23 @@ public partial class GradeEntryPage : UserControl
         ReloadSubjectsAndRows();
     }
 
+    private string? GetSelectedSemesterFilterTag()
+    {
+        if (GradeSemesterFilterCombo?.SelectedItem is ComboBoxItem item)
+        {
+            var tag = item.Tag?.ToString();
+            if (!string.IsNullOrWhiteSpace(tag) && !tag.Equals("ALL", StringComparison.OrdinalIgnoreCase))
+                return tag;
+        }
+        return null;
+    }
+
+    private void OnSemesterFilterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressEvents) return;
+        ReloadSubjectsAndRows();
+    }
+
     private void ReloadSubjectsAndRows()
     {
         _suppressEvents = true;
@@ -192,24 +209,36 @@ public partial class GradeEntryPage : UserControl
         {
             SubjectCombo.ItemsSource = null;
             _rows.Clear();
+            LiveSummaryBadge.Text = "Chưa chọn lớp";
             _suppressEvents = false;
             return;
         }
 
-        if (sc.Subjects.Count == 0)
-        {
-            sc.Subjects.Add(new SubjectModule
-            {
-                Name = "Môn học mới 1",
-                Semester = "Học kỳ I (Năm thứ nhất)",
-                Credits = 3
-            });
-        }
+        var semFilter = GetSelectedSemesterFilterTag();
+        var filteredSubjects = string.IsNullOrWhiteSpace(semFilter)
+            ? sc.Subjects.ToList()
+            : sc.Subjects.Where(s => SemesterCatalog.AreSameSemester(s.Semester, semFilter)).ToList();
 
         SubjectCombo.ItemsSource = null;
-        SubjectCombo.ItemsSource = sc.Subjects;
-        if (_shell.SelectedSubject is null || !sc.Subjects.Contains(_shell.SelectedSubject))
-            _shell.SelectedSubject = sc.Subjects[0];
+        SubjectCombo.ItemsSource = filteredSubjects;
+
+        if (filteredSubjects.Count == 0)
+        {
+            _shell.SelectedSubject = null;
+            SubjectCombo.SelectedItem = null;
+            _rows.Clear();
+            var enrolledCount = sc.Students.Count(st => st.IsEnrolledInSemester(semFilter));
+            LiveSummaryBadge.Text = string.IsNullOrWhiteSpace(semFilter)
+                ? $"Sĩ số: {enrolledCount} | Chưa có môn (Nhấn Bulk Import hoặc Thêm Môn)"
+                : $"{SemesterCatalog.GetShortTabName(semFilter)}: {enrolledCount} HV | Chưa có môn ở kỳ này";
+            _suppressEvents = false;
+            RefreshSemesterPanelOnly(semFilter);
+            return;
+        }
+
+        if (_shell.SelectedSubject is null || !filteredSubjects.Contains(_shell.SelectedSubject))
+            _shell.SelectedSubject = filteredSubjects[0];
+
         SubjectCombo.SelectedItem = _shell.SelectedSubject;
         _suppressEvents = false;
 
@@ -233,11 +262,11 @@ public partial class GradeEntryPage : UserControl
         SubExamRoomBox.Text = sub.ExamRoom;
         SubExamModeCombo.SelectedIndex = (int)sub.ExamMode;
 
-        // Chọn Học kỳ tương ứng
+        // Chọn Học kỳ tương ứng theo SemesterCatalog
         bool matchedSem = false;
         foreach (ComboBoxItem item in SubSemesterCombo.Items)
         {
-            if (string.Equals(item.Content?.ToString(), sub.Semester, StringComparison.OrdinalIgnoreCase))
+            if (SemesterCatalog.AreSameSemester(item.Content?.ToString(), sub.Semester))
             {
                 SubSemesterCombo.SelectedItem = item;
                 matchedSem = true;
@@ -246,19 +275,23 @@ public partial class GradeEntryPage : UserControl
         }
         if (!matchedSem) SubSemesterCombo.SelectedIndex = 0;
 
-        // Tự động bật nhóm cột đặc thù nếu môn là Thực tập hoặc Viết + Vấn đáp
         if (sub.ExamMode is SubjectExamMode.WrittenAndOral or SubjectExamMode.Internship)
             ShowSpecialScoreColsCheck.IsChecked = true;
         else if (sub.ExamMode == SubjectExamMode.OralOrPractical)
             ShowExamRoomColsCheck.IsChecked = true;
 
         UpdateColumnVisibility();
-        SubjectFormulaHint.Text = $"— Công thức: {sub.TestWeight:0.#}*TBKT + {sub.ExamWeight:0.#}*Thi | {sub.Credits} tín chỉ";
+        SubjectFormulaHint.Text = $"— {SemesterCatalog.GetShortTabName(sub.Semester)} | Công thức: {sub.TestWeight:0.#}*TBKT + {sub.ExamWeight:0.#}*Thi | {sub.Credits} tín chỉ";
         _suppressEvents = false;
+
+        // Chỉ hiển thị các học viên còn đang theo học ở học kỳ của môn này (tự ẩn học viên đã bỏ học từ kỳ này trở về trước)
+        var enrolledStudents = sc.Students
+            .Where(st => st.IsEnrolledInSemester(sub.Semester))
+            .ToList();
 
         var cfg = _shell.SettingsService.Current;
         int idx = 1;
-        foreach (var st in sc.Students)
+        foreach (var st in enrolledStudents)
         {
             var g = sub.Grades.FirstOrDefault(x => x.StudentCode.Equals(st.StudentCode, StringComparison.OrdinalIgnoreCase));
             if (g is null)
@@ -297,10 +330,19 @@ public partial class GradeEntryPage : UserControl
         int passed = _rows.Count(r => (r.RawGrade.EffectiveFinalScore ?? -1) >= 5.0);
         int retake = _rows.Count(r => GradeCalculator.NeedsRetake(r.RawGrade, r.RawStudent));
 
-        LiveSummaryBadge.Text = $"Sĩ số: {_rows.Count} | Đủ ĐK thi: {eligible} | Đạt: {passed} | Thi lại: {retake}";
+        LiveSummaryBadge.Text = $"{SemesterCatalog.GetShortTabName(sub.Semester)}: {_rows.Count} HV | Đủ ĐK: {eligible} | Đạt: {passed} | Thi lại: {retake}";
 
-        var semReport = GradeCalculator.BuildSemesterSynthesis(sc, sub.Semester);
-        SemesterOverviewHeaderText.Text = $"📈 Tổng Hợp {sub.Semester} ({semReport.Subjects.Count} môn — {semReport.TotalCredits} TC) & Danh Sách Thi Lại";
+        RefreshSemesterPanelOnly(sub.Semester);
+    }
+
+    private void RefreshSemesterPanelOnly(string? targetSemester)
+    {
+        var sc = _shell.SelectedClass;
+        if (sc is null) return;
+
+        var semReport = GradeCalculator.BuildSemesterSynthesis(sc, targetSemester);
+        var semLabel = string.IsNullOrWhiteSpace(targetSemester) ? "Toàn khóa" : SemesterCatalog.GetShortTabName(targetSemester);
+        SemesterOverviewHeaderText.Text = $"📈 Tổng Hợp {semLabel} ({semReport.Rows.Count} HV • {semReport.Subjects.Count} môn • {semReport.TotalCredits} TC) & Danh Sách Thi Lại";
 
         RankStatsMiniGrid.ItemsSource = semReport.ClassificationStats.Select(s => new
         {
@@ -311,14 +353,14 @@ public partial class GradeEntryPage : UserControl
 
         if (semReport.RetakeGroups.Count == 0)
         {
-            RetakeQuickBox.Text = "Chưa có học sinh nào trong diện thi lại ở học kỳ này.";
+            RetakeQuickBox.Text = "Chưa có học viên nào trong diện thi lại ở học kỳ này.";
         }
         else
         {
             var lines = new List<string>();
             foreach (var grp in semReport.RetakeGroups)
             {
-                lines.Add($"{grp.RomanIndex}. {grp.Subject.Name} ({grp.Students.Count} HS):");
+                lines.Add($"{grp.RomanIndex}. {grp.Subject.Name} ({grp.Students.Count} HV):");
                 foreach (var (st, gr) in grp.Students)
                 {
                     lines.Add($"   - {st.StudentCode} | {st.FullName} ({st.BirthDate}) — KT: {gr.TestAverage?.ToString("0.#") ?? "-"}, Thi: {gr.Exam1?.ToString("0.#") ?? "-"}, TK: {gr.Summary1?.ToString("0.#") ?? "-"}");
@@ -343,10 +385,14 @@ public partial class GradeEntryPage : UserControl
         var sc = _shell.SelectedClass;
         if (sc is null) return;
 
+        var activeSem = GetSelectedSemesterFilterTag()
+                        ?? _shell.SelectedSubject?.Semester
+                        ?? SemesterCatalog.All[0].CanonicalName;
+
         var newSub = new SubjectModule
         {
-            Name = $"Môn học / Mô đun {sc.Subjects.Count + 1}",
-            Semester = _shell.SelectedSubject?.Semester ?? "Học kỳ I (Năm thứ nhất)",
+            Name = $"Môn học {sc.Subjects.Count + 1}",
+            Semester = SemesterCatalog.NormalizeSemester(activeSem),
             Credits = 3,
             TestWeight = _shell.SettingsService.Current.TestWeight,
             ExamWeight = _shell.SettingsService.Current.ExamWeight
@@ -379,14 +425,70 @@ public partial class GradeEntryPage : UserControl
 
     private void OpenBulkImportDialog(IEnumerable<string>? droppedPaths = null)
     {
-        var dlg = new BulkImportGradesDialog(_shell, droppedPaths)
+        var defaultSem = GetSelectedSemesterFilterTag() ?? _shell.SelectedSubject?.Semester;
+        var dlg = new BulkImportGradesDialog(_shell, droppedPaths, defaultSem)
         {
             Owner = Window.GetWindow(this)
         };
         dlg.ShowDialog();
         if (dlg.LatestSummary is not null)
         {
+            // Nếu đang lọc một học kỳ khác với học kỳ vừa nạp, tự chuyển bộ lọc sang học kỳ vừa nạp để thấy ngay đủ các môn!
+            var currentFilter = GetSelectedSemesterFilterTag();
+            if (!string.IsNullOrWhiteSpace(currentFilter) &&
+                !string.IsNullOrWhiteSpace(dlg.ImportedSemester) &&
+                !SemesterCatalog.AreSameSemester(currentFilter, dlg.ImportedSemester))
+            {
+                _suppressEvents = true;
+                foreach (ComboBoxItem item in GradeSemesterFilterCombo.Items)
+                {
+                    if (SemesterCatalog.AreSameSemester(item.Tag?.ToString(), dlg.ImportedSemester))
+                    {
+                        GradeSemesterFilterCombo.SelectedItem = item;
+                        break;
+                    }
+                }
+                _suppressEvents = false;
+            }
             ReloadSubjectsAndRows();
+        }
+    }
+
+    private void OnMarkStudentDroppedFromCurrentSemesterClick(object sender, RoutedEventArgs e)
+    {
+        if (GradesGrid.SelectedItem is not StudentGradeRowViewModel row) return;
+        var targetSem = _shell.SelectedSubject?.Semester ?? GetSelectedSemesterFilterTag() ?? SemesterCatalog.All[1].CanonicalName;
+        int semNum = Math.Max(1, SemesterCatalog.GetSemesterNumber(targetSem));
+
+        if (MessageBox.Show(
+                $"Đánh dấu học viên '{row.RawStudent.FullName}' ({row.StudentCode}) bỏ học từ Kỳ {semNum}?\n\n" +
+                $"• Học viên vẫn hiển thị bình thường ở các kỳ trước Kỳ {semNum}.\n" +
+                $"• Từ Kỳ {semNum} trở đi, học viên sẽ tự động được loại khỏi danh sách điểm và bảng tổng hợp.",
+                "Xác nhận học viên bỏ học theo kỳ",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        row.RawStudent.DropoutDisplayChoice = $"Bỏ học từ Kỳ {semNum}";
+        _shell.SaveWorkspace();
+        LoadActiveSubjectIntoGrid();
+    }
+
+    private void OnExportMultiSemesterSummaryClick(object sender, RoutedEventArgs e)
+    {
+        if (_shell.SelectedClass is null) return;
+        var dlg = new ExportSemesterSummaryDialog(_shell.SelectedClass, _shell.SettingsService.Current)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.ExportedFilePath))
+        {
+            _shell.StatusText = $"Đã xuất Bảng tổng hợp kết quả học tập ({dlg.ExportedSemesterCount} kỳ) ra: {dlg.ExportedFilePath}";
+            MessageBox.Show(
+                $"Đã xuất thành công Bảng tổng hợp kết quả học tập - rèn luyện ({dlg.ExportedSemesterCount} Sheet học kỳ) ra:\n\n{dlg.ExportedFilePath}",
+                "Xuất Bảng tổng hợp đa kỳ hoàn tất",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
         }
     }
 

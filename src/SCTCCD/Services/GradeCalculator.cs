@@ -218,17 +218,26 @@ public static class GradeCalculator
         SchoolClass schoolClass,
         string? semesterFilter = null)
     {
-        var subjects = string.IsNullOrWhiteSpace(semesterFilter) || semesterFilter == "Tất cả các học kỳ (Toàn khóa)"
+        bool isAllSemesters = string.IsNullOrWhiteSpace(semesterFilter) ||
+                              semesterFilter.Contains("Tất cả", StringComparison.OrdinalIgnoreCase) ||
+                              semesterFilter.Contains("Toàn khóa", StringComparison.OrdinalIgnoreCase);
+
+        var subjects = isAllSemesters
             ? schoolClass.Subjects.ToList()
             : schoolClass.Subjects
-                .Where(s => string.Equals(s.Semester, semesterFilter, StringComparison.OrdinalIgnoreCase))
+                .Where(s => SemesterCatalog.AreSameSemester(s.Semester, semesterFilter))
                 .ToList();
+
+        // Chỉ lấy danh sách học viên còn học ở học kỳ này (ví dụ Kỳ 1 có 25 HV, sang Kỳ 2 có 3 HV bỏ học thì Kỳ 2 chỉ còn 22 HV!)
+        var enrolledStudents = isAllSemesters
+            ? schoolClass.Students.Where(s => s.IsEnrolledInSemester(null)).ToList()
+            : schoolClass.Students.Where(s => s.IsEnrolledInSemester(semesterFilter)).ToList();
 
         var totalCredits = subjects.Sum(s => s.Credits > 0 ? s.Credits : 1.0);
         var rows = new List<SemesterStudentSummary>();
 
         int stt = 1;
-        foreach (var student in schoolClass.Students)
+        foreach (var student in enrolledStudents)
         {
             var dict = new Dictionary<string, StudentSubjectGrade>();
             double weightedScoreSum = 0;
@@ -315,9 +324,9 @@ public static class GradeCalculator
         foreach (var sub in subjects)
         {
             var retakeStudents = new List<(StudentProfile, StudentSubjectGrade)>();
-            foreach (var st in schoolClass.Students)
+            foreach (var st in enrolledStudents)
             {
-                if (st.IsWithdrawnOrDropped) continue;
+                if (!st.IsEnrolledInSemester(sub.Semester) || st.IsWithdrawnOrDropped) continue;
                 var g = sub.Grades.FirstOrDefault(x => string.Equals(x.StudentCode, st.StudentCode, StringComparison.OrdinalIgnoreCase));
                 if (g is not null && NeedsRetake(g, st))
                 {

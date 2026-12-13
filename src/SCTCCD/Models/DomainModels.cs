@@ -1,5 +1,108 @@
 namespace SCTCCD.Models;
 
+public sealed record SemesterOption(
+    int Number,
+    string CanonicalName,
+    string ShortTabName,
+    string OfficialHeaderTitle);
+
+public static class SemesterCatalog
+{
+    public static IReadOnlyList<SemesterOption> All { get; } =
+    [
+        new(1, "Học kỳ 1 (Năm thứ 1)", "Kỳ 1", "Học kì 1 (Năm thứ 1)"),
+        new(2, "Học kỳ 2 (Năm thứ 1)", "Kỳ 2", "Học kì 2 (Năm thứ 1)"),
+        new(3, "Học kỳ 3 (HK1 - Năm thứ 2)", "Kỳ 3", "Học kì 1 (Năm thứ 2)"),
+        new(4, "Học kỳ 4 (HK2 - Năm thứ 2)", "Kỳ 4", "Học kì 2 (Năm thứ 2)"),
+        new(5, "Học kỳ 5 (HK1 - Năm thứ 3)", "Kỳ 5", "Học kì 1 (Năm thứ 3)"),
+        new(6, "Học kỳ 6 (Thực tập / Tốt nghiệp)", "Kỳ 6", "Học kì 2 (Năm thứ 3)")
+    ];
+
+    public static IReadOnlyList<string> DropoutChoices { get; } =
+    [
+        "Đang học đủ các kỳ",
+        "Bỏ học từ Kỳ 1",
+        "Bỏ học từ Kỳ 2",
+        "Bỏ học từ Kỳ 3",
+        "Bỏ học từ Kỳ 4",
+        "Bỏ học từ Kỳ 5",
+        "Bỏ học từ Kỳ 6"
+    ];
+
+    public static int GetSemesterNumber(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return 0;
+        var s = raw.Trim();
+
+        // Kiểm tra khớp trực tiếp theo số kỳ tường minh: "Kỳ 1..6", "Học kỳ 1..6", "HỌC KÌ 1..6", "Bỏ học từ Kỳ 2"
+        for (int n = 1; n <= 6; n++)
+        {
+            if (s.Contains($"Kỳ {n}", StringComparison.OrdinalIgnoreCase) ||
+                s.Contains($"Kì {n}", StringComparison.OrdinalIgnoreCase) ||
+                s.Contains($"HK{n}", StringComparison.OrdinalIgnoreCase) ||
+                s.Contains($"HK {n}", StringComparison.OrdinalIgnoreCase))
+            {
+                // Lưu ý: "Học kì 1 (Năm thứ 2)" thực chất là Kỳ 3, "Học kì 2 (Năm thứ 2)" là Kỳ 4!
+                if (n == 1 && (s.Contains("Năm thứ 2", StringComparison.OrdinalIgnoreCase) || s.Contains("Năm thứ hai", StringComparison.OrdinalIgnoreCase)))
+                    return 3;
+                if (n == 2 && (s.Contains("Năm thứ 2", StringComparison.OrdinalIgnoreCase) || s.Contains("Năm thứ hai", StringComparison.OrdinalIgnoreCase)))
+                    return 4;
+                if (n == 1 && (s.Contains("Năm thứ 3", StringComparison.OrdinalIgnoreCase) || s.Contains("Năm thứ ba", StringComparison.OrdinalIgnoreCase)))
+                    return 5;
+                if (n == 2 && (s.Contains("Năm thứ 3", StringComparison.OrdinalIgnoreCase) || s.Contains("Năm thứ ba", StringComparison.OrdinalIgnoreCase)))
+                    return 6;
+                return n;
+            }
+        }
+
+        // Khớp số La Mã: Học kỳ I / Học kỳ II kèm Năm thứ nhất / Năm thứ hai
+        bool isYear2 = s.Contains("Năm thứ hai", StringComparison.OrdinalIgnoreCase) || s.Contains("Năm thứ 2", StringComparison.OrdinalIgnoreCase);
+        bool isYear3 = s.Contains("Năm thứ ba", StringComparison.OrdinalIgnoreCase) || s.Contains("Năm thứ 3", StringComparison.OrdinalIgnoreCase);
+
+        if (s.Contains("Học kỳ II", StringComparison.OrdinalIgnoreCase) || s.Contains("Học kì II", StringComparison.OrdinalIgnoreCase))
+            return isYear3 ? 6 : (isYear2 ? 4 : 2);
+        if (s.Contains("Học kỳ I", StringComparison.OrdinalIgnoreCase) || s.Contains("Học kì I", StringComparison.OrdinalIgnoreCase))
+            return isYear3 ? 5 : (isYear2 ? 3 : 1);
+
+        if (s.Contains("Thực tập", StringComparison.OrdinalIgnoreCase) || s.Contains("Tốt nghiệp", StringComparison.OrdinalIgnoreCase))
+            return 6;
+
+        return 0;
+    }
+
+    public static string NormalizeSemester(string? raw)
+    {
+        int num = GetSemesterNumber(raw);
+        if (num >= 1 && num <= All.Count)
+            return All[num - 1].CanonicalName;
+        return string.IsNullOrWhiteSpace(raw) ? All[0].CanonicalName : raw.Trim();
+    }
+
+    public static string GetShortTabName(string? raw)
+    {
+        int num = GetSemesterNumber(raw);
+        if (num >= 1 && num <= All.Count)
+            return All[num - 1].ShortTabName;
+        return string.IsNullOrWhiteSpace(raw) ? "Kỳ 1" : raw.Trim();
+    }
+
+    public static string GetOfficialHeaderTitle(string? raw)
+    {
+        int num = GetSemesterNumber(raw);
+        if (num >= 1 && num <= All.Count)
+            return All[num - 1].OfficialHeaderTitle;
+        return string.IsNullOrWhiteSpace(raw) ? "Học kì 1 (Năm thứ 1)" : raw.Trim();
+    }
+
+    public static bool AreSameSemester(string? semA, string? semB)
+    {
+        int nA = GetSemesterNumber(semA);
+        int nB = GetSemesterNumber(semB);
+        if (nA > 0 && nB > 0) return nA == nB;
+        return string.Equals(semA?.Trim(), semB?.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+}
+
 public enum SubjectExamMode
 {
     Standard = 0,           // 0.4 * TBKT + 0.6 * Điểm thi
@@ -112,14 +215,67 @@ public sealed class StudentProfile
     // Hạnh kiểm / Rèn luyện theo kỳ
     public string ConductGrade { get; set; } = string.Empty;    // XL HK
 
+    // Quản lý học viên bỏ học / nghỉ học từ một học kỳ cụ thể (Ví dụ: "Bỏ học từ Kỳ 2" -> Kỳ 1 vẫn hiển thị, từ Kỳ 2 trở đi tự ẩn!)
+    public string DropoutFromSemester { get; set; } = string.Empty;
+
+    public string DropoutDisplayChoice
+    {
+        get
+        {
+            int n = SemesterCatalog.GetSemesterNumber(DropoutFromSemester);
+            if (n >= 1 && n <= 6) return $"Bỏ học từ Kỳ {n}";
+            return "Đang học đủ các kỳ";
+        }
+        set
+        {
+            int n = SemesterCatalog.GetSemesterNumber(value);
+            if (n >= 1 && n <= 6)
+            {
+                DropoutFromSemester = $"Kỳ {n}";
+                Status = $"Bỏ học từ Kỳ {n}";
+            }
+            else
+            {
+                DropoutFromSemester = string.Empty;
+                if (Status.Contains("Bỏ học từ Kỳ", StringComparison.OrdinalIgnoreCase))
+                {
+                    Status = "Đang học";
+                }
+            }
+        }
+    }
+
     // Lưu thêm các trường tự do nếu người dùng bổ sung
     public Dictionary<string, string> ExtraFields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    private bool IsGenerallyDroppedWithoutSemester =>
+        string.IsNullOrWhiteSpace(DropoutFromSemester) &&
+        (Status.Contains("Thôi học", StringComparison.OrdinalIgnoreCase) ||
+         Status.Contains("Bỏ học", StringComparison.OrdinalIgnoreCase) ||
+         Status.Contains("Rút", StringComparison.OrdinalIgnoreCase) ||
+         Note.Contains("Rút HS", StringComparison.OrdinalIgnoreCase) ||
+         Note.Contains("Thôi học", StringComparison.OrdinalIgnoreCase));
+
     public bool IsWithdrawnOrDropped =>
-        Status.Contains("Thôi học", StringComparison.OrdinalIgnoreCase) ||
-        Status.Contains("Rút", StringComparison.OrdinalIgnoreCase) ||
-        Note.Contains("Rút HS", StringComparison.OrdinalIgnoreCase) ||
-        Note.Contains("Thôi học", StringComparison.OrdinalIgnoreCase);
+        !string.IsNullOrWhiteSpace(DropoutFromSemester) || IsGenerallyDroppedWithoutSemester;
+
+    /// <summary>
+    /// Kiểm tra học viên có hiển thị trong danh sách của học kỳ chỉ định hay không.
+    /// Khi người dùng chọn "Bỏ học từ Kỳ 2": Kỳ 1 trả về TRUE (hiển thị đủ 25 HV), từ Kỳ 2 trở đi trả về FALSE (chỉ còn 22 HV).
+    /// </summary>
+    public bool IsEnrolledInSemester(string? semester)
+    {
+        int dropSem = SemesterCatalog.GetSemesterNumber(DropoutFromSemester);
+        if (dropSem <= 0)
+            return true;
+
+        int targetSem = SemesterCatalog.GetSemesterNumber(semester);
+        if (targetSem > 0)
+            return targetSem < dropSem;
+
+        // Chế độ xem Toàn khóa: chỉ ẩn học viên đã bỏ học ngay từ Kỳ 1
+        return dropSem > 1;
+    }
 
     private string SplitBirthPart(int index)
     {

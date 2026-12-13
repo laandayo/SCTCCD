@@ -72,6 +72,158 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public void BulkImport_EightSeparateXlsxFilesWithGenericSheetTab_CreatesEightDistinctSubjects()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_8xlsx_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var ws = new CohortWorkspace();
+            var importer = new ExcelImportService();
+            importer.ImportCsvText(ws, SampleDataSeeder.SampleStudentRosterTinHocK28ACsv, "Roster");
+
+            string[] eightFiles = ["CSL", "english", "GDQP", "KTDN", "LTCB", "MMT", "PL", "TH"];
+            var createdPaths = new List<string>();
+
+            foreach (var subFile in eightFiles)
+            {
+                var p = Path.Combine(tempDir, $"{subFile}.xlsx");
+                using var wb = new XLWorkbook();
+                // Mô phỏng chính xác file .xlsx xuất từ openpyxl có tab tên "Sheet" và không có dòng BẢNG ĐIỂM MÔN
+                var sheet = wb.Worksheets.Add("Sheet");
+                sheet.Cell(1, 1).Value = "Mã SV";
+                sheet.Cell(1, 2).Value = "Họ đệm";
+                sheet.Cell(1, 3).Value = "Tên";
+                sheet.Cell(1, 4).Value = "Ngày sinh";
+                sheet.Cell(1, 5).Value = "HS 11";
+                sheet.Cell(1, 6).Value = "HS 21";
+                sheet.Cell(1, 7).Value = "TBKT";
+                sheet.Cell(1, 8).Value = "Thi 1";
+                sheet.Cell(1, 9).Value = "Lần 1";
+
+                int r = 2;
+                foreach (var st in ws.Classes[0].Students)
+                {
+                    sheet.Cell(r, 1).Value = st.StudentCode;
+                    sheet.Cell(r, 2).Value = st.FirstName;
+                    sheet.Cell(r, 3).Value = st.LastName;
+                    sheet.Cell(r, 4).Value = st.BirthDate;
+                    sheet.Cell(r, 5).Value = 8;
+                    sheet.Cell(r, 6).Value = 8;
+                    sheet.Cell(r, 7).Value = 8;
+                    sheet.Cell(r, 8).Value = 8.5;
+                    sheet.Cell(r, 9).Value = 8.3;
+                    r++;
+                }
+
+                wb.SaveAs(p);
+                createdPaths.Add(p);
+            }
+
+            var res = importer.ImportFiles(ws, createdPaths, "Học kỳ 1 (Năm thứ 1)", forceTargetSemester: true);
+
+            Assert.Equal(8, res.ImportedSubjects);
+            Assert.Equal(8 * 18, res.ImportedGradeRecords);
+            Assert.Equal(8, ws.Classes[0].Subjects.Count);
+            Assert.DoesNotContain(ws.Classes[0].Subjects, s => s.Name.Equals("Sheet", StringComparison.OrdinalIgnoreCase));
+            foreach (var expectedName in eightFiles)
+            {
+                Assert.Contains(ws.Classes[0].Subjects, s => s.Name.Equals(expectedName, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExportMultiSemesterSynthesisWorkbook_FiltersDroppedStudentsPerSemesterAndBuilds3RowHeaders()
+    {
+        var sc = new SchoolClass
+        {
+            Name = "Trung cấp Tin học ứng dụng K29",
+            ClassCode = "TCTHUDK29",
+            AcademicYears = "2025 - 2027"
+        };
+
+        // Khởi tạo 25 học viên ở Kỳ 1
+        for (int i = 1; i <= 25; i++)
+        {
+            sc.Students.Add(new StudentProfile
+            {
+                StudentCode = $"TCK29_{i:D2}",
+                FirstName = "Nguyễn Văn",
+                LastName = $"HV{i:D2}",
+                Gender = "Nam",
+                BirthDate = "01/01/2010"
+            });
+        }
+
+        // Đánh dấu 3 học viên bỏ học từ Kỳ 2 (Kỳ 1 vẫn đủ 25 HV, sang Kỳ 2 & Kỳ 3 chỉ còn 22 HV!)
+        sc.Students[4].DropoutDisplayChoice = "Bỏ học từ Kỳ 2";
+        sc.Students[11].DropoutDisplayChoice = "Bỏ học từ Kỳ 2";
+        sc.Students[19].DropoutDisplayChoice = "Bỏ học từ Kỳ 2";
+
+        var subKy1 = new SubjectModule { Name = "Tin học đại cương", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 3 };
+        var subKy2 = new SubjectModule { Name = "Cơ sở dữ liệu", Semester = "Học kỳ 2 (Năm thứ 1)", Credits = 4 };
+        var subKy3 = new SubjectModule { Name = "Lập trình Web", Semester = "Học kỳ 3 (HK1 - Năm thứ 2)", Credits = 3 };
+
+        foreach (var st in sc.Students)
+        {
+            subKy1.Grades.Add(new StudentSubjectGrade { StudentCode = st.StudentCode, TestAverage = 7.5, Exam1 = 8.0, Summary1 = 7.8 });
+            subKy2.Grades.Add(new StudentSubjectGrade { StudentCode = st.StudentCode, TestAverage = 8.0, Exam1 = 8.5, Summary1 = 8.3 });
+            subKy3.Grades.Add(new StudentSubjectGrade { StudentCode = st.StudentCode, TestAverage = 8.0, Exam1 = 9.0, Summary1 = 8.6 });
+        }
+        sc.Subjects.AddRange([subKy1, subKy2, subKy3]);
+
+        var outPath = Path.Combine(Path.GetTempPath(), $"sctccd_3sem_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(
+                sc,
+                ["Học kỳ 1 (Năm thứ 1)", "Học kỳ 2 (Năm thứ 1)", "Học kỳ 3 (HK1 - Năm thứ 2)"],
+                new AppSettings(),
+                outPath);
+
+            Assert.True(File.Exists(outPath));
+            using var wb = new XLWorkbook(outPath);
+            Assert.Equal(3, wb.Worksheets.Count);
+            Assert.Equal("Kỳ 1", wb.Worksheet(1).Name);
+            Assert.Equal("Kỳ 2", wb.Worksheet(2).Name);
+            Assert.Equal("Kỳ 3", wb.Worksheet(3).Name);
+
+            // Kiểm tra tiêu đề 3 tầng gộp ô của môn đầu tiên (cột 7..11: KT, Thi L1/L2, Đ.MH/MĐ L1/L2)
+            var ws1 = wb.Worksheet("Kỳ 1");
+            Assert.Equal("Tin học đại cương", ws1.Cell(9, 7).GetString());
+            Assert.Equal("KT", ws1.Cell(10, 7).GetString());
+            Assert.Equal("Thi", ws1.Cell(10, 8).GetString());
+            Assert.Equal("L1", ws1.Cell(11, 8).GetString());
+            Assert.Equal("L2", ws1.Cell(11, 9).GetString());
+            Assert.Equal("Đ.MH/MĐ", ws1.Cell(10, 10).GetString());
+
+            // Kỳ 1 phải có đúng 25 học viên (dòng 12..36 -> dòng 37 ghi "Tổng số: 25 học sinh")
+            Assert.Equal("Tổng số: 25 học sinh", ws1.Cell(12 + 25, 1).GetString());
+
+            // Kỳ 2 và Kỳ 3 chỉ còn 22 học viên (dòng 12..33 -> dòng 34 ghi "Tổng số: 22 học sinh", không còn chứa 3 HV đã bỏ học)
+            var ws2 = wb.Worksheet("Kỳ 2");
+            Assert.Equal("Tổng số: 22 học sinh", ws2.Cell(12 + 22, 1).GetString());
+            var exportedCodesKy2 = Enumerable.Range(12, 22).Select(r => ws2.Cell(r, 2).GetString()).ToList();
+            Assert.DoesNotContain("TCK29_05", exportedCodesKy2);
+            Assert.DoesNotContain("TCK29_12", exportedCodesKy2);
+            Assert.DoesNotContain("TCK29_20", exportedCodesKy2);
+
+            var ws3 = wb.Worksheet("Kỳ 3");
+            Assert.Equal("Tổng số: 22 học sinh", ws3.Cell(12 + 22, 1).GetString());
+        }
+        finally
+        {
+            if (File.Exists(outPath)) File.Delete(outPath);
+        }
+    }
+
+    [Fact]
     public void GradeCalculator_CalculatesWeightedTestAverageAndFinalSummaryExact()
     {
         var subject = new SubjectModule

@@ -45,11 +45,14 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <Button Grid.Row="2"
-                        Content="📚 Xuất Sổ Điểm Tổng Hợp 10 Sheet (File 2)"
-                        Style="{StaticResource PrimaryButtonStyle}"
-                        Margin="0,10,0,0"
-                        Click="OnExportFullWorkbookClick" />
+                <StackPanel Grid.Row="2" Margin="0,10,0,0">
+                    <Button Content="📑 Xuất Bảng Tổng Hợp Đa Kỳ (Kỳ 1, 2, 3...)"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Margin="0,0,0,6"
+                            Click="OnExportMultiSemesterSummaryClick" />
+                    <Button Content="📚 Xuất Sổ Điểm Tổng Hợp 10 Sheet"
+                            Click="OnExportFullWorkbookClick" />
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -77,11 +80,12 @@
                     <TextBlock Text="Học kỳ:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="Medium" />
                     <ComboBox x:Name="SemesterFilterCombo" Grid.Column="1" Margin="0,0,12,0" SelectionChanged="OnFilterChanged">
                         <ComboBoxItem Content="Tất cả các học kỳ (Toàn khóa)" />
-                        <ComboBoxItem Content="Học kỳ I (Năm thứ nhất)" IsSelected="True" />
-                        <ComboBoxItem Content="Học kỳ II (Năm thứ nhất)" />
-                        <ComboBoxItem Content="Học kỳ I (Năm thứ hai)" />
-                        <ComboBoxItem Content="Học kỳ II (Năm thứ hai)" />
-                        <ComboBoxItem Content="Học kỳ Thực tập / Tốt nghiệp" />
+                        <ComboBoxItem Content="Học kỳ 1 (Năm thứ 1)" IsSelected="True" />
+                        <ComboBoxItem Content="Học kỳ 2 (Năm thứ 1)" />
+                        <ComboBoxItem Content="Học kỳ 3 (HK1 - Năm thứ 2)" />
+                        <ComboBoxItem Content="Học kỳ 4 (HK2 - Năm thứ 2)" />
+                        <ComboBoxItem Content="Học kỳ 5 (HK1 - Năm thứ 3)" />
+                        <ComboBoxItem Content="Học kỳ 6 (Thực tập / Tốt nghiệp)" />
                     </ComboBox>
 
                     <TextBlock Grid.Column="2" Text="Môn học:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="Medium" />

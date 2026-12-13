@@ -51,11 +51,12 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="Học kỳ mặc định (nếu file điểm chưa ghi học kỳ):" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextSecondaryBrush}" />
                         <ComboBox x:Name="ImportSemesterCombo" Grid.Column="1">
-                            <ComboBoxItem Content="Học kỳ I (Năm thứ nhất)" IsSelected="True" />
-                            <ComboBoxItem Content="Học kỳ II (Năm thứ nhất)" />
-                            <ComboBoxItem Content="Học kỳ I (Năm thứ hai)" />
-                            <ComboBoxItem Content="Học kỳ II (Năm thứ hai)" />
-                            <ComboBoxItem Content="Học kỳ Thực tập / Tốt nghiệp" />
+                            <ComboBoxItem Content="Học kỳ 1 (Năm thứ 1)" IsSelected="True" />
+                            <ComboBoxItem Content="Học kỳ 2 (Năm thứ 1)" />
+                            <ComboBoxItem Content="Học kỳ 3 (HK1 - Năm thứ 2)" />
+                            <ComboBoxItem Content="Học kỳ 4 (HK2 - Năm thứ 2)" />
+                            <ComboBoxItem Content="Học kỳ 5 (HK1 - Năm thứ 3)" />
+                            <ComboBoxItem Content="Học kỳ 6 (Thực tập / Tốt nghiệp)" />
                         </ComboBox>
                     </Grid>
 

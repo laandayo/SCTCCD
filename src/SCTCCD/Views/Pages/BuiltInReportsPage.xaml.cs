@@ -98,6 +98,21 @@ public partial class BuiltInReportsPage : UserControl
         }
     }
 
+    private void OnExportMultiSemesterSummaryClick(object sender, RoutedEventArgs e)
+    {
+        var sc = _shell.SelectedClass;
+        if (sc is null) return;
+
+        var dlg = new ExportSemesterSummaryDialog(sc, _shell.SettingsService.Current)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.ExportedFilePath))
+        {
+            _shell.StatusText = $"Đã xuất Bảng tổng hợp {dlg.ExportedSemesterCount} học kỳ ra: {dlg.ExportedFilePath}";
+        }
+    }
+
     private void OnExportFullWorkbookClick(object sender, RoutedEventArgs e)
     {
         var sc = _shell.SelectedClass;

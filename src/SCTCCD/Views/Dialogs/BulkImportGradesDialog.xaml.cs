@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using Microsoft.Win32;
+using SCTCCD.Models;
 using SCTCCD.Services;
 using SCTCCD.ViewModels;
 
@@ -12,6 +13,7 @@ namespace SCTCCD.Views.Dialogs;
 public sealed class QueuedImportFileItem : INotifyPropertyChanged
 {
     private int _index;
+    private string _targetSubjectName;
     private string _statusDetail = "Chờ nạp...";
 
     public string FullPath { get; }
@@ -24,6 +26,12 @@ public sealed class QueuedImportFileItem : INotifyPropertyChanged
         set { _index = value; OnPropertyChanged(); }
     }
 
+    public string TargetSubjectName
+    {
+        get => _targetSubjectName;
+        set { _targetSubjectName = value; OnPropertyChanged(); }
+    }
+
     public string StatusDetail
     {
         get => _statusDetail;
@@ -34,6 +42,8 @@ public sealed class QueuedImportFileItem : INotifyPropertyChanged
     {
         _index = index;
         FullPath = fullPath;
+        _targetSubjectName = ExcelImportService.PeekSuggestedSubjectName(fullPath);
+
         try
         {
             var len = new FileInfo(fullPath).Length;
@@ -58,11 +68,19 @@ public partial class BulkImportGradesDialog : Window
     private readonly ObservableCollection<QueuedImportFileItem> _queue = [];
 
     public ImportSummaryResult? LatestSummary { get; private set; }
+    public string? ImportedSemester { get; private set; }
 
-    public BulkImportGradesDialog(AppShellController shell, IEnumerable<string>? initialPaths = null)
+    public BulkImportGradesDialog(AppShellController shell, IEnumerable<string>? initialPaths = null, string? defaultSemester = null)
     {
         _shell = shell;
         InitializeComponent();
+
+        var semChoices = SemesterCatalog.All.Select(s => s.CanonicalName).ToList();
+        FallbackSemesterCombo.ItemsSource = semChoices;
+
+        var preferred = SemesterCatalog.NormalizeSemester(defaultSemester ?? _shell.SelectedSubject?.Semester);
+        FallbackSemesterCombo.SelectedItem = semChoices.FirstOrDefault(s => SemesterCatalog.AreSameSemester(s, preferred)) ?? semChoices[0];
+
         FilesQueueGrid.ItemsSource = _queue;
 
         if (initialPaths is not null)
@@ -98,9 +116,9 @@ public partial class BulkImportGradesDialog : Window
 
     private void UpdateQueueCounter()
     {
-        QueueCounterText.Text = $"{_queue.Count} tệp trong danh sách";
+        QueueCounterText.Text = $"{_queue.Count} tệp";
         if (_queue.Count > 0 && LatestSummary is null)
-            ProgressLabelText.Text = $"Sẵn sàng nạp {_queue.Count} tệp Excel / CSV.";
+            ProgressLabelText.Text = $"Sẵn sàng nạp {_queue.Count} tệp (mỗi tệp sẽ tạo môn học theo cột 'Tên môn học sẽ tạo').";
     }
 
     private void OnPickFilesClick(object sender, RoutedEventArgs e)
@@ -180,10 +198,17 @@ public partial class BulkImportGradesDialog : Window
 
         StartImportBtn.IsEnabled = false;
         BulkProgressBar.Value = 0;
-        var targetSem = (FallbackSemesterCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString();
-        var fileList = _queue.ToList();
+        var targetSem = FallbackSemesterCombo.SelectedItem?.ToString() ?? SemesterCatalog.All[0].CanonicalName;
+        bool forceSem = ForceTargetSemesterCheck.IsChecked == true;
+        ImportedSemester = targetSem;
 
-        _shell.SetBusy($"Đang nạp hàng loạt {fileList.Count} tệp Excel...", indeterminate: false, progress: 0);
+        var fileList = _queue.ToList();
+        var overrides = fileList.ToDictionary(
+            f => Path.GetFullPath(f.FullPath),
+            f => f.TargetSubjectName?.Trim() ?? string.Empty,
+            StringComparer.OrdinalIgnoreCase);
+
+        _shell.SetBusy($"Đang nạp hàng loạt {fileList.Count} tệp Excel vào {targetSem}...", indeterminate: false, progress: 0);
 
         var totalSummary = await Task.Run(() =>
         {
@@ -208,7 +233,9 @@ public partial class BulkImportGradesDialog : Window
                         ProgressLabelText.Text = $"Đang xử lý ({doneCount}/{totalCount}): {Path.GetFileName(path)}";
                         _shell.SetBusy($"Đang nạp ({doneCount}/{totalCount}): {Path.GetFileName(path)}", indeterminate: false, progress: pct);
                     });
-                });
+                },
+                forceTargetSemester: forceSem,
+                subjectNameOverrides: overrides);
         });
 
         LatestSummary = totalSummary;

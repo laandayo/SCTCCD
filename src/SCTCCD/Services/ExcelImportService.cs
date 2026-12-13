@@ -67,11 +67,48 @@ public sealed class ExcelImportService
         return discovered;
     }
 
+    public static string PeekSuggestedSubjectName(string filePath)
+    {
+        var fallbackFile = Path.GetFileNameWithoutExtension(filePath);
+        try
+        {
+            var sheets = ReadAllSheetsAsGrid(filePath);
+            if (sheets.Count == 0) return fallbackFile;
+            if (sheets.Count > 1)
+            {
+                var nonGeneric = sheets.Select(s => s.SheetName).Where(n => !IsGenericSheetName(n)).ToList();
+                if (nonGeneric.Count > 1)
+                    return $"({sheets.Count} sheet: {string.Join(", ", nonGeneric.Take(3))}{(nonGeneric.Count > 3 ? "..." : "")})";
+            }
+
+            var (sheetName, rows) = sheets[0];
+            var maxScan = Math.Min(15, rows.Count - 1);
+            var banner = FindBannerLine(rows, maxScan, "BẢNG ĐIỂM MÔN");
+            if (!string.IsNullOrWhiteSpace(banner))
+            {
+                var (_, subName, _, _, _) = ParseGradeBannerLine(banner, sheetName, fallbackFile, sheets.Count);
+                return subName;
+            }
+
+            var prefixed = ExtractAnySubjectPrefix(rows, maxScan);
+            if (!string.IsNullOrWhiteSpace(prefixed))
+                return prefixed;
+
+            return ResolveFallbackSubjectName(fallbackFile, sheetName, sheets.Count);
+        }
+        catch
+        {
+            return fallbackFile;
+        }
+    }
+
     public ImportSummaryResult ImportFiles(
         CohortWorkspace workspace,
         IEnumerable<string> filePaths,
         string? targetSemester = null,
-        Action<int, int, string, ImportSummaryResult>? perFileProgress = null)
+        Action<int, int, string, ImportSummaryResult>? perFileProgress = null,
+        bool forceTargetSemester = false,
+        IReadOnlyDictionary<string, string>? subjectNameOverrides = null)
     {
         var expanded = ExpandPathsToExcelFiles(filePaths);
         var totalResult = new ImportSummaryResult();
@@ -80,12 +117,31 @@ public sealed class ExcelImportService
         {
             var path = expanded[i];
             var singleResult = new ImportSummaryResult();
+            string? customSubName = null;
+            if (subjectNameOverrides is not null &&
+                subjectNameOverrides.TryGetValue(Path.GetFullPath(path), out var ov) &&
+                !string.IsNullOrWhiteSpace(ov) &&
+                !ov.StartsWith("("))
+            {
+                customSubName = ov.Trim();
+            }
+
             try
             {
                 var sheets = ReadAllSheetsAsGrid(path);
                 foreach (var (sheetName, rows) in sheets)
                 {
-                    ImportGrid(workspace, rows, Path.GetFileNameWithoutExtension(path), sheetName, singleResult, targetSemester);
+                    var perSheetOverride = sheets.Count == 1 ? customSubName : null;
+                    ImportGrid(
+                        workspace,
+                        rows,
+                        Path.GetFileNameWithoutExtension(path),
+                        sheetName,
+                        sheets.Count,
+                        singleResult,
+                        targetSemester,
+                        forceTargetSemester,
+                        perSheetOverride);
                 }
 
                 if (singleResult.ImportedStudents == 0 && singleResult.UpdatedStudents == 0 && singleResult.ImportedGradeRecords == 0)
@@ -110,11 +166,16 @@ public sealed class ExcelImportService
         return totalResult;
     }
 
-    public ImportSummaryResult ImportCsvText(CohortWorkspace workspace, string csvContent, string sourceLabel = "CSV", string? targetSemester = null)
+    public ImportSummaryResult ImportCsvText(
+        CohortWorkspace workspace,
+        string csvContent,
+        string sourceLabel = "CSV",
+        string? targetSemester = null,
+        bool forceTargetSemester = false)
     {
         var result = new ImportSummaryResult();
         var rows = ParseCsvLines(csvContent);
-        ImportGrid(workspace, rows, sourceLabel, sourceLabel, result, targetSemester);
+        ImportGrid(workspace, rows, sourceLabel, sourceLabel, 1, result, targetSemester, forceTargetSemester, null);
         return result;
     }
 
@@ -228,19 +289,22 @@ public sealed class ExcelImportService
         List<List<string>> rows,
         string fileName,
         string sheetName,
+        int totalSheetsInFile,
         ImportSummaryResult summary,
-        string? targetSemester)
+        string? targetSemester,
+        bool forceTargetSemester,
+        string? subjectNameOverride)
     {
         if (rows.Count < 2) return;
 
         // 1. Kiểm tra Mẫu 2 (Danh sách điểm 1 môn chuẩn mới 30 cột: BẢNG ĐIỂM MÔN ... | Mã SV, Họ đệm, Tên, Ngày sinh, HS 11..HS 14, HS 21..HS 26, TBKT, Thi 1...)
         int newGradeHeaderIdx = FindRowIndex(rows, r =>
-            r.Any(c => c.Equals("Mã SV", StringComparison.OrdinalIgnoreCase)) &&
+            r.Any(c => c.Equals("Mã SV", StringComparison.OrdinalIgnoreCase) || c.Contains("Mã số HS", StringComparison.OrdinalIgnoreCase)) &&
             r.Any(c => c.Equals("HS 11", StringComparison.OrdinalIgnoreCase) || c.Equals("HS11", StringComparison.OrdinalIgnoreCase)) &&
             r.Any(c => c.Equals("TBKT", StringComparison.OrdinalIgnoreCase)));
         if (newGradeHeaderIdx >= 0)
         {
-            Import30ColSubjectGradeSheet(workspace, rows, newGradeHeaderIdx, fileName, sheetName, summary, targetSemester);
+            Import30ColSubjectGradeSheet(workspace, rows, newGradeHeaderIdx, fileName, sheetName, totalSheetsInFile, summary, targetSemester, forceTargetSemester, subjectNameOverride);
             return;
         }
 
@@ -250,7 +314,7 @@ public sealed class ExcelImportService
             r.Any(c => c.Equals("Mark11", StringComparison.OrdinalIgnoreCase)));
         if (machineRowIdx >= 0)
         {
-            ImportLegacyMachineGradeSheet(workspace, rows, machineRowIdx, fileName, summary, targetSemester);
+            ImportLegacyMachineGradeSheet(workspace, rows, machineRowIdx, fileName, sheetName, totalSheetsInFile, summary, targetSemester, subjectNameOverride);
             return;
         }
 
@@ -261,7 +325,7 @@ public sealed class ExcelImportService
                 r.Any(c => c.Contains("TBKT", StringComparison.OrdinalIgnoreCase)));
             if (vnHeaderIdx >= 0)
             {
-                ImportLegacyVietnameseGradeSheet(workspace, rows, vnHeaderIdx, fileName, summary, targetSemester);
+                ImportLegacyVietnameseGradeSheet(workspace, rows, vnHeaderIdx, fileName, sheetName, totalSheetsInFile, summary, targetSemester, subjectNameOverride);
                 return;
             }
         }
@@ -290,13 +354,29 @@ public sealed class ExcelImportService
         int headerIdx,
         string fallbackFileName,
         string sheetName,
+        int totalSheetsInFile,
         ImportSummaryResult summary,
-        string? targetSemester)
+        string? targetSemester,
+        bool forceTargetSemester,
+        string? subjectNameOverride)
     {
         // Phân tích dòng tiêu đề: "BẢNG ĐIỂM MÔN D-HQTCSDLACES-HQT CSDL ACCESS _ LỚP TCTHUDAK28 _ NIÊN HỌC 2025 - 2026 _ HỌC KÌ 1"
         string bannerLine = FindBannerLine(rows, headerIdx, "BẢNG ĐIỂM MÔN");
         var (subjectCode, subjectName, classShortCode, academicYear, parsedSemester) =
-            ParseGradeBannerLine(bannerLine, sheetName, fallbackFileName);
+            ParseGradeBannerLine(bannerLine, sheetName, fallbackFileName, totalSheetsInFile);
+
+        // Nếu không có dòng "BẢNG ĐIỂM MÔN", thử quét thêm tiền tố "Môn học:", "Tên MH/MĐ:"...
+        if (string.IsNullOrWhiteSpace(bannerLine))
+        {
+            var prefixedSub = ExtractAnySubjectPrefix(rows, headerIdx);
+            if (!string.IsNullOrWhiteSpace(prefixedSub))
+                subjectName = prefixedSub;
+        }
+
+        if (!string.IsNullOrWhiteSpace(subjectNameOverride))
+        {
+            subjectName = subjectNameOverride;
+        }
 
         var colMap = BuildColumnIndexMap(rows[headerIdx]);
 
@@ -305,7 +385,7 @@ public sealed class ExcelImportService
         for (int r = headerIdx + 1; r < rows.Count; r++)
         {
             if (IsFooterStartRow(rows[r])) break;
-            var code = GetCellAny(rows[r], colMap, "Mã SV");
+            var code = GetCellAny(rows[r], colMap, "Mã SV", "Mã số HS, SV", "Mã số HS,SV");
             if (IsValidStudentCodeRow(code))
                 studentCodesInSheet.Add(code);
         }
@@ -316,9 +396,19 @@ public sealed class ExcelImportService
         if (!string.IsNullOrWhiteSpace(academicYear) && string.IsNullOrWhiteSpace(schoolClass.AcademicYears))
             schoolClass.AcademicYears = academicYear;
 
-        var resolvedSemester = !string.IsNullOrWhiteSpace(parsedSemester)
-            ? parsedSemester
-            : (!string.IsNullOrWhiteSpace(targetSemester) ? targetSemester : "Học kỳ I (Năm thứ nhất)");
+        string resolvedSemester;
+        if (forceTargetSemester && !string.IsNullOrWhiteSpace(targetSemester))
+        {
+            resolvedSemester = SemesterCatalog.NormalizeSemester(targetSemester);
+        }
+        else if (!string.IsNullOrWhiteSpace(parsedSemester))
+        {
+            resolvedSemester = SemesterCatalog.NormalizeSemester(parsedSemester);
+        }
+        else
+        {
+            resolvedSemester = SemesterCatalog.NormalizeSemester(targetSemester);
+        }
 
         var subject = GetOrCreateSubject(schoolClass, subjectName, subjectCode, resolvedSemester, academicYear, out bool isNewSub);
         if (isNewSub) summary.ImportedSubjects++;
@@ -380,21 +470,70 @@ public sealed class ExcelImportService
         summary.Messages.Add($"Đã nạp Danh sách điểm môn '{subject.DisplayCodeAndName}' ({resolvedSemester}) vào lớp '{schoolClass.Name}' ({subject.Grades.Count} HV).");
     }
 
+    private static bool IsGenericSheetName(string? sheetName)
+    {
+        if (string.IsNullOrWhiteSpace(sheetName)) return true;
+        var s = sheetName.Trim();
+        if (s.Equals("Sheet", StringComparison.OrdinalIgnoreCase) ||
+            s.Equals("Worksheet", StringComparison.OrdinalIgnoreCase) ||
+            s.Equals("Bảng điểm", StringComparison.OrdinalIgnoreCase) ||
+            s.Equals("BangDiem", StringComparison.OrdinalIgnoreCase) ||
+            s.Equals("Bang diem", StringComparison.OrdinalIgnoreCase) ||
+            s.Equals("Data", StringComparison.OrdinalIgnoreCase) ||
+            s.Equals("Export", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (s.StartsWith("Sheet", StringComparison.OrdinalIgnoreCase) && s[5..].Trim().All(char.IsDigit))
+            return true;
+        if (s.StartsWith("Trang", StringComparison.OrdinalIgnoreCase) && s.Any(char.IsDigit))
+            return true;
+
+        return false;
+    }
+
+    private static string ResolveFallbackSubjectName(string fallbackFileName, string sheetName, int totalSheetsInFile)
+    {
+        // Khi mỗi file Excel là 1 môn riêng (ví dụ CSL.xlsx, english.xlsx, GDQP.xlsx... có sheet mặc định tên "Sheet" / "Sheet1"),
+        // BẮT BUỘC ưu tiên lấy tên file (CSL, english, GDQP...) thay vì tên tab "Sheet"!
+        if (totalSheetsInFile <= 1 || IsGenericSheetName(sheetName))
+        {
+            if (totalSheetsInFile > 1 && !string.IsNullOrWhiteSpace(sheetName))
+                return $"{fallbackFileName} - {sheetName}";
+            return fallbackFileName;
+        }
+
+        return sheetName.Trim();
+    }
+
+    private static string? ExtractAnySubjectPrefix(List<List<string>> rows, int maxRow)
+    {
+        string[] prefixes = ["Môn học/mô đun:", "Tên MH/MĐ:", "Tên môn học/mô đun:", "Tên môn học:", "Môn học:", "Mô đun:", "Môn:"];
+        foreach (var p in prefixes)
+        {
+            var v = ExtractPrefixedValue(rows, maxRow, p);
+            if (!string.IsNullOrWhiteSpace(v))
+            {
+                var dashIdx = v.IndexOf("- Số tín chỉ", StringComparison.OrdinalIgnoreCase);
+                return dashIdx > 0 ? v[..dashIdx].Trim() : v.Trim();
+            }
+        }
+        return null;
+    }
+
     private static (string SubjectCode, string SubjectName, string ClassShortCode, string AcademicYear, string Semester) ParseGradeBannerLine(
         string bannerLine,
         string sheetName,
-        string fallbackFileName)
+        string fallbackFileName,
+        int totalSheetsInFile)
     {
+        var defaultSub = ResolveFallbackSubjectName(fallbackFileName, sheetName, totalSheetsInFile);
         if (string.IsNullOrWhiteSpace(bannerLine))
         {
-            var fallbackSub = !string.IsNullOrWhiteSpace(sheetName) && !sheetName.Equals("Sheet1", StringComparison.OrdinalIgnoreCase)
-                ? sheetName
-                : fallbackFileName;
-            return (string.Empty, fallbackSub, string.Empty, "2025 - 2026", string.Empty);
+            return (string.Empty, defaultSub, string.Empty, "2025 - 2026", string.Empty);
         }
 
         string subCode = string.Empty;
-        string subName = fallbackFileName;
+        string subName = defaultSub;
         string classCode = string.Empty;
         string acadYear = "2025 - 2026";
         string semester = string.Empty;
@@ -402,10 +541,17 @@ public sealed class ExcelImportService
         var parts = bannerLine.Split('_').Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
         foreach (var part in parts)
         {
-            if (part.StartsWith("BẢNG ĐIỂM MÔN", StringComparison.OrdinalIgnoreCase))
+            if (part.StartsWith("BẢNG ĐIỂM MÔN HỌC", StringComparison.OrdinalIgnoreCase))
             {
-                var rawSub = part["BẢNG ĐIỂM MÔN".Length..].Trim();
-                (subCode, subName) = SplitSubjectCodeAndName(rawSub);
+                var rawSub = part["BẢNG ĐIỂM MÔN HỌC".Length..].Trim(' ', ':', '-');
+                if (!string.IsNullOrWhiteSpace(rawSub))
+                    (subCode, subName) = SplitSubjectCodeAndName(rawSub);
+            }
+            else if (part.StartsWith("BẢNG ĐIỂM MÔN", StringComparison.OrdinalIgnoreCase))
+            {
+                var rawSub = part["BẢNG ĐIỂM MÔN".Length..].Trim(' ', ':', '-');
+                if (!string.IsNullOrWhiteSpace(rawSub))
+                    (subCode, subName) = SplitSubjectCodeAndName(rawSub);
             }
             else if (part.StartsWith("LỚP ", StringComparison.OrdinalIgnoreCase))
             {
@@ -503,13 +649,16 @@ public sealed class ExcelImportService
         List<List<string>> rows,
         int headerIdx,
         string fallbackName,
+        string sheetName,
+        int totalSheetsInFile,
         ImportSummaryResult summary,
-        string? targetSemester)
+        string? targetSemester,
+        string? subjectNameOverride)
     {
         string className = ExtractPrefixedValue(rows, headerIdx, "Lớp:") ?? fallbackName;
-        string subjectName = ExtractPrefixedValue(rows, headerIdx, "Môn học/mô đun:")
-                             ?? ExtractPrefixedValue(rows, headerIdx, "Tên MH/MĐ:")
-                             ?? fallbackName;
+        string subjectName = !string.IsNullOrWhiteSpace(subjectNameOverride)
+            ? subjectNameOverride
+            : (ExtractAnySubjectPrefix(rows, headerIdx) ?? ResolveFallbackSubjectName(fallbackName, sheetName, totalSheetsInFile));
 
         var colMap = BuildColumnIndexMap(rows[headerIdx]);
         var codes = new List<string>();
@@ -520,7 +669,7 @@ public sealed class ExcelImportService
         }
 
         var schoolClass = ResolveClassSmart(workspace, className, codes, fallbackName);
-        var semester = string.IsNullOrWhiteSpace(targetSemester) ? "Học kỳ I (Năm thứ nhất)" : targetSemester;
+        var semester = SemesterCatalog.NormalizeSemester(targetSemester);
         var subject = GetOrCreateSubject(schoolClass, subjectName, string.Empty, semester, schoolClass.AcademicYears, out bool isNewSub);
         if (isNewSub) summary.ImportedSubjects++;
 
@@ -574,13 +723,18 @@ public sealed class ExcelImportService
         List<List<string>> rows,
         int headerIdx,
         string fallbackName,
+        string sheetName,
+        int totalSheetsInFile,
         ImportSummaryResult summary,
-        string? targetSemester)
+        string? targetSemester,
+        string? subjectNameOverride)
     {
         string className = ExtractPrefixedValue(rows, headerIdx, "Lớp:") ?? fallbackName;
-        string subjectName = ExtractPrefixedValue(rows, headerIdx, "Môn học/mô đun:") ?? fallbackName;
+        string subjectName = !string.IsNullOrWhiteSpace(subjectNameOverride)
+            ? subjectNameOverride
+            : (ExtractAnySubjectPrefix(rows, headerIdx) ?? ResolveFallbackSubjectName(fallbackName, sheetName, totalSheetsInFile));
         var schoolClass = ResolveClassSmart(workspace, className, [], fallbackName);
-        var semester = string.IsNullOrWhiteSpace(targetSemester) ? "Học kỳ I (Năm thứ nhất)" : targetSemester;
+        var semester = SemesterCatalog.NormalizeSemester(targetSemester);
         var subject = GetOrCreateSubject(schoolClass, subjectName, string.Empty, semester, schoolClass.AcademicYears, out bool isNewSub);
         if (isNewSub) summary.ImportedSubjects++;
 
@@ -1034,7 +1188,11 @@ public sealed class ExcelImportService
 
         int rowIdx = 6;
         string todayIso = DateTime.Now.ToString("yyyy-MM-dd");
-        foreach (var st in schoolClass.Students)
+        var enrolledStudents = schoolClass.Students
+            .Where(s => s.IsEnrolledInSemester(subject.Semester))
+            .ToList();
+
+        foreach (var st in enrolledStudents)
         {
             var g = subject.Grades.FirstOrDefault(x => x.StudentCode.Equals(st.StudentCode, StringComparison.OrdinalIgnoreCase))
                     ?? new StudentSubjectGrade { StudentCode = st.StudentCode };
@@ -1355,10 +1513,19 @@ public sealed class ExcelImportService
         string academicYear,
         out bool isNew)
     {
+        // Dọn bỏ môn mặc định rỗng ("Môn học mới 1") chưa có bất kỳ điểm nào để không làm rác danh sách môn
+        schoolClass.Subjects.RemoveAll(s =>
+            s.Name.StartsWith("Môn học mới", StringComparison.OrdinalIgnoreCase) &&
+            s.Grades.All(g => !g.HasComponentMarks && !g.TestAverage.HasValue && !g.Exam1.HasValue && !g.Summary1.HasValue));
+
         var clean = subjectName.Trim();
+        var normSem = SemesterCatalog.NormalizeSemester(semester);
+
+        // Khớp cả Tên/Mã môn VÀ Học kỳ để các môn ở Học kỳ khác nhau luôn tách biệt rõ ràng
         var found = schoolClass.Subjects.FirstOrDefault(s =>
-            s.Name.Equals(clean, StringComparison.OrdinalIgnoreCase) ||
-            (!string.IsNullOrWhiteSpace(subjectCode) && s.SubjectCode.Equals(subjectCode, StringComparison.OrdinalIgnoreCase)));
+            SemesterCatalog.AreSameSemester(s.Semester, normSem) &&
+            (s.Name.Equals(clean, StringComparison.OrdinalIgnoreCase) ||
+             (!string.IsNullOrWhiteSpace(subjectCode) && s.SubjectCode.Equals(subjectCode, StringComparison.OrdinalIgnoreCase))));
         if (found is not null)
         {
             if (!string.IsNullOrWhiteSpace(subjectCode) && string.IsNullOrWhiteSpace(found.SubjectCode))
@@ -1378,7 +1545,7 @@ public sealed class ExcelImportService
         {
             Name = clean,
             SubjectCode = subjectCode,
-            Semester = semester,
+            Semester = normSem,
             AcademicYear = string.IsNullOrWhiteSpace(academicYear) ? "2025 - 2026" : academicYear,
             ExamMode = mode
         };
