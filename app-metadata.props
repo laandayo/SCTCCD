@@ -5,7 +5,7 @@
     <AppAuthorLabel>Made by PT Khánh Lân</AppAuthorLabel>
     <AppWindowTagline>Hệ thống Quản lý Hồ sơ, Nhập điểm &amp; Xuất Biểu mẫu Đào tạo Tùy biến</AppWindowTagline>
     <AppDescription>Phần mềm thu thập dữ liệu hồ sơ và bảng điểm Excel, quản lý nhập điểm môn học/học kỳ, xuất &amp; in đầy đủ bộ biểu mẫu đào tạo chuẩn cùng trình thiết kế mẫu Excel tùy biến.</AppDescription>
-    <AppVersion>1.2.1</AppVersion>
+    <AppVersion>1.2.2</AppVersion>
     <AppCompany>SCTCCD Tools</AppCompany>
     <GitHubOwner>laandayo</GitHubOwner>
     <GitHubRepo>SCTCCD</GitHubRepo>

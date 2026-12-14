@@ -1025,14 +1025,15 @@ public sealed class ExcelImportService
         MultiSubjectSheetLayout layout = MultiSubjectSheetLayout.Standard30ColGradeList,
         CustomTemplateDefinition? customTemplate = null,
         bool includeStudentRosterSheet = false,
-        bool includeSemesterSummarySheet = false)
+        bool includeSemesterSummarySheet = false,
+        bool includeCourseTotalTkSheet = false)
     {
-        if (subjects.Count == 0)
+        if (subjects.Count == 0 && !includeCourseTotalTkSheet)
             throw new InvalidOperationException("Vui lòng chọn ít nhất 1 môn học để xuất Excel.");
 
         if (layout == MultiSubjectSheetLayout.UserCustomTemplate && customTemplate is not null)
         {
-            ExportMultipleSubjectsUsingCustomTemplate(schoolClass, subjects, customTemplate, settings, outputPath, includeStudentRosterSheet);
+            ExportMultipleSubjectsUsingCustomTemplate(schoolClass, subjects, customTemplate, settings, outputPath, includeStudentRosterSheet, includeCourseTotalTkSheet);
             return;
         }
 
@@ -1072,7 +1073,7 @@ public sealed class ExcelImportService
             }
         }
 
-        if (includeSemesterSummarySheet)
+        if (includeSemesterSummarySheet && subjects.Count > 0)
         {
             var semDoc = BuiltInReportEngine.BuildDocument(
                 BuiltInTemplateKind.BangTongHopKetQuaHocKy,
@@ -1081,6 +1082,12 @@ public sealed class ExcelImportService
                 "Tất cả các học kỳ (Toàn khóa)",
                 settings);
             BuiltInReportEngine.WriteReportDocumentToWorksheet(wb, MakeUniqueExcelSheetName(wb, "TongHopChung"), semDoc);
+        }
+
+        if (includeCourseTotalTkSheet)
+        {
+            var tkTab = MakeUniqueExcelSheetName(wb, "TK");
+            BuiltInReportEngine.WriteCourseTotalTkSheet(wb, tkTab, schoolClass, subjects.Count > 0 ? subjects : schoolClass.Subjects, settings);
         }
 
         wb.SaveAs(outputPath);
@@ -1092,7 +1099,8 @@ public sealed class ExcelImportService
         CustomTemplateDefinition customTemplate,
         AppSettings settings,
         string outputPath,
-        bool includeStudentRosterSheet)
+        bool includeStudentRosterSheet,
+        bool includeCourseTotalTkSheet)
     {
         using var masterWb = new XLWorkbook();
         if (includeStudentRosterSheet)
@@ -1115,6 +1123,12 @@ public sealed class ExcelImportService
             {
                 if (File.Exists(tempSingle)) File.Delete(tempSingle);
             }
+        }
+
+        if (includeCourseTotalTkSheet)
+        {
+            var tkTab = MakeUniqueExcelSheetName(masterWb, "TK");
+            BuiltInReportEngine.WriteCourseTotalTkSheet(masterWb, tkTab, schoolClass, subjects.Count > 0 ? subjects : schoolClass.Subjects, settings);
         }
 
         masterWb.SaveAs(outputPath);

@@ -136,6 +136,7 @@ public partial class StudentsProfilePage : UserControl
     {
         if (_suppressMetaEvents) return;
         _shell.StorageService.Save(_shell.Workspace);
+        Dispatcher.BeginInvoke(() => StudentsGrid.Items.Refresh());
     }
 
     private void OnSetDropoutNoneClick(object sender, RoutedEventArgs e) => UpdateSelectedDropout("Đang học đủ các kỳ");

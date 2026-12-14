@@ -224,6 +224,96 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public void ExportMultiSemesterWithCourseTotalTkSheet_IncludesCreditsRowAndExcludesFlaggedStudents()
+    {
+        var sc = new SchoolClass
+        {
+            Name = "CĐ Kế toán doanh nghiệp A - Khóa 06",
+            ClassCode = "CDKTDNAK06",
+            AcademicYears = "2023 - 2026"
+        };
+
+        for (int i = 1; i <= 10; i++)
+        {
+            sc.Students.Add(new StudentProfile
+            {
+                StudentCode = $"CD.KTDN.A.K06.{i:D2}",
+                FirstName = "Nguyễn Thị",
+                LastName = $"HV{i:D2}",
+                Gender = "Nữ",
+                BirthDate = "01/01/2003",
+                Ethnicity = "Kinh",
+                PermanentAddress = "Quảng Trị"
+            });
+        }
+
+        // Flag 2 học viên nghỉ học từ Kỳ 2 (không xóa khỏi phần mềm: sc.Students.Count vẫn là 10)
+        sc.Students[2].DropoutDisplayChoice = "Bỏ học từ Kỳ 2";
+        sc.Students[7].DropoutDisplayChoice = "Bỏ học từ Kỳ 2";
+
+        var subTin = new SubjectModule { Name = "Tin học", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 3 };
+        var subCsdl = new SubjectModule { Name = "Cơ sở dữ liệu", Semester = "Học kỳ 2 (Năm thứ 1)", Credits = 4 };
+        var subQp = new SubjectModule { Name = "Quốc phòng an ninh", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 4 };
+
+        foreach (var st in sc.Students)
+        {
+            subTin.Grades.Add(new StudentSubjectGrade { StudentCode = st.StudentCode, TestAverage = 8.0, Exam1 = 8.0, Summary1 = 8.0 });
+            subCsdl.Grades.Add(new StudentSubjectGrade { StudentCode = st.StudentCode, TestAverage = 9.0, Exam1 = 9.0, Summary1 = 9.0 });
+            subQp.Grades.Add(new StudentSubjectGrade { StudentCode = st.StudentCode, TestAverage = 7.5, Exam1 = 7.5, Summary1 = 7.5 });
+        }
+        sc.Subjects.AddRange([subTin, subCsdl, subQp]);
+
+        var outPath = Path.Combine(Path.GetTempPath(), $"sctccd_tk_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(
+                sc,
+                ["Học kỳ 1 (Năm thứ 1)", "Học kỳ 2 (Năm thứ 1)"],
+                new AppSettings(),
+                outPath,
+                includeCourseTotalTkSheet: true);
+
+            Assert.True(File.Exists(outPath));
+            using var wb = new XLWorkbook(outPath);
+            Assert.Equal(3, wb.Worksheets.Count);
+            Assert.Equal("Kỳ 1", wb.Worksheet(1).Name);
+            Assert.Equal("Kỳ 2", wb.Worksheet(2).Name);
+            Assert.Equal("TK", wb.Worksheet(3).Name);
+
+            // Kỳ 1 đủ 10 HV, Kỳ 2 còn 8 HV
+            Assert.Equal("Tổng số: 10 học sinh", wb.Worksheet("Kỳ 1").Cell(12 + 10, 1).GetString());
+            Assert.Equal("Tổng số: 8 học sinh", wb.Worksheet("Kỳ 2").Cell(12 + 8, 1).GetString());
+
+            // Kiểm tra Sheet TK chuẩn mẫu
+            var tk = wb.Worksheet("TK");
+            Assert.Equal("BẢNG TỔNG HỢP KẾT QUẢ HỌC TẬP - RÈN LUYỆN TOÀN KHÓA", tk.Cell(4, 1).GetString());
+
+            // Dòng 7: STT các môn (1, 2 cho môn thường tại cột 13, 14; 3 cho môn điều kiện Quốc phòng an ninh tại cột 18)
+            Assert.Equal(1, (int)tk.Cell(7, 13).GetDouble());
+            Assert.Equal(2, (int)tk.Cell(7, 14).GetDouble());
+            Assert.Equal(3, (int)tk.Cell(7, 18).GetDouble());
+
+            // Dòng 8: Số tín chỉ tương đương của từng môn (3, 4), Tổng tín chỉ (7) trên cột Điểm TBC TK (cột 15), và 4 cho môn ĐK (cột 18)
+            Assert.Equal(3, tk.Cell(8, 13).GetDouble());
+            Assert.Equal(4, tk.Cell(8, 14).GetDouble());
+            Assert.Equal(7, tk.Cell(8, 15).GetDouble());
+            Assert.Equal(4, tk.Cell(8, 18).GetDouble());
+
+            // Dòng 10..17 là 8 học viên (loại bỏ 2 học viên bị Flag), dòng 18 ghi "Tổng số: 08 sinh viên."
+            Assert.Equal("Tổng số: 08 sinh viên.", tk.Cell(10 + 8, 1).GetString());
+            // Điểm TBC TK = (8.0*3 + 9.0*4)/7 = 60/7 = 8.6 -> Giỏi
+            Assert.Equal(8.6, tk.Cell(10, 15).GetDouble());
+            Assert.Equal("Giỏi", tk.Cell(10, 16).GetString());
+            // Trong phần mềm vẫn giữ nguyên 10 học viên, không bị xóa!
+            Assert.Equal(10, sc.Students.Count);
+        }
+        finally
+        {
+            if (File.Exists(outPath)) File.Delete(outPath);
+        }
+    }
+
+    [Fact]
     public void GradeCalculator_CalculatesWeightedTestAverageAndFinalSummaryExact()
     {
         var subject = new SubjectModule

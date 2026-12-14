@@ -218,6 +218,8 @@ public sealed class StudentProfile
     // Quản lý học viên bỏ học / nghỉ học từ một học kỳ cụ thể (Ví dụ: "Bỏ học từ Kỳ 2" -> Kỳ 1 vẫn hiển thị, từ Kỳ 2 trở đi tự ẩn!)
     public string DropoutFromSemester { get; set; } = string.Empty;
 
+    public bool IsFlaggedDropped => !string.IsNullOrWhiteSpace(DropoutFromSemester);
+
     public string DropoutDisplayChoice
     {
         get

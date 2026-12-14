@@ -111,6 +111,17 @@
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
                   CellEditEnding="OnCellEditEnding">
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsFlaggedDropped}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource DangerSubtleBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                            <Setter Property="Opacity" Value="0.82" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.RowStyle>
             <DataGrid.ContextMenu>
                 <ContextMenu>
                     <MenuItem Header="✅ Đang học đủ các kỳ (Hiển thị tất cả các kỳ)" Click="OnSetDropoutNoneClick" />

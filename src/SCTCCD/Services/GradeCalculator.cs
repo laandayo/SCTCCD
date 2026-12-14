@@ -194,6 +194,29 @@ public static class GradeCalculator
         return "Yếu";
     }
 
+    public static string ClassifyCourseTotalGpa(double? gpa)
+    {
+        if (!gpa.HasValue) return string.Empty;
+        var v = gpa.Value;
+        if (v >= 9.0) return "Xuất sắc";
+        if (v >= 8.0) return "Giỏi";
+        if (v >= 7.0) return "Khá";
+        if (v >= 5.0) return "Trung bình";
+        if (v >= 4.0) return "Yếu";
+        return "Kém";
+    }
+
+    public static bool IsConditionalCertificateSubject(SubjectModule sub)
+    {
+        var n = sub.Name ?? string.Empty;
+        return n.Contains("Quốc phòng", StringComparison.OrdinalIgnoreCase) ||
+               n.Contains("QP_AN", StringComparison.OrdinalIgnoreCase) ||
+               n.Contains("QP-AN", StringComparison.OrdinalIgnoreCase) ||
+               n.Contains("GDQP", StringComparison.OrdinalIgnoreCase) ||
+               n.Contains("Giáo dục thể chất", StringComparison.OrdinalIgnoreCase) ||
+               n.Contains("GDTC", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static string ScoreToVietnameseWords(double? score)
     {
         if (!score.HasValue) return string.Empty;

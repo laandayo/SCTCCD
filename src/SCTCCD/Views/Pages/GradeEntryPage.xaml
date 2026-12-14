@@ -144,8 +144,9 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Bottom">
-                        <CheckBox x:Name="ShowExamRoomColsCheck" Content="Hiện SBD / Tờ / Phách / Đề" Margin="0,0,12,6" Checked="OnToggleColumnGroups" Unchecked="OnToggleColumnGroups" />
-                        <CheckBox x:Name="ShowSpecialScoreColsCheck" Content="Hiện Viết/VĐ &amp; GVHD/DN" Margin="0,0,12,6" Checked="OnToggleColumnGroups" Unchecked="OnToggleColumnGroups" />
+                        <CheckBox x:Name="ShowExamRoomColsCheck" Content="Hiện SBD / Tờ / Phách / Đề" Margin="0,0,10,6" Checked="OnToggleColumnGroups" Unchecked="OnToggleColumnGroups" />
+                        <CheckBox x:Name="ShowSpecialScoreColsCheck" Content="Hiện Viết/VĐ &amp; GVHD/DN" Margin="0,0,10,6" Checked="OnToggleColumnGroups" Unchecked="OnToggleColumnGroups" />
+                        <CheckBox x:Name="HideFlaggedRowsCheck" Content="Tạm ẩn dòng đã Flag" Margin="0,0,10,6" Checked="OnToggleFlagVisibility" Unchecked="OnToggleFlagVisibility" />
                         <Button Content="🔢 Đánh SBD (1..N)" Margin="0,0,6,0" Click="OnAutoNumberSbdClick" />
                         <Button Content="🔄 Tính Lại Toàn Bộ" Click="OnRecalculateAllClick" />
                     </StackPanel>
@@ -159,6 +160,17 @@
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
                   SelectionUnit="FullRow">
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsFlaggedForCurrentSemester}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource DangerSubtleBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                            <Setter Property="Opacity" Value="0.78" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.RowStyle>
             <DataGrid.ContextMenu>
                 <ContextMenu>
                     <MenuItem Header="📑 Xuất Bảng tổng hợp kết quả học tập Đa Kỳ (Kỳ 1, Kỳ 2, Kỳ 3...)" Click="OnExportMultiSemesterSummaryClick" />
@@ -168,13 +180,22 @@
                     <MenuItem Header="📄 Xuất Biểu mẫu Điểm tổng kết chính thức của môn này" Click="OnExportFinalGradeExcelClick" />
                     <MenuItem Header="🔢 Đánh Số báo danh (SBD) tự động cho HV đủ điều kiện" Click="OnAutoNumberSbdClick" />
                     <MenuItem Header="📋 Dán cột điểm Thi 1 từ Clipboard (Excel)" Click="OnPasteExamScoresFromClipboardClick" />
-                    <MenuItem Header="🚫 Đánh dấu học viên đang chọn: Bỏ học từ Học kỳ này (Ẩn từ kỳ này trở đi)" Click="OnMarkStudentDroppedFromCurrentSemesterClick" />
+                    <MenuItem Header="🚩 Bật / Tắt Flag nghỉ học từ Học kỳ này (Bôi màu &amp; ẩn khi xuất)" Click="OnMarkStudentDroppedFromCurrentSemesterClick" />
                     <MenuItem Header="🧹 Xóa trắng điểm của dòng đang chọn" Click="OnClearSelectedRowGradeClick" />
                 </ContextMenu>
             </DataGrid.ContextMenu>
 
             <DataGrid.Columns>
                 <DataGridTextColumn Header="TT" Binding="{Binding Index}" Width="42" IsReadOnly="True" />
+                <DataGridTemplateColumn Header="🚩 Ẩn" Width="52">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsFlaggedForCurrentSemester, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Style="{StaticResource GridCheckBoxStyle}"
+                                      ToolTip="Tích để Flag (bôi màu) học viên nghỉ học từ kỳ này và các kỳ sau — không xóa khỏi phần mềm nhưng sẽ tự loại khi xuất Excel/tổng kết" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Mã SV" Binding="{Binding StudentCode}" Width="106" IsReadOnly="True" />
                 <DataGridTextColumn Header="Họ đệm" Binding="{Binding FirstName}" Width="132" IsReadOnly="True" />
                 <DataGridTextColumn Header="Tên" Binding="{Binding LastName}" Width="68" IsReadOnly="True" />
@@ -216,6 +237,7 @@
                 <DataGridTextColumn Header="TKM L1" Binding="{Binding Summary1, UpdateSourceTrigger=LostFocus}" Width="68" FontWeight="Bold" />
                 <DataGridTextColumn Header="TKM L2" Binding="{Binding Summary2, UpdateSourceTrigger=LostFocus}" Width="64" />
                 <DataGridTextColumn Header="Điểm chữ" Binding="{Binding ScoreWords}" Width="110" IsReadOnly="True" />
+                <DataGridTextColumn Header="Cờ nghỉ học" Binding="{Binding FlagStatusText}" Width="110" IsReadOnly="True" />
                 <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note, UpdateSourceTrigger=LostFocus}" Width="*" MinWidth="105" />
             </DataGrid.Columns>
         </DataGrid>

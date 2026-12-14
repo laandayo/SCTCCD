@@ -94,9 +94,14 @@
                 <WrapPanel>
                     <CheckBox x:Name="IncludeRosterCheck"
                               Content="Thêm Sheet đầu tiên là Danh sách học viên của lớp (Mẫu 1)"
-                              Margin="0,0,18,0" />
+                              Margin="0,0,18,4" />
                     <CheckBox x:Name="IncludeSummaryCheck"
-                              Content="Thêm Sheet cuối cùng là Bảng tổng hợp chung các môn" />
+                              Content="Thêm Sheet Bảng tổng hợp chung các môn"
+                              Margin="0,0,18,4" />
+                    <CheckBox x:Name="IncludeCourseTotalTkCheck"
+                              Content="Thêm Sheet 'TK' (Tổng kết toàn khóa có dòng tín chỉ) ở cuối file"
+                              FontWeight="SemiBold"
+                              Margin="0,2,0,0" />
                 </WrapPanel>
             </StackPanel>
         </Border>

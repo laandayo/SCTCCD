@@ -69,11 +69,18 @@
             </DataGrid.Columns>
         </DataGrid>
 
-        <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="12,8" Margin="0,0,0,12">
-            <TextBlock Text="💡 Gợi ý: Để giảm sĩ số từ 25 HV ở Kỳ 1 xuống 22 HV ở Kỳ 2, hãy chọn cột 'Tình trạng bỏ học theo kỳ' (ví dụ: 'Bỏ học từ Kỳ 2') tại mục Danh sách Học viên hoặc nhấp chuột phải vào học viên ngay trên bảng điểm."
-                       FontSize="11.5"
-                       TextWrapping="Wrap"
-                       Foreground="{DynamicResource TextSecondaryBrush}" />
+        <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,12">
+            <StackPanel>
+                <CheckBox x:Name="IncludeCourseTotalTkCheck"
+                          Content="Xuất kèm Sheet 'TK' (Bảng tổng kết toàn khóa có dòng số tín chỉ từng môn) ở cuối file"
+                          FontWeight="SemiBold"
+                          IsChecked="True"
+                          Margin="0,0,0,6" />
+                <TextBlock Text="💡 Gợi ý: Học viên bị đánh dấu Flag nghỉ học ở kỳ nào sẽ được bôi màu trên phần mềm (không xóa) và tự động loại khỏi kỳ đó trở đi cũng như Sheet TK."
+                           FontSize="11.5"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
         </Border>
 
         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">

@@ -126,6 +126,36 @@ public sealed class StudentGradeRowViewModel : INotifyPropertyChanged
     public string ScoreWords =>
         GradeCalculator.ScoreToVietnameseWords(_grade.EffectiveFinalScore ?? _grade.EffectiveExamScore);
 
+    public bool IsFlaggedForCurrentSemester
+    {
+        get => !_student.IsEnrolledInSemester(_subject.Semester);
+        set
+        {
+            if (value)
+            {
+                int semNum = Math.Max(1, SemesterCatalog.GetSemesterNumber(_subject.Semester));
+                _student.DropoutDisplayChoice = $"Bỏ học từ Kỳ {semNum}";
+            }
+            else
+            {
+                _student.DropoutDisplayChoice = "Đang học đủ các kỳ";
+            }
+            NotifyAll();
+        }
+    }
+
+    public string FlagStatusText
+    {
+        get
+        {
+            if (IsFlaggedForCurrentSemester)
+                return $"🚩 Nghỉ từ {_student.DropoutFromSemester}";
+            if (!string.IsNullOrWhiteSpace(_student.DropoutFromSemester))
+                return $"⚠️ Nghỉ từ {_student.DropoutFromSemester}";
+            return string.Empty;
+        }
+    }
+
     public void Recalc()
     {
         GradeCalculator.RecalculateGrade(_grade, _subject, _student);
@@ -284,14 +314,16 @@ public partial class GradeEntryPage : UserControl
         SubjectFormulaHint.Text = $"— {SemesterCatalog.GetShortTabName(sub.Semester)} | Công thức: {sub.TestWeight:0.#}*TBKT + {sub.ExamWeight:0.#}*Thi | {sub.Credits} tín chỉ";
         _suppressEvents = false;
 
-        // Chỉ hiển thị các học viên còn đang theo học ở học kỳ của môn này (tự ẩn học viên đã bỏ học từ kỳ này trở về trước)
-        var enrolledStudents = sc.Students
-            .Where(st => st.IsEnrolledInSemester(sub.Semester))
-            .ToList();
+        // Giữ nguyên tất cả học viên trong phần mềm (bôi màu đỏ cho HV bị Flag nghỉ từ kỳ này trở đi)
+        // Chỉ tạm ẩn trên lưới khi người dùng chủ động tích "Tạm ẩn dòng đã Flag"
+        bool hideFlagged = HideFlaggedRowsCheck?.IsChecked == true;
+        var visibleStudents = hideFlagged
+            ? sc.Students.Where(st => st.IsEnrolledInSemester(sub.Semester)).ToList()
+            : sc.Students.ToList();
 
         var cfg = _shell.SettingsService.Current;
         int idx = 1;
-        foreach (var st in enrolledStudents)
+        foreach (var st in visibleStudents)
         {
             var g = sub.Grades.FirstOrDefault(x => x.StudentCode.Equals(st.StudentCode, StringComparison.OrdinalIgnoreCase));
             if (g is null)
@@ -326,11 +358,14 @@ public partial class GradeEntryPage : UserControl
         if (sc is null || sub is null) return;
 
         var cfg = _shell.SettingsService.Current;
-        int eligible = _rows.Count(r => GradeCalculator.IsEligibleForExam(r.RawGrade, r.RawStudent, cfg.MinEligibleTestAverage, cfg.MaxAllowedAbsencePercent));
-        int passed = _rows.Count(r => (r.RawGrade.EffectiveFinalScore ?? -1) >= 5.0);
-        int retake = _rows.Count(r => GradeCalculator.NeedsRetake(r.RawGrade, r.RawStudent));
+        int activeCount = _rows.Count(r => !r.IsFlaggedForCurrentSemester);
+        int flaggedCount = _rows.Count(r => r.IsFlaggedForCurrentSemester);
+        int eligible = _rows.Count(r => !r.IsFlaggedForCurrentSemester && GradeCalculator.IsEligibleForExam(r.RawGrade, r.RawStudent, cfg.MinEligibleTestAverage, cfg.MaxAllowedAbsencePercent));
+        int passed = _rows.Count(r => !r.IsFlaggedForCurrentSemester && (r.RawGrade.EffectiveFinalScore ?? -1) >= 5.0);
+        int retake = _rows.Count(r => !r.IsFlaggedForCurrentSemester && GradeCalculator.NeedsRetake(r.RawGrade, r.RawStudent));
 
-        LiveSummaryBadge.Text = $"{SemesterCatalog.GetShortTabName(sub.Semester)}: {_rows.Count} HV | Đủ ĐK: {eligible} | Đạt: {passed} | Thi lại: {retake}";
+        var flagPart = flaggedCount > 0 ? $" ({flaggedCount} bị Flag nghỉ)" : string.Empty;
+        LiveSummaryBadge.Text = $"{SemesterCatalog.GetShortTabName(sub.Semester)}: {activeCount} HV học{flagPart} | Đủ ĐK: {eligible} | Đạt: {passed} | Thi lại: {retake}";
 
         RefreshSemesterPanelOnly(sub.Semester);
     }
@@ -454,24 +489,17 @@ public partial class GradeEntryPage : UserControl
         }
     }
 
+    private void OnToggleFlagVisibility(object sender, RoutedEventArgs e)
+    {
+        if (_suppressEvents) return;
+        LoadActiveSubjectIntoGrid();
+    }
+
     private void OnMarkStudentDroppedFromCurrentSemesterClick(object sender, RoutedEventArgs e)
     {
         if (GradesGrid.SelectedItem is not StudentGradeRowViewModel row) return;
-        var targetSem = _shell.SelectedSubject?.Semester ?? GetSelectedSemesterFilterTag() ?? SemesterCatalog.All[1].CanonicalName;
-        int semNum = Math.Max(1, SemesterCatalog.GetSemesterNumber(targetSem));
-
-        if (MessageBox.Show(
-                $"Đánh dấu học viên '{row.RawStudent.FullName}' ({row.StudentCode}) bỏ học từ Kỳ {semNum}?\n\n" +
-                $"• Học viên vẫn hiển thị bình thường ở các kỳ trước Kỳ {semNum}.\n" +
-                $"• Từ Kỳ {semNum} trở đi, học viên sẽ tự động được loại khỏi danh sách điểm và bảng tổng hợp.",
-                "Xác nhận học viên bỏ học theo kỳ",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question) != MessageBoxResult.Yes)
-            return;
-
-        row.RawStudent.DropoutDisplayChoice = $"Bỏ học từ Kỳ {semNum}";
+        row.IsFlaggedForCurrentSemester = !row.IsFlaggedForCurrentSemester;
         _shell.SaveWorkspace();
-        LoadActiveSubjectIntoGrid();
     }
 
     private void OnExportMultiSemesterSummaryClick(object sender, RoutedEventArgs e)
@@ -581,7 +609,8 @@ public partial class GradeEntryPage : UserControl
         var cfg = _shell.SettingsService.Current;
         foreach (var r in _rows)
         {
-            if (!r.RawStudent.IsWithdrawnOrDropped &&
+            if (!r.IsFlaggedForCurrentSemester &&
+                !r.RawStudent.IsWithdrawnOrDropped &&
                 (r.RawGrade.TestAverage is null || GradeCalculator.IsEligibleForExam(r.RawGrade, r.RawStudent, cfg.MinEligibleTestAverage, cfg.MaxAllowedAbsencePercent)))
             {
                 r.ExamNumber = (sbd++).ToString();

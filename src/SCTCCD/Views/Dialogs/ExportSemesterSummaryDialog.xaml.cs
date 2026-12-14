@@ -104,9 +104,10 @@ public partial class ExportSemesterSummaryDialog : Window
     private void OnExportClick(object sender, RoutedEventArgs e)
     {
         var chosen = _items.Where(i => i.IsSelected).Select(i => i.CanonicalName).ToList();
-        if (chosen.Count == 0)
+        bool includeTk = IncludeCourseTotalTkCheck.IsChecked == true;
+        if (chosen.Count == 0 && !includeTk)
         {
-            MessageBox.Show(this, "Vui lòng tích chọn ít nhất 1 học kỳ để xuất!", "Chưa chọn học kỳ", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "Vui lòng tích chọn ít nhất 1 học kỳ hoặc chọn xuất Sheet 'TK'!", "Chưa chọn nội dung xuất", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -114,11 +115,14 @@ public partial class ExportSemesterSummaryDialog : Window
             ? _schoolClass.ClassCode
             : ExcelImportService.BuildClassAcronym(_schoolClass.Name);
 
+        var fileSuffix = includeTk ? $"{chosen.Count}Ky_Va_TK" : $"{chosen.Count}Ky";
         var dlg = new SaveFileDialog
         {
-            Title = $"Xuất Bảng Tổng Hợp Kết Quả Học Tập ({chosen.Count} Học kỳ)",
+            Title = includeTk
+                ? $"Xuất Bảng Tổng Hợp ({chosen.Count} Học kỳ + Sheet TK toàn khóa)"
+                : $"Xuất Bảng Tổng Hợp Kết Quả Học Tập ({chosen.Count} Học kỳ)",
             Filter = "Excel Workbook (*.xlsx)|*.xlsx",
-            FileName = $"BangTongHopKetQuaHocTap_{shortCode}_{chosen.Count}Ky_{DateTime.Now:yyyyMMdd}.xlsx"
+            FileName = $"BangTongHopKetQuaHocTap_{shortCode}_{fileSuffix}_{DateTime.Now:yyyyMMdd}.xlsx"
         };
 
         if (dlg.ShowDialog(this) != true)
@@ -126,9 +130,9 @@ public partial class ExportSemesterSummaryDialog : Window
 
         try
         {
-            BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(_schoolClass, chosen, _settings, dlg.FileName);
+            BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(_schoolClass, chosen, _settings, dlg.FileName, includeCourseTotalTkSheet: includeTk);
             ExportedFilePath = dlg.FileName;
-            ExportedSemesterCount = chosen.Count;
+            ExportedSemesterCount = chosen.Count + (includeTk ? 1 : 0);
             DialogResult = true;
             Close();
         }

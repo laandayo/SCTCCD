@@ -132,7 +132,8 @@ public partial class ExportMultiSubjectsDialog : Window
                 layout,
                 customTpl,
                 includeStudentRosterSheet: IncludeRosterCheck.IsChecked == true,
-                includeSemesterSummarySheet: IncludeSummaryCheck.IsChecked == true);
+                includeSemesterSummarySheet: IncludeSummaryCheck.IsChecked == true,
+                includeCourseTotalTkSheet: IncludeCourseTotalTkCheck.IsChecked == true);
 
             ExportedFilePath = dlg.FileName;
             ExportedSubjectCount = chosenSubjects.Count;
