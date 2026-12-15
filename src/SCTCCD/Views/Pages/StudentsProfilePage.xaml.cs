@@ -129,14 +129,16 @@ public partial class StudentsProfilePage : UserControl
 
     private void OnCellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
     {
-        Dispatcher.BeginInvoke(() => _shell.SaveWorkspace());
+        Dispatcher.BeginInvoke(() => _shell.SaveWorkspaceQuiet());
     }
 
     private void OnDropoutComboSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressMetaEvents) return;
-        _shell.StorageService.Save(_shell.Workspace);
-        Dispatcher.BeginInvoke(() => StudentsGrid.Items.Refresh());
+        if (sender is not ComboBox cb || !cb.IsLoaded || e.RemovedItems.Count == 0) return;
+        if (!cb.IsDropDownOpen && !cb.IsKeyboardFocusWithin) return;
+
+        _shell.SaveWorkspaceQuiet();
     }
 
     private void OnSetDropoutNoneClick(object sender, RoutedEventArgs e) => UpdateSelectedDropout("Đang học đủ các kỳ");

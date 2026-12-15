@@ -673,6 +673,32 @@ public class CoreBusinessAndUpdateTests
         }
     }
 
+    [Fact]
+    public void StudentProfile_DropoutChoice_RaisesPropertyChangedWithoutGridRefreshLoop()
+    {
+        var st = new StudentProfile
+        {
+            StudentCode = "SV01",
+            FirstName = "Nguyễn",
+            LastName = "An"
+        };
+
+        var raised = new List<string>();
+        st.PropertyChanged += (_, args) =>
+        {
+            if (!string.IsNullOrEmpty(args.PropertyName))
+                raised.Add(args.PropertyName);
+        };
+
+        st.DropoutDisplayChoice = "Bỏ học từ Kỳ 2";
+
+        Assert.True(st.IsFlaggedDropped);
+        Assert.Equal("Bỏ học từ Kỳ 2", st.Status);
+        Assert.Contains(nameof(StudentProfile.IsFlaggedDropped), raised);
+        Assert.Contains(nameof(StudentProfile.Status), raised);
+        Assert.Contains(nameof(StudentProfile.DropoutDisplayChoice), raised);
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

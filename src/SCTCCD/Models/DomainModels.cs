@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+
 namespace SCTCCD.Models;
 
 public sealed record SemesterOption(
@@ -143,8 +146,12 @@ public sealed class SchoolClass
     public override string ToString() => string.IsNullOrWhiteSpace(Name) ? ClassCode : Name;
 }
 
-public sealed class StudentProfile
+public sealed class StudentProfile : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+
     public bool IsSelected { get; set; }
     public string StudentCode { get; set; } = string.Empty;
     public string FirstName { get; set; } = string.Empty;       // Họ đệm
@@ -207,7 +214,21 @@ public sealed class StudentProfile
 
     // Quản lý trạng thái & Xếp loại toàn khóa (File 3)
     public string Decision { get; set; } = string.Empty;
-    public string Status { get; set; } = "Đang học";            // Đang học, Tốt nghiệp, Thôi học, Rút HS
+
+    private string _status = "Đang học";
+    public string Status            // Đang học, Tốt nghiệp, Thôi học, Rút HS
+    {
+        get => _status;
+        set
+        {
+            var next = value ?? string.Empty;
+            if (string.Equals(_status, next, StringComparison.Ordinal)) return;
+            _status = next;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsWithdrawnOrDropped));
+        }
+    }
+
     public string Note { get; set; } = string.Empty;
     public string OverallClassification { get; set; } = string.Empty;
     public double? OverallGpa { get; set; }
@@ -222,15 +243,29 @@ public sealed class StudentProfile
     public string ConductGrade { get; set; } = string.Empty;    // XL HK
 
     // Quản lý học viên bỏ học / nghỉ học từ một học kỳ cụ thể (Ví dụ: "Bỏ học từ Kỳ 2" -> Kỳ 1 vẫn hiển thị, từ Kỳ 2 trở đi tự ẩn!)
-    public string DropoutFromSemester { get; set; } = string.Empty;
+    private string _dropoutFromSemester = string.Empty;
+    public string DropoutFromSemester
+    {
+        get => _dropoutFromSemester;
+        set
+        {
+            var next = value ?? string.Empty;
+            if (string.Equals(_dropoutFromSemester, next, StringComparison.Ordinal)) return;
+            _dropoutFromSemester = next;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsFlaggedDropped));
+            OnPropertyChanged(nameof(DropoutDisplayChoice));
+            OnPropertyChanged(nameof(IsWithdrawnOrDropped));
+        }
+    }
 
-    public bool IsFlaggedDropped => !string.IsNullOrWhiteSpace(DropoutFromSemester);
+    public bool IsFlaggedDropped => !string.IsNullOrWhiteSpace(_dropoutFromSemester);
 
     public string DropoutDisplayChoice
     {
         get
         {
-            int n = SemesterCatalog.GetSemesterNumber(DropoutFromSemester);
+            int n = SemesterCatalog.GetSemesterNumber(_dropoutFromSemester);
             if (n >= 1 && n <= 6) return $"Bỏ học từ Kỳ {n}";
             return "Đang học đủ các kỳ";
         }
@@ -250,6 +285,12 @@ public sealed class StudentProfile
                     Status = "Đang học";
                 }
             }
+
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DropoutFromSemester));
+            OnPropertyChanged(nameof(IsFlaggedDropped));
+            OnPropertyChanged(nameof(IsWithdrawnOrDropped));
+            OnPropertyChanged(nameof(Status));
         }
     }
 
