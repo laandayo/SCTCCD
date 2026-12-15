@@ -105,6 +105,7 @@ public partial class ExportSemesterSummaryDialog : Window
     {
         var chosen = _items.Where(i => i.IsSelected).Select(i => i.CanonicalName).ToList();
         bool includeTk = IncludeCourseTotalTkCheck.IsChecked == true;
+        bool highlightDropped = HighlightDroppedStudentsCheck.IsChecked == true;
         if (chosen.Count == 0 && !includeTk)
         {
             MessageBox.Show(this, "Vui lòng tích chọn ít nhất 1 học kỳ hoặc chọn xuất Sheet 'TK'!", "Chưa chọn nội dung xuất", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -130,7 +131,13 @@ public partial class ExportSemesterSummaryDialog : Window
 
         try
         {
-            BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(_schoolClass, chosen, _settings, dlg.FileName, includeCourseTotalTkSheet: includeTk);
+            BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(
+                _schoolClass,
+                chosen,
+                _settings,
+                dlg.FileName,
+                includeCourseTotalTkSheet: includeTk,
+                highlightFlaggedDroppedInsteadOfHiding: highlightDropped);
             ExportedFilePath = dlg.FileName;
             ExportedSemesterCount = chosen.Count + (includeTk ? 1 : 0);
             DialogResult = true;

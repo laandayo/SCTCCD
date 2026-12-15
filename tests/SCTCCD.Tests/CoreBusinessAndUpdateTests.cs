@@ -702,6 +702,78 @@ public class CoreBusinessAndUpdateTests
         Assert.Contains(nameof(StudentProfile.DropoutDisplayChoice), raised);
     }
 
+    [Fact]
+    public void ExportMultiSemester_HighlightDroppedOption_KeepsRowsAndAppliesLightYellowFill()
+    {
+        var sc = new SchoolClass
+        {
+            Name = "Trung cấp Kế toán K29",
+            ClassCode = "TCKTK29",
+            AcademicYears = "2025 - 2027"
+        };
+
+        for (int i = 1; i <= 5; i++)
+        {
+            sc.Students.Add(new StudentProfile
+            {
+                StudentCode = $"KT_{i:D2}",
+                FirstName = "Trần Văn",
+                LastName = $"HV{i:D2}",
+                Gender = "Nam",
+                BirthDate = "01/01/2008"
+            });
+        }
+
+        // Flag HV số 3 (dòng thứ 3) nghỉ học từ Kỳ 2
+        sc.Students[2].DropoutDisplayChoice = "Bỏ học từ Kỳ 2";
+
+        var sub1 = new SubjectModule { Name = "Kế toán đại cương", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 3 };
+        var sub2 = new SubjectModule { Name = "Kế toán tài chính", Semester = "Học kỳ 2 (Năm thứ 1)", Credits = 4 };
+        foreach (var st in sc.Students)
+        {
+            sub1.Grades.Add(new StudentSubjectGrade { StudentCode = st.StudentCode, TestAverage = 8.0, Exam1 = 8.0, Summary1 = 8.0 });
+            sub2.Grades.Add(new StudentSubjectGrade { StudentCode = st.StudentCode, TestAverage = 7.5, Exam1 = 7.5, Summary1 = 7.5 });
+        }
+        sc.Subjects.AddRange([sub1, sub2]);
+
+        var outPath = Path.Combine(Path.GetTempPath(), $"sctccd_yellow_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(
+                sc,
+                ["Học kỳ 1 (Năm thứ 1)", "Học kỳ 2 (Năm thứ 1)"],
+                new AppSettings(),
+                outPath,
+                includeCourseTotalTkSheet: true,
+                highlightFlaggedDroppedInsteadOfHiding: true);
+
+            Assert.True(File.Exists(outPath));
+            using var wb = new XLWorkbook(outPath);
+
+            // Kỳ 1: HV số 3 vẫn đang học -> giữ đủ 5 HV và không tô vàng dòng 14
+            var ws1 = wb.Worksheet("Kỳ 1");
+            Assert.Equal("Tổng số: 5 học sinh", ws1.Cell(12 + 5, 1).GetString());
+            Assert.NotEqual(BuiltInReportEngine.DroppedStudentHighlightFill, ws1.Cell(14, 1).Style.Fill.BackgroundColor);
+
+            // Kỳ 2: Giữ đủ 5 HV, dòng HV số 3 (row 14) và không phải dòng khác (row 13) được tô nền vàng nhạt #FEF9C3
+            var ws2 = wb.Worksheet("Kỳ 2");
+            Assert.Equal("Tổng số: 5 học sinh", ws2.Cell(12 + 5, 1).GetString());
+            Assert.Equal(BuiltInReportEngine.DroppedStudentHighlightFill, ws2.Cell(14, 1).Style.Fill.BackgroundColor);
+            Assert.Equal(BuiltInReportEngine.DroppedStudentHighlightFill, ws2.Cell(14, 8).Style.Fill.BackgroundColor);
+            Assert.NotEqual(BuiltInReportEngine.DroppedStudentHighlightFill, ws2.Cell(13, 1).Style.Fill.BackgroundColor);
+
+            // Sheet TK: Giữ đủ 5 HV, dòng HV số 3 (row 12) được tô nền vàng nhạt
+            var tk = wb.Worksheet("TK");
+            Assert.Equal("Tổng số: 05 sinh viên.", tk.Cell(10 + 5, 1).GetString());
+            Assert.Equal(BuiltInReportEngine.DroppedStudentHighlightFill, tk.Cell(12, 1).Style.Fill.BackgroundColor);
+            Assert.NotEqual(BuiltInReportEngine.DroppedStudentHighlightFill, tk.Cell(11, 1).Style.Fill.BackgroundColor);
+        }
+        finally
+        {
+            if (File.Exists(outPath)) File.Delete(outPath);
+        }
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

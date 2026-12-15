@@ -4,7 +4,7 @@
         Title="Xuất Bảng Tổng Hợp Kết Quả Học Tập Đa Kỳ (Kỳ 1, Kỳ 2, Kỳ 3...)"
         Icon="pack://application:,,,/Assets/icon.ico"
         Width="740"
-        Height="510"
+        Height="550"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource AppBackgroundBrush}"
@@ -75,8 +75,13 @@
                           Content="Xuất kèm Sheet 'TK' (Bảng tổng kết toàn khóa có dòng số tín chỉ từng môn) ở cuối file"
                           FontWeight="SemiBold"
                           IsChecked="True"
+                          Margin="0,0,0,8" />
+                <CheckBox x:Name="HighlightDroppedStudentsCheck"
+                          Content="Giữ lại học viên bị Flag nghỉ học và tô nền vàng nhạt (bỏ tích để ẩn hẳn khỏi file xuất)"
+                          FontWeight="SemiBold"
+                          IsChecked="True"
                           Margin="0,0,0,6" />
-                <TextBlock Text="💡 Gợi ý: Học viên bị đánh dấu Flag nghỉ học ở kỳ nào sẽ được bôi màu trên phần mềm (không xóa) và tự động loại khỏi kỳ đó trở đi cũng như Sheet TK."
+                <TextBlock Text="💡 Gợi ý: Khi bật tùy chọn tô nền vàng nhạt, các học viên nghỉ học từ kỳ nào vẫn hiển thị trong danh sách từ kỳ đó trở đi với nền vàng nhạt để dễ đối chiếu (hoặc bỏ tích để loại hẳn khỏi file Excel)."
                            FontSize="11.5"
                            TextWrapping="Wrap"
                            Foreground="{DynamicResource TextSecondaryBrush}" />

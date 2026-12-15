@@ -13,6 +13,7 @@ public sealed class SemesterStudentSummary
     public double RetakeCredits { get; init; }
     public List<string> RetakeSubjectNames { get; init; } = [];
     public string Note { get; init; } = string.Empty;
+    public bool IsFlaggedDroppedInSemester { get; init; }
 }
 
 public sealed class ClassificationStatRow
@@ -239,7 +240,8 @@ public static class GradeCalculator
 
     public static SemesterSynthesisReport BuildSemesterSynthesis(
         SchoolClass schoolClass,
-        string? semesterFilter = null)
+        string? semesterFilter = null,
+        bool includeFlaggedDropped = false)
     {
         bool isAllSemesters = string.IsNullOrWhiteSpace(semesterFilter) ||
                               semesterFilter.Contains("Tất cả", StringComparison.OrdinalIgnoreCase) ||
@@ -251,10 +253,12 @@ public static class GradeCalculator
                 .Where(s => SemesterCatalog.AreSameSemester(s.Semester, semesterFilter))
                 .ToList();
 
-        // Chỉ lấy danh sách học viên còn học ở học kỳ này (ví dụ Kỳ 1 có 25 HV, sang Kỳ 2 có 3 HV bỏ học thì Kỳ 2 chỉ còn 22 HV!)
-        var enrolledStudents = isAllSemesters
-            ? schoolClass.Students.Where(s => s.IsEnrolledInSemester(null)).ToList()
-            : schoolClass.Students.Where(s => s.IsEnrolledInSemester(semesterFilter)).ToList();
+        // Khi includeFlaggedDropped = false: tự động lọc bỏ HV đã Flag nghỉ từ kỳ tương ứng; ngược lại giữ lại toàn bộ để bôi màu
+        var enrolledStudents = includeFlaggedDropped
+            ? schoolClass.Students.ToList()
+            : (isAllSemesters
+                ? schoolClass.Students.Where(s => s.IsEnrolledInSemester(null)).ToList()
+                : schoolClass.Students.Where(s => s.IsEnrolledInSemester(semesterFilter)).ToList());
 
         var totalCredits = subjects.Sum(s => s.Credits > 0 ? s.Credits : 1.0);
         var rows = new List<SemesterStudentSummary>();
@@ -304,9 +308,10 @@ public static class GradeCalculator
             }
 
             var rank = ClassifyAcademicGpa(gpa);
+            bool isFlaggedDroppedInSem = !student.IsEnrolledInSemester(isAllSemesters ? null : semesterFilter);
             var note = !string.IsNullOrWhiteSpace(student.Note)
                 ? student.Note
-                : (student.IsWithdrawnOrDropped ? student.Status : string.Empty);
+                : ((student.IsWithdrawnOrDropped || isFlaggedDroppedInSem) ? student.Status : string.Empty);
 
             rows.Add(new SemesterStudentSummary
             {
@@ -318,7 +323,8 @@ public static class GradeCalculator
                 ConductRank = student.ConductGrade,
                 RetakeCredits = retakeCredits,
                 RetakeSubjectNames = retakeNames,
-                Note = note
+                Note = note,
+                IsFlaggedDroppedInSemester = isFlaggedDroppedInSem
             });
         }
 

@@ -47,6 +47,11 @@ public sealed class GeneratedReportDocument
 
 public static class BuiltInReportEngine
 {
+    /// <summary>
+    /// Màu nền vàng nhạt để đánh dấu học viên bị Flag nghỉ học khi xuất Bảng tổng hợp kỳ (nếu người dùng chọn giữ lại thay vì ẩn).
+    /// </summary>
+    public static readonly XLColor DroppedStudentHighlightFill = XLColor.FromHtml("#FEF9C3");
+
     public static IReadOnlyList<BuiltInTemplateDescriptor> Catalog { get; } =
     [
         new(BuiltInTemplateKind.TrichNgangTrungCap,
@@ -204,7 +209,8 @@ public static class BuiltInReportEngine
         IReadOnlyList<string> semesters,
         AppSettings settings,
         string outputPath,
-        bool includeCourseTotalTkSheet = false)
+        bool includeCourseTotalTkSheet = false,
+        bool highlightFlaggedDroppedInsteadOfHiding = false)
     {
         if (semesters.Count == 0 && !includeCourseTotalTkSheet)
             throw new InvalidOperationException("Vui lòng chọn ít nhất 1 học kỳ hoặc Sheet TK để xuất bảng tổng hợp.");
@@ -213,7 +219,7 @@ public static class BuiltInReportEngine
         foreach (var sem in semesters)
         {
             var shortTab = ExcelImportService.MakeUniqueExcelSheetName(wb, SemesterCatalog.GetShortTabName(sem));
-            WriteOfficialSemesterSynthesisSheet(wb, shortTab, schoolClass, sem, settings);
+            WriteOfficialSemesterSynthesisSheet(wb, shortTab, schoolClass, sem, settings, highlightFlaggedDroppedInsteadOfHiding);
         }
 
         if (includeCourseTotalTkSheet)
@@ -228,7 +234,7 @@ public static class BuiltInReportEngine
                     .ToList();
 
             var tkTab = ExcelImportService.MakeUniqueExcelSheetName(wb, "TK");
-            WriteCourseTotalTkSheet(wb, tkTab, schoolClass, subjectsForTk, settings);
+            WriteCourseTotalTkSheet(wb, tkTab, schoolClass, subjectsForTk, settings, highlightFlaggedDroppedInsteadOfHiding);
         }
 
         wb.SaveAs(outputPath);
@@ -239,14 +245,15 @@ public static class BuiltInReportEngine
     /// - Dòng 7: Đánh số thứ tự từng môn học (1, 2, 3... N và N+1, N+2 cho môn điều kiện GDQP/GDTC)
     /// - Dòng 8: Số tín chỉ tương đương của từng môn học & Tổng tín chỉ toàn khóa ngay trên cột Điểm TBC TK
     /// - Dòng 9: 12 cột thông tin học viên + Các môn học (kèm tín chỉ) + Điểm TBC TK + Xếp loại HTTK + Xếp loại HKTK + Môn điều kiện + Ghi chú
-    /// - Tự động loại bỏ các học viên đã bị Flag nghỉ học khỏi danh sách xuất toàn khóa.
+    /// - Có thể chọn ẩn hoặc giữ lại & tô nền vàng nhạt cho các học viên đã bị Flag nghỉ học.
     /// </summary>
     public static void WriteCourseTotalTkSheet(
         XLWorkbook wb,
         string sheetName,
         SchoolClass sc,
         IReadOnlyList<SubjectModule> allSubjects,
-        AppSettings settings)
+        AppSettings settings,
+        bool highlightFlaggedDroppedInsteadOfHiding = false)
     {
         var safeName = sheetName.Length > 31 ? sheetName[..31] : sheetName;
         var ws = wb.Worksheets.Add(safeName);
@@ -260,10 +267,9 @@ public static class BuiltInReportEngine
         var regularSubjects = ordered.Where(s => !GradeCalculator.IsConditionalCertificateSubject(s)).ToList();
         var conditionalSubjects = ordered.Where(GradeCalculator.IsConditionalCertificateSubject).ToList();
 
-        // Lọc bỏ các học viên đã bị Flag nghỉ học ở bất kỳ kỳ nào (học viên vẫn giữ nguyên trong phần mềm nhưng không đưa vào file tổng kết!)
-        var activeStudents = sc.Students
-            .Where(s => string.IsNullOrWhiteSpace(s.DropoutFromSemester))
-            .ToList();
+        var activeStudents = highlightFlaggedDroppedInsteadOfHiding
+            ? sc.Students.ToList()
+            : sc.Students.Where(s => string.IsNullOrWhiteSpace(s.DropoutFromSemester)).ToList();
 
         int firstSubCol = 13; // Cột M (sau 12 cột thông tin học viên)
         int tbcCol = firstSubCol + regularSubjects.Count;
@@ -428,7 +434,14 @@ public static class BuiltInReportEngine
                 SetOptNum(ws.Cell(rowIdx, firstCondCol + j), g.EffectiveFinalScore);
             }
 
-            ws.Cell(rowIdx, noteCol).Value = st.Note;
+            ws.Cell(rowIdx, noteCol).Value = !string.IsNullOrWhiteSpace(st.Note)
+                ? st.Note
+                : (st.IsFlaggedDropped ? st.Status : string.Empty);
+
+            if (highlightFlaggedDroppedInsteadOfHiding && st.IsFlaggedDropped)
+            {
+                ws.Range(rowIdx, 1, rowIdx, totalCols).Style.Fill.BackgroundColor = DroppedStudentHighlightFill;
+            }
             rowIdx++;
         }
 
@@ -514,14 +527,15 @@ public static class BuiltInReportEngine
         string sheetName,
         SchoolClass sc,
         string? semester,
-        AppSettings settings)
+        AppSettings settings,
+        bool highlightFlaggedDroppedInsteadOfHiding = false)
     {
         var safeName = sheetName.Length > 31 ? sheetName[..31] : sheetName;
         var ws = wb.Worksheets.Add(safeName);
         ws.Style.Font.FontName = "Times New Roman";
         ws.Style.Font.FontSize = 11;
 
-        var report = GradeCalculator.BuildSemesterSynthesis(sc, semester);
+        var report = GradeCalculator.BuildSemesterSynthesis(sc, semester, includeFlaggedDropped: highlightFlaggedDroppedInsteadOfHiding);
         int subCount = report.Subjects.Count;
         int summaryStartCol = 7 + subCount * 5;
         int totalCols = summaryStartCol + 4; // 6 cột HV + 5*subCount + 5 cột tổng hợp
@@ -671,6 +685,11 @@ public static class BuiltInReportEngine
             ws.Cell(rIdx, summaryStartCol + 3).Value = row.Note;
             if (row.RetakeCredits > 0)
                 SetOptNum(ws.Cell(rIdx, summaryStartCol + 4), row.RetakeCredits);
+
+            if (highlightFlaggedDroppedInsteadOfHiding && row.IsFlaggedDroppedInSemester)
+            {
+                ws.Range(rIdx, 1, rIdx, totalCols).Style.Fill.BackgroundColor = DroppedStudentHighlightFill;
+            }
 
             rIdx++;
         }
