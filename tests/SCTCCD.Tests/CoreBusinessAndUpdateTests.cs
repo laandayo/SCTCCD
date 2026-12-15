@@ -364,6 +364,9 @@ public class CoreBusinessAndUpdateTests
         Assert.Equal("HQT CSDL ACCESS", cls1.Subjects[0].Name);
 
         var baoGrade = cls1.Subjects[0].Grades.First(g => g.StudentCode == "TC04K28A01");
+        Assert.Null(baoGrade.Mark11);
+        Assert.Null(baoGrade.Mark21);
+        Assert.Null(baoGrade.Mark26);
         Assert.Equal(7.3, baoGrade.TestAverage);
         Assert.Equal(8.0, baoGrade.Exam1);
         Assert.Equal(7.7, baoGrade.Summary1);

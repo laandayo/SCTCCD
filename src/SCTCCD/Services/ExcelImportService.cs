@@ -429,18 +429,7 @@ public sealed class ExcelImportService
                 student.BirthDate = StudentProfile.NormalizeBirthDate(dob);
 
             var grade = GetOrCreateGrade(subject, student.StudentCode);
-            grade.Mark11 = ParseNullableDouble(GetCellAny(row, colMap, "HS 11", "HS11"));
-            grade.Mark12 = ParseNullableDouble(GetCellAny(row, colMap, "HS 12", "HS12"));
-            grade.Mark13 = ParseNullableDouble(GetCellAny(row, colMap, "HS 13", "HS13"));
-            grade.Mark14 = ParseNullableDouble(GetCellAny(row, colMap, "HS 14", "HS14"));
-
-            grade.Mark21 = ParseNullableDouble(GetCellAny(row, colMap, "HS 21", "HS21"));
-            grade.Mark22 = ParseNullableDouble(GetCellAny(row, colMap, "HS 22", "HS22"));
-            grade.Mark23 = ParseNullableDouble(GetCellAny(row, colMap, "HS 23", "HS23"));
-            grade.Mark24 = ParseNullableDouble(GetCellAny(row, colMap, "HS 24", "HS24"));
-            grade.Mark25 = ParseNullableDouble(GetCellAny(row, colMap, "HS 25", "HS25"));
-            grade.Mark26 = ParseNullableDouble(GetCellAny(row, colMap, "HS 26", "HS26"));
-
+            // Bỏ qua nhập các cột điểm thành phần HS 11..HS 14 và HS 21..HS 26 theo yêu cầu, chỉ lấy TBKT và các cột điểm thi/tổng kết
             grade.TestAverage = ParseNullableDouble(GetCellAny(row, colMap, "TBKT"));
             grade.Exam1 = ParseNullableDouble(GetCellAny(row, colMap, "Thi 1", "Thi1"));
             grade.Exam2 = ParseNullableDouble(GetCellAny(row, colMap, "Thi 2", "Thi2"));
@@ -685,23 +674,7 @@ public sealed class ExcelImportService
             var student = UpsertStudentBasic(schoolClass, code, firstName, lastName, summary);
             var grade = GetOrCreateGrade(subject, student.StudentCode);
 
-            grade.Mark11 = ParseNullableDouble(GetCell(row, colMap, "Mark11"));
-            grade.Mark12 = ParseNullableDouble(GetCell(row, colMap, "Mark12"));
-            grade.Mark13 = ParseNullableDouble(GetCell(row, colMap, "Mark13"));
-            grade.Mark14 = ParseNullableDouble(GetCell(row, colMap, "Mark14"));
-
-            grade.Mark21 = ParseNullableDouble(GetCell(row, colMap, "Mark21"));
-            grade.Mark22 = ParseNullableDouble(GetCell(row, colMap, "Mark22"));
-            grade.Mark23 = ParseNullableDouble(GetCell(row, colMap, "Mark23"));
-            grade.Mark24 = ParseNullableDouble(GetCell(row, colMap, "Mark24"));
-            grade.Mark25 = ParseNullableDouble(GetCell(row, colMap, "Mark25"));
-            grade.Mark26 = ParseNullableDouble(GetCell(row, colMap, "Mark26"));
-            grade.Mark27 = ParseNullableDouble(GetCell(row, colMap, "Mark27"));
-            grade.Mark28 = ParseNullableDouble(GetCell(row, colMap, "Mark28"));
-            grade.Mark29 = ParseNullableDouble(GetCell(row, colMap, "Mark29"));
-            grade.Mark210 = ParseNullableDouble(GetCell(row, colMap, "Mark210"));
-            grade.Mark211 = ParseNullableDouble(GetCell(row, colMap, "Mark211"));
-
+            // Bỏ qua các cột Mark11..Mark211 (HS 11..HS 26), giữ nguyên TestAverage và điểm thi/tổng kết
             grade.TestAverage = ParseNullableDouble(GetCell(row, colMap, "TestAverage"));
             grade.Exam1 = ParseNullableDouble(GetCell(row, colMap, "Exam1"));
             grade.Exam2 = ParseNullableDouble(GetCell(row, colMap, "Exam2"));
@@ -751,20 +724,7 @@ public sealed class ExcelImportService
             var student = UpsertStudentBasic(schoolClass, code, GetCellAt(row, 2), GetCellAt(row, 3), summary);
             var grade = GetOrCreateGrade(subject, student.StudentCode);
 
-            grade.Mark11 = ParseNullableDouble(GetCellAt(row, 4));
-            grade.Mark12 = ParseNullableDouble(GetCellAt(row, 5));
-            grade.Mark13 = ParseNullableDouble(GetCellAt(row, 6));
-            grade.Mark21 = ParseNullableDouble(GetCellAt(row, 7));
-            grade.Mark22 = ParseNullableDouble(GetCellAt(row, 8));
-            grade.Mark23 = ParseNullableDouble(GetCellAt(row, 9));
-            grade.Mark24 = ParseNullableDouble(GetCellAt(row, 10));
-            grade.Mark25 = ParseNullableDouble(GetCellAt(row, 11));
-            grade.Mark26 = ParseNullableDouble(GetCellAt(row, 12));
-            grade.Mark27 = ParseNullableDouble(GetCellAt(row, 13));
-            grade.Mark28 = ParseNullableDouble(GetCellAt(row, 14));
-            grade.Mark29 = ParseNullableDouble(GetCellAt(row, 15));
-            grade.Mark210 = ParseNullableDouble(GetCellAt(row, 16));
-            grade.Mark211 = ParseNullableDouble(GetCellAt(row, 17));
+            // Bỏ qua các cột điểm thành phần HS 11..26 (cột 4..17), chỉ nạp trực tiếp TBKT & điểm thi
             grade.TestAverage = ParseNullableDouble(GetCellAt(row, 18));
             grade.Exam1 = ParseNullableDouble(GetCellAt(row, 19));
             grade.Exam2 = ParseNullableDouble(GetCellAt(row, 20));

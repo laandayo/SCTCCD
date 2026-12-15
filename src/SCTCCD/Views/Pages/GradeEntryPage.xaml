@@ -275,20 +275,6 @@
                 <DataGridTextColumn x:Name="ColSeal" Header="Phách" Binding="{Binding SealCode, UpdateSourceTrigger=LostFocus}" Width="60" Visibility="Collapsed" />
                 <DataGridTextColumn x:Name="ColQuestion" Header="Đề số" Binding="{Binding QuestionCode, UpdateSourceTrigger=LostFocus}" Width="58" Visibility="Collapsed" />
 
-                <!-- KT Thường xuyên - Hệ số 1 (HS 11..HS 14) -->
-                <DataGridTextColumn Header="HS 11" Binding="{Binding Mark11, UpdateSourceTrigger=LostFocus}" Width="58" />
-                <DataGridTextColumn Header="HS 12" Binding="{Binding Mark12, UpdateSourceTrigger=LostFocus}" Width="58" />
-                <DataGridTextColumn Header="HS 13" Binding="{Binding Mark13, UpdateSourceTrigger=LostFocus}" Width="58" />
-                <DataGridTextColumn Header="HS 14" Binding="{Binding Mark14, UpdateSourceTrigger=LostFocus}" Width="58" />
-
-                <!-- KT Định kỳ - Hệ số 2 (HS 21..HS 26) -->
-                <DataGridTextColumn Header="HS 21" Binding="{Binding Mark21, UpdateSourceTrigger=LostFocus}" Width="58" />
-                <DataGridTextColumn Header="HS 22" Binding="{Binding Mark22, UpdateSourceTrigger=LostFocus}" Width="58" />
-                <DataGridTextColumn Header="HS 23" Binding="{Binding Mark23, UpdateSourceTrigger=LostFocus}" Width="58" />
-                <DataGridTextColumn Header="HS 24" Binding="{Binding Mark24, UpdateSourceTrigger=LostFocus}" Width="58" />
-                <DataGridTextColumn Header="HS 25" Binding="{Binding Mark25, UpdateSourceTrigger=LostFocus}" Width="58" />
-                <DataGridTextColumn Header="HS 26" Binding="{Binding Mark26, UpdateSourceTrigger=LostFocus}" Width="58" />
-
                 <!-- Điểm TB Kiểm tra & Xét ĐK dự thi -->
                 <DataGridTextColumn Header="TBKT" Binding="{Binding TestAverage, UpdateSourceTrigger=LostFocus}" Width="62" FontWeight="SemiBold" />
                 <DataGridTextColumn Header="% Vắng" Binding="{Binding AbsencePercent, UpdateSourceTrigger=LostFocus}" Width="62" />
