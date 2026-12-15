@@ -1,0 +1,189 @@
+<UserControl x:Class="SCTCCD.Views.Pages.SqlQueryAuditPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <TabControl SelectionChanged="OnMainTabChanged">
+        <!-- TAB 1: TRA CỨU CHÉO ĐIỂM & HỌC VIÊN TOÀN TRƯỜNG -->
+        <TabItem Header="🔍 Tra Cứu Chéo Toàn Trường (vw_StudentGradesDetail)">
+            <Grid Margin="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Thanh bộ lọc (WrapPanel tự xuống dòng không bị đẩy tràn) -->
+                <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,8,12,4" Margin="0,0,0,10">
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                            <TextBlock Text="Từ khóa:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                            <TextBox x:Name="KeywordBox"
+                                     Width="205"
+                                     ToolTip="Tìm theo Mã SV, Họ và tên, Tên môn, Mã môn hoặc Tên lớp (nhấn Enter để tra cứu)"
+                                     KeyDown="OnKeywordKeyDown" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                            <TextBlock Text="Lớp:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                            <ComboBox x:Name="ClassFilterCombo"
+                                      Width="195"
+                                      ToolTip="Lọc theo lớp hoặc chọn Tất cả các lớp" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                            <TextBlock Text="Kỳ:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                            <ComboBox x:Name="SemesterFilterCombo"
+                                      Width="135"
+                                      ToolTip="Lọc theo học kỳ (Kỳ 1..Kỳ 6)">
+                                <ComboBoxItem Content="Tất cả kỳ" Tag="ALL" IsSelected="True" />
+                                <ComboBoxItem Content="Kỳ 1" Tag="1" />
+                                <ComboBoxItem Content="Kỳ 2" Tag="2" />
+                                <ComboBoxItem Content="Kỳ 3" Tag="3" />
+                                <ComboBoxItem Content="Kỳ 4" Tag="4" />
+                                <ComboBoxItem Content="Kỳ 5" Tag="5" />
+                                <ComboBoxItem Content="Kỳ 6" Tag="6" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                            <TextBlock Text="Kết quả:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                            <ComboBox x:Name="ResultFilterCombo"
+                                      Width="150"
+                                      ToolTip="Lọc nhanh học viên Đạt, Thi lại hoặc đã bị Flag nghỉ học">
+                                <ComboBoxItem Content="Tất cả kết quả" Tag="ALL" IsSelected="True" />
+                                <ComboBoxItem Content="Chỉ Đạt (>= 5.0)" Tag="PASSED" />
+                                <ComboBoxItem Content="Chỉ Thi lại (&lt; 5.0)" Tag="RETAKE" />
+                                <ComboBoxItem Content="Đã Flag nghỉ học" Tag="DROPPED" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <WrapPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
+                            <Button x:Name="SearchGradesBtn"
+                                    Content="🔍 Tra Cứu"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    ToolTip="Thực hiện truy vấn chéo trên SQL Server (hoặc dữ liệu cục bộ nếu chưa bật SQL Server)"
+                                    Margin="0,0,6,0"
+                                    Click="OnSearchGradesClick" />
+                            <Button Content="📊 Xuất Excel"
+                                    ToolTip="Xuất toàn bộ bảng kết quả tra cứu chéo đang hiển thị ra file Excel (.xlsx)"
+                                    Margin="0,0,6,0"
+                                    Click="OnExportSearchExcelClick" />
+                            <Button Content="🔄 Xóa Lọc"
+                                    ToolTip="Đặt lại các ô lọc về mặc định và tra cứu lại"
+                                    Click="OnResetSearchClick" />
+                        </WrapPanel>
+                    </WrapPanel>
+                </Border>
+
+                <!-- Bảng kết quả tra cứu chéo -->
+                <DataGrid x:Name="CrossSearchGrid"
+                          Grid.Row="1"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Mã lớp" Binding="{Binding ClassCode}" Width="95" />
+                        <DataGridTextColumn Header="Tên lớp" Binding="{Binding ClassName}" Width="185" />
+                        <DataGridTextColumn Header="Học kỳ" Binding="{Binding Semester}" Width="140" />
+                        <DataGridTextColumn Header="Mã môn" Binding="{Binding SubjectCode}" Width="95" />
+                        <DataGridTextColumn Header="Tên môn" Binding="{Binding SubjectName}" Width="170" />
+                        <DataGridTextColumn Header="TC" Binding="{Binding Credits}" Width="46" />
+                        <DataGridTextColumn Header="Mã SV" Binding="{Binding StudentCode}" Width="105" />
+                        <DataGridTextColumn Header="Họ và tên" Binding="{Binding FullName}" Width="165" />
+                        <DataGridTextColumn Header="TBKT" Binding="{Binding TestAverageDisplay}" Width="62" />
+                        <DataGridTextColumn Header="Thi L1" Binding="{Binding Exam1Display}" Width="62" />
+                        <DataGridTextColumn Header="Thi L2" Binding="{Binding Exam2Display}" Width="62" />
+                        <DataGridTextColumn Header="Đ.Cuối" Binding="{Binding FinalScoreDisplay}" Width="66" />
+                        <DataGridTextColumn Header="Trạng thái / Flag" Binding="{Binding StatusBadge}" Width="135" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Thanh thống kê chân trang -->
+                <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="12,8" Margin="0,8,0,0">
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="{DynamicResource AccentSubtleBrush}"
+                                CornerRadius="5"
+                                Padding="8,3"
+                                Margin="0,0,12,0"
+                                ToolTipService.InitialShowDelay="2000"
+                                ToolTip="Nguồn dữ liệu hiện tại dùng cho tra cứu chéo">
+                            <TextBlock x:Name="SearchSourceBadgeText"
+                                       Text="💾 Nguồn: Dữ liệu cục bộ"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentBrush}" />
+                        </Border>
+                        <TextBlock x:Name="SearchSummaryText"
+                                   Text="Nhập điều kiện rồi nhấn 'Tra Cứu' để xem kết quả chéo toàn trường."
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   FontSize="12" />
+                    </WrapPanel>
+                </Border>
+            </Grid>
+        </TabItem>
+
+        <!-- TAB 2: NHẬT KÝ ĐỒNG BỘ SQL SERVER (AppSyncLogs) -->
+        <TabItem Header="🕒 Nhật Ký Đồng Bộ SQL Server (AppSyncLogs)">
+            <Grid Margin="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,8,12,4" Margin="0,0,0,10">
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                            <TextBlock Text="Hành động:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                            <ComboBox x:Name="LogActionFilterCombo"
+                                      Width="190"
+                                      ToolTip="Lọc theo loại thao tác đồng bộ với SQL Server">
+                                <ComboBoxItem Content="Tất cả hành động" Tag="ALL" IsSelected="True" />
+                                <ComboBoxItem Content="SYNC_CLASS (Theo lớp)" Tag="SYNC_CLASS" />
+                                <ComboBoxItem Content="FORCE_SYNC_CLASS (Ghi đè)" Tag="FORCE_SYNC_CLASS" />
+                                <ComboBoxItem Content="PUSH_WORKSPACE (Toàn bộ)" Tag="PUSH_WORKSPACE" />
+                                <ComboBoxItem Content="SYNC_TEMPLATES (Mẫu Excel)" Tag="SYNC_TEMPLATES" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,12,6" VerticalAlignment="Center">
+                            <TextBlock Text="Số dòng:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                            <ComboBox x:Name="LogLimitCombo" Width="95">
+                                <ComboBoxItem Content="50" Tag="50" />
+                                <ComboBoxItem Content="200" Tag="200" IsSelected="True" />
+                                <ComboBoxItem Content="500" Tag="500" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <Button x:Name="LoadLogsBtn"
+                                Content="🔄 Tải Nhật Ký Từ SQL Server"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                ToolTip="Đọc lịch sử các máy tính và tài khoản đã đồng bộ lên SQL Server"
+                                Margin="0,0,0,6"
+                                Click="OnLoadLogsClick" />
+                    </WrapPanel>
+                </Border>
+
+                <DataGrid x:Name="SyncLogsGrid"
+                          Grid.Row="1"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="70" />
+                        <DataGridTextColumn Header="Thời gian (giờ máy)" Binding="{Binding SyncedAtLocalDisplay}" Width="165" />
+                        <DataGridTextColumn Header="Máy tính" Binding="{Binding MachineName}" Width="150" />
+                        <DataGridTextColumn Header="Người dùng" Binding="{Binding UserName}" Width="135" />
+                        <DataGridTextColumn Header="Hành động" Binding="{Binding ActionType}" Width="155" />
+                        <DataGridTextColumn Header="Nội dung chi tiết" Binding="{Binding Summary}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="12,8" Margin="0,8,0,0">
+                    <TextBlock x:Name="LogsStatusText"
+                               Text="Nhấn 'Tải Nhật Ký Từ SQL Server' để kiểm tra ai vừa đồng bộ dữ liệu lên CSDL."
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="12" />
+                </Border>
+            </Grid>
+        </TabItem>
+    </TabControl>
+</UserControl>

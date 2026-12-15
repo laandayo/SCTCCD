@@ -24,4 +24,13 @@ public sealed class AppSettings
     public double MaxAllowedAbsencePercent { get; set; } = 20.0;
 
     public string LastWorkspacePath { get; set; } = string.Empty;
+
+    // Cấu hình kết nối Cơ sở dữ liệu SQL Server (Lưu ý bảo mật: không bao giờ lưu mật khẩu dạng chữ thường vào settings.json)
+    public string StorageMode { get; set; } = "LocalJson"; // "LocalJson" hoặc "SqlServer"
+    public string SqlServerInstance { get; set; } = @".\SQLEXPRESS";
+    public string SqlDatabaseName { get; set; } = "SCTCCD_DB";
+    public bool SqlUseWindowsAuth { get; set; } = true;
+    public string SqlUsername { get; set; } = string.Empty;
+    public bool SqlTrustServerCertificate { get; set; } = true;
+    public int SqlConnectionTimeoutSeconds { get; set; } = 10;
 }

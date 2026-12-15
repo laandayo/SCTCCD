@@ -131,6 +131,12 @@ public sealed class SchoolClass
     public string DecisionDate { get; set; } = "05/08/2025";
     public string HomeroomTeacher { get; set; } = string.Empty;
 
+    public long SqlRowVersion { get; set; }
+    public DateTime LastModifiedUtc { get; set; } = DateTime.UtcNow;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsDirtyForSql { get; set; }
+
     public List<StudentProfile> Students { get; set; } = [];
     public List<SubjectModule> Subjects { get; set; } = [];
 

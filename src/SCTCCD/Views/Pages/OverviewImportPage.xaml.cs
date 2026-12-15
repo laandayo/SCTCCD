@@ -121,7 +121,7 @@ public partial class OverviewImportPage : UserControl
             _shell.SetBusy("Đang đọc và hợp nhất dữ liệu từ tệp Excel...");
             var targetSem = (ImportSemesterCombo.SelectedItem as ComboBoxItem)?.Content?.ToString();
             var res = _shell.ImportService.ImportFiles(_shell.Workspace, dlg.FileNames, targetSem);
-            _shell.SaveWorkspace();
+            _shell.SaveWorkspace(allClassesDirty: true);
 
             var lines = new List<string>
             {
@@ -142,7 +142,7 @@ public partial class OverviewImportPage : UserControl
     private void OnLoadSampleDataClick(object sender, RoutedEventArgs e)
     {
         SampleDataSeeder.SeedRealisticCohortData(_shell.Workspace);
-        _shell.SaveWorkspace();
+        _shell.SaveWorkspace(allClassesDirty: true);
         ImportLogBox.Text = $"[{DateTime.Now:HH:mm:ss}] Đã nạp bộ dữ liệu mẫu Khóa 28A (File 1 + File 3) và Khóa 29B (Tổng hợp học kỳ File 2).\n" + ImportLogBox.Text;
     }
 

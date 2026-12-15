@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="335" />
+            <ColumnDefinition Width="300" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -65,38 +65,44 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Thanh chọn Môn học / Học kỳ & Nút Xuất/In -->
-            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,10">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="210" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="220" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock Text="Học kỳ:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="Medium" />
-                    <ComboBox x:Name="SemesterFilterCombo" Grid.Column="1" Margin="0,0,12,0" SelectionChanged="OnFilterChanged">
-                        <ComboBoxItem Content="Tất cả các học kỳ (Toàn khóa)" />
-                        <ComboBoxItem Content="Học kỳ 1 (Năm thứ 1)" IsSelected="True" />
-                        <ComboBoxItem Content="Học kỳ 2 (Năm thứ 1)" />
-                        <ComboBoxItem Content="Học kỳ 3 (HK1 - Năm thứ 2)" />
-                        <ComboBoxItem Content="Học kỳ 4 (HK2 - Năm thứ 2)" />
-                        <ComboBoxItem Content="Học kỳ 5 (HK1 - Năm thứ 3)" />
-                        <ComboBoxItem Content="Học kỳ 6 (Thực tập / Tốt nghiệp)" />
-                    </ComboBox>
-
-                    <TextBlock Grid.Column="2" Text="Môn học:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="Medium" />
-                    <ComboBox x:Name="ReportSubjectCombo" Grid.Column="3" SelectionChanged="OnReportSubjectChanged" />
-
-                    <StackPanel Grid.Column="5" Orientation="Horizontal">
-                        <Button Content="📊 Xuất Excel (.xlsx)" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,0" Click="OnExportSingleExcelClick" />
-                        <Button Content="👁️ Xem Bản In A4" Margin="0,0,8,0" Click="OnPreviewPrintClick" />
-                        <Button Content="🖨️ In Ngay" Click="OnDirectPrintClick" />
+            <!-- Thanh chọn Môn học / Học kỳ & Nút Xuất/In (Tự động xuống dòng khi hẹp) -->
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,8,12,4" Margin="0,0,0,10">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                        <TextBlock Text="Học kỳ:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="Medium" />
+                        <ComboBox x:Name="SemesterFilterCombo" Width="180" SelectionChanged="OnFilterChanged"
+                                  ToolTip="Chọn học kỳ để lọc môn học và danh sách học viên tương ứng">
+                            <ComboBoxItem Content="Tất cả các học kỳ (Toàn khóa)" />
+                            <ComboBoxItem Content="Học kỳ 1 (Năm thứ 1)" IsSelected="True" />
+                            <ComboBoxItem Content="Học kỳ 2 (Năm thứ 1)" />
+                            <ComboBoxItem Content="Học kỳ 3 (HK1 - Năm thứ 2)" />
+                            <ComboBoxItem Content="Học kỳ 4 (HK2 - Năm thứ 2)" />
+                            <ComboBoxItem Content="Học kỳ 5 (HK1 - Năm thứ 3)" />
+                            <ComboBoxItem Content="Học kỳ 6 (Thực tập / Tốt nghiệp)" />
+                        </ComboBox>
                     </StackPanel>
-                </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                        <TextBlock Text="Môn học:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="Medium" />
+                        <ComboBox x:Name="ReportSubjectCombo" Width="195" SelectionChanged="OnReportSubjectChanged"
+                                  ToolTip="Chọn môn học áp dụng cho các biểu mẫu bảng điểm môn / giấy thi / thực tập" />
+                    </StackPanel>
+
+                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
+                        <Button Content="📊 Xuất Excel"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                ToolTip="Xuất biểu mẫu đang chọn ra tệp Excel (.xlsx)"
+                                Margin="0,0,6,0"
+                                Click="OnExportSingleExcelClick" />
+                        <Button Content="👁️ Xem In A4"
+                                ToolTip="Mở cửa sổ xem trước bản in chuẩn khổ giấy A4"
+                                Margin="0,0,6,0"
+                                Click="OnPreviewPrintClick" />
+                        <Button Content="🖨️ In"
+                                ToolTip="In ngay biểu mẫu hiện tại ra máy in hoặc PDF"
+                                Click="OnDirectPrintClick" />
+                    </WrapPanel>
+                </WrapPanel>
             </Border>
 
             <!-- Tiêu đề xem trước biểu mẫu -->

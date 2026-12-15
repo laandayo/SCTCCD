@@ -239,7 +239,7 @@ public partial class BulkImportGradesDialog : Window
         });
 
         LatestSummary = totalSummary;
-        _shell.SaveWorkspace();
+        _shell.SaveWorkspace(allClassesDirty: true);
         _shell.ClearBusy($"Đã nạp hàng loạt {fileList.Count} tệp: +{totalSummary.ImportedSubjects} môn mới, {totalSummary.ImportedGradeRecords} bản ghi điểm.");
 
         ProgressLabelText.Text = $"Hoàn tất nạp {fileList.Count} tệp! Môn học mới: +{totalSummary.ImportedSubjects} | Học viên mới: +{totalSummary.ImportedStudents} | Tổng dòng điểm: {totalSummary.ImportedGradeRecords}.";

@@ -43,14 +43,10 @@
                     <TextBlock Text="Nạp Danh sách học viên (Mẫu 1 - 51 trường) và một hoặc nhiều Danh sách điểm môn học của lớp (Mẫu 2 - BẢNG ĐIỂM MÔN...). Phần mềm tự động ghép nối theo Mã SV &amp; Lớp học để quản lý điểm, xuất nhiều môn ra chung 1 file Excel nhiều Sheet và đổ lên mọi biểu mẫu."
                                Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,14" />
 
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="260" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Học kỳ mặc định (nếu file điểm chưa ghi học kỳ):" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <ComboBox x:Name="ImportSemesterCombo" Grid.Column="1">
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                        <TextBlock Text="Học kỳ mặc định (nếu file chưa ghi):" VerticalAlignment="Center" Margin="0,0,10,6" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <ComboBox x:Name="ImportSemesterCombo" Width="260" Margin="0,0,0,6"
+                                  ToolTip="Học kỳ mặc định gán cho file Excel bảng điểm nếu trong file không ghi rõ học kỳ">
                             <ComboBoxItem Content="Học kỳ 1 (Năm thứ 1)" IsSelected="True" />
                             <ComboBoxItem Content="Học kỳ 2 (Năm thứ 1)" />
                             <ComboBoxItem Content="Học kỳ 3 (HK1 - Năm thứ 2)" />
@@ -58,7 +54,7 @@
                             <ComboBoxItem Content="Học kỳ 5 (HK1 - Năm thứ 3)" />
                             <ComboBoxItem Content="Học kỳ 6 (Thực tập / Tốt nghiệp)" />
                         </ComboBox>
-                    </Grid>
+                    </WrapPanel>
 
                     <WrapPanel>
                         <Button Content="📥 Nhập Danh Sách Học Viên (Mẫu 1)"

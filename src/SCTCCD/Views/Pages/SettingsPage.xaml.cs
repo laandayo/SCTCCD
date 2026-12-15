@@ -1,7 +1,10 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
 using SCTCCD.Services;
+using SCTCCD.Settings;
 using SCTCCD.Themes;
 using SCTCCD.ViewModels;
 
@@ -53,6 +56,18 @@ public partial class SettingsPage : UserControl
         ExamWeightBox.Text = cfg.ExamWeight.ToString("0.##", CultureInfo.InvariantCulture);
         MinTbktBox.Text = cfg.MinEligibleTestAverage.ToString("0.#", CultureInfo.InvariantCulture);
         MaxAbsenceBox.Text = cfg.MaxAllowedAbsencePercent.ToString("0.#", CultureInfo.InvariantCulture);
+
+        StorageModeCombo.SelectedIndex = string.Equals(cfg.StorageMode, "SqlServer", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        SqlServerBox.Text = cfg.SqlServerInstance;
+        SqlDatabaseBox.Text = cfg.SqlDatabaseName;
+        SqlAuthModeCombo.SelectedIndex = cfg.SqlUseWindowsAuth ? 0 : 1;
+        SqlUserBox.Text = cfg.SqlUsername;
+        SqlPasswordBox.Password = _shell.SqlStorageService.RuntimeSqlPassword ?? string.Empty;
+        SqlTrustCertCheck.IsChecked = cfg.SqlTrustServerCertificate;
+        UpdateSqlAuthInputsState();
+        SqlStatusText.Text = _shell.IsSqlServerMode
+            ? $"Đang chọn chế độ SQL Server ({cfg.SqlServerInstance} / {cfg.SqlDatabaseName}). Nhấn 'Kiểm Tra Kết Nối' để xác nhận."
+            : "Chế độ hiện tại: Local JSON. Chọn 'SQL Server (SSMS 2022)' nếu muốn lưu tập trung trên SQL Server.";
         _suppressEvents = false;
     }
 
@@ -170,6 +185,177 @@ public partial class SettingsPage : UserControl
             UpdateStatusText.Text = $"Lỗi khi tải cập nhật: {ex.Message}";
             ApplyUpdateBtn.IsEnabled = true;
             CheckUpdateBtn.IsEnabled = true;
+        }
+    }
+
+    private void OnSqlAuthModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressEvents) return;
+        UpdateSqlAuthInputsState();
+    }
+
+    private void UpdateSqlAuthInputsState()
+    {
+        bool useWinAuth = SqlAuthModeCombo.SelectedIndex != 1;
+        SqlUserBox.IsEnabled = !useWinAuth;
+        SqlPasswordBox.IsEnabled = !useWinAuth;
+    }
+
+    private AppSettings BuildCandidateSqlSettingsFromInputs()
+    {
+        var current = _shell.SettingsService.Current;
+        return new AppSettings
+        {
+            StorageMode = StorageModeCombo.SelectedIndex == 1 ? "SqlServer" : "LocalJson",
+            SqlServerInstance = string.IsNullOrWhiteSpace(SqlServerBox.Text) ? @".\SQLEXPRESS" : SqlServerBox.Text.Trim(),
+            SqlDatabaseName = string.IsNullOrWhiteSpace(SqlDatabaseBox.Text) ? "SCTCCD_DB" : SqlDatabaseBox.Text.Trim(),
+            SqlUseWindowsAuth = SqlAuthModeCombo.SelectedIndex != 1,
+            SqlUsername = SqlUserBox.Text.Trim(),
+            SqlTrustServerCertificate = SqlTrustCertCheck.IsChecked == true,
+            SqlConnectionTimeoutSeconds = current.SqlConnectionTimeoutSeconds
+        };
+    }
+
+    private void CommitSqlInputsToSettings()
+    {
+        var cfg = _shell.SettingsService.Current;
+        var candidate = BuildCandidateSqlSettingsFromInputs();
+        cfg.StorageMode = candidate.StorageMode;
+        cfg.SqlServerInstance = candidate.SqlServerInstance;
+        cfg.SqlDatabaseName = candidate.SqlDatabaseName;
+        cfg.SqlUseWindowsAuth = candidate.SqlUseWindowsAuth;
+        cfg.SqlUsername = candidate.SqlUsername;
+        cfg.SqlTrustServerCertificate = candidate.SqlTrustServerCertificate;
+
+        _shell.SqlStorageService.RuntimeSqlPassword = cfg.SqlUseWindowsAuth ? null : SqlPasswordBox.Password;
+        _shell.SettingsService.Save();
+        _shell.RefreshStorageModeSummary();
+    }
+
+    private void SetSqlButtonsEnabled(bool enabled)
+    {
+        TestSqlBtn.IsEnabled = enabled;
+        SaveSqlBtn.IsEnabled = enabled;
+        PushSqlBtn.IsEnabled = enabled;
+        PullSqlBtn.IsEnabled = enabled;
+    }
+
+    private async void OnTestSqlConnectionClick(object sender, RoutedEventArgs e)
+    {
+        SetSqlButtonsEnabled(false);
+        try
+        {
+            var candidate = BuildCandidateSqlSettingsFromInputs();
+            var pwd = candidate.SqlUseWindowsAuth ? null : SqlPasswordBox.Password;
+            SqlStatusText.Text = $"Đang kiểm tra kết nối tới {candidate.SqlServerInstance} / {candidate.SqlDatabaseName}...";
+
+            var check = await _shell.SqlStorageService.TestConnectionAsync(candidate, pwd);
+            SqlStatusText.Text = check.Message;
+            MessageBox.Show(
+                check.Message,
+                "Kiểm tra kết nối SQL Server",
+                MessageBoxButton.OK,
+                check.Success && check.SchemaReady ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        finally
+        {
+            SetSqlButtonsEnabled(true);
+        }
+    }
+
+    private void OnSaveSqlSettingsClick(object sender, RoutedEventArgs e)
+    {
+        CommitSqlInputsToSettings();
+        var cfg = _shell.SettingsService.Current;
+        SqlStatusText.Text = _shell.IsSqlServerMode
+            ? $"Đã lưu cấu hình SQL Server ({cfg.SqlServerInstance} / {cfg.SqlDatabaseName})."
+            : "Đã chuyển sang chế độ lưu cục bộ (Local JSON).";
+        _shell.StatusText = SqlStatusText.Text;
+        MessageBox.Show(
+            $"{SqlStatusText.Text}\n(Lưu ý: mật khẩu SQL Login chỉ giữ trên RAM trong phiên chạy, không lưu vào settings.json.)",
+            "Lưu cấu hình SQL Server",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+    }
+
+    private async void OnPushToSqlClick(object sender, RoutedEventArgs e)
+    {
+        CommitSqlInputsToSettings();
+        SetSqlButtonsEnabled(false);
+        try
+        {
+            var (ok, message) = await _shell.PushWorkspaceToSqlAsync();
+            SqlStatusText.Text = message;
+            MessageBox.Show(message, "Đẩy dữ liệu lên SQL Server", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        finally
+        {
+            SetSqlButtonsEnabled(true);
+        }
+    }
+
+    private async void OnPullFromSqlClick(object sender, RoutedEventArgs e)
+    {
+        var confirm = MessageBox.Show(
+            "Tải dữ liệu từ SQL Server sẽ thay thế danh sách lớp, học viên và bảng điểm đang hiển thị trên màn hình bằng dữ liệu trong CSDL.\nBạn có muốn tiếp tục không?",
+            "Xác nhận tải từ SQL Server",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        CommitSqlInputsToSettings();
+        SetSqlButtonsEnabled(false);
+        try
+        {
+            var (ok, message) = await _shell.PullWorkspaceFromSqlAsync();
+            SqlStatusText.Text = message;
+            MessageBox.Show(message, "Tải dữ liệu từ SQL Server", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        finally
+        {
+            SetSqlButtonsEnabled(true);
+        }
+    }
+
+    private void OnExportSqlScriptClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var script = SqlServerStorageService.GetInitScriptContent();
+            var dlg = new SaveFileDialog
+            {
+                Title = "Lưu script khởi tạo Database cho SSMS 2022",
+                Filter = "SQL Script (*.sql)|*.sql",
+                FileName = "SCTCCD_Init_SSMS2022.sql"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                File.WriteAllText(dlg.FileName, script);
+                SqlStatusText.Text = $"Đã xuất script SSMS 2022 ra tệp: {dlg.FileName}";
+                MessageBox.Show(
+                    $"Đã lưu tệp script thành công!\nHãy mở tệp này trong SSMS 2022 và nhấn F5 để khởi tạo CSDL SCTCCD_DB.",
+                    "Xuất Script SSMS 2022",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Không thể xuất script SQL: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnCopySqlScriptClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var script = SqlServerStorageService.GetInitScriptContent();
+            Clipboard.SetText(script);
+            SqlStatusText.Text = "Đã sao chép toàn bộ script SCTCCD_Init_SSMS2022.sql vào Clipboard! Hãy dán vào SSMS 2022 và nhấn F5.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Không thể sao chép script SQL: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }

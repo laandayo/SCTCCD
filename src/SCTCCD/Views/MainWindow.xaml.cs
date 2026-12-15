@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private readonly GradeEntryPage _gradesPage;
     private readonly BuiltInReportsPage _reportsPage;
     private readonly CustomTemplateStudioPage _templatesPage;
+    private readonly SqlQueryAuditPage _sqlQueryPage;
     private readonly SettingsPage _settingsPage;
 
     private bool _isCompact;
@@ -32,12 +33,14 @@ public partial class MainWindow : Window
         SidebarVersionText.Text = AppMetadata.VersionTag;
         SidebarAuthorText.Text = AppMetadata.AuthorLabel;
         FooterRepoHintText.Text = $"{AppMetadata.GitHubOwner}/{AppMetadata.GitHubRepo} • {AppMetadata.VersionTag}";
+        CurrentPageTitleText.ToolTip = CurrentPageTitleText.Text;
 
         _overviewPage = new OverviewImportPage(_shell);
         _studentsPage = new StudentsProfilePage(_shell);
         _gradesPage = new GradeEntryPage(_shell);
         _reportsPage = new BuiltInReportsPage(_shell);
         _templatesPage = new CustomTemplateStudioPage(_shell);
+        _sqlQueryPage = new SqlQueryAuditPage(_shell);
         _settingsPage = new SettingsPage(_shell);
 
         PageHost.Content = _overviewPage;
@@ -52,10 +55,41 @@ public partial class MainWindow : Window
 
         _shell.WorkspaceChanged += (_, _) => RefreshGlobalClassCombo();
         _shell.NavigateRequested += NavigateByKey;
+        _shell.SqlSyncConflictDetected += OnSqlSyncConflictDetected;
 
         ApplySidebarState(_shell.SettingsService.Current.SidebarCollapsed);
         UpdateThemeButtonLabel();
         RefreshGlobalClassCombo();
+        Loaded += OnMainWindowLoaded;
+    }
+
+    private async void OnMainWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        await _shell.TryLoadFromSqlOnStartupAsync();
+    }
+
+    private void OnSqlSyncConflictDetected(SchoolClass sc, string conflictMessage)
+    {
+        Dispatcher.InvokeAsync(async () =>
+        {
+            var choice = MessageBox.Show(
+                $"{conflictMessage}\n\n" +
+                "• Nhấn [YES] để Tải dữ liệu mới nhất từ SQL Server về máy (khuyên dùng nếu máy khác vừa nhập điểm).\n" +
+                "• Nhấn [NO] để Ghi đè dữ liệu của lớp này lên SQL Server bằng bản trên máy bạn.\n" +
+                "• Nhấn [CANCEL] để tạm giữ bản Local JSON và tự xử lý sau.",
+                "Phát hiện xung đột đồng bộ SQL Server (RowVersion)",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Warning);
+
+            if (choice == MessageBoxResult.Yes)
+            {
+                await _shell.PullWorkspaceFromSqlAsync();
+            }
+            else if (choice == MessageBoxResult.No)
+            {
+                await _shell.ForceSyncSelectedClassToSqlAsync(sc);
+            }
+        });
     }
 
     private void RefreshGlobalClassCombo()
@@ -82,34 +116,45 @@ public partial class MainWindow : Window
 
         if (rb == NavOverview)
         {
-            CurrentPageTitleText.Text = "Tổng Quan & Thu Thập Dữ Liệu (Danh Sách Học Viên & Điểm Môn)";
+            SetPageTitle("Tổng Quan & Thu Thập Dữ Liệu (Danh Sách Học Viên & Điểm Môn)");
             PageHost.Content = _overviewPage;
         }
         else if (rb == NavStudents)
         {
-            CurrentPageTitleText.Text = "Danh Sách Học Viên & Biên Chế Lớp";
+            SetPageTitle("Danh Sách Học Viên & Biên Chế Lớp");
             PageHost.Content = _studentsPage;
         }
         else if (rb == NavGrades)
         {
-            CurrentPageTitleText.Text = "Danh Sách Điểm Môn Học — Nhập Điểm & Xuất Nhiều Môn Ra Từng Sheet";
+            SetPageTitle("Danh Sách Điểm Môn Học — Nhập Điểm & Xuất Nhiều Môn Ra Từng Sheet");
             PageHost.Content = _gradesPage;
         }
         else if (rb == NavReports)
         {
-            CurrentPageTitleText.Text = "Kho 12 Biểu Mẫu Đào Tạo Chuẩn — Xuất Excel & In A4";
+            SetPageTitle("Kho 12 Biểu Mẫu Đào Tạo Chuẩn — Xuất Excel & In A4");
             PageHost.Content = _reportsPage;
         }
         else if (rb == NavTemplates)
         {
-            CurrentPageTitleText.Text = "Trình Thiết Kế & Lưu Mẫu Excel Tùy Biến";
+            SetPageTitle("Trình Thiết Kế & Lưu Mẫu Excel Tùy Biến");
             PageHost.Content = _templatesPage;
+        }
+        else if (rb == NavSqlQuery)
+        {
+            SetPageTitle("Tra Cứu Chéo Toàn Trường & Nhật Ký Đồng Bộ SQL Server");
+            PageHost.Content = _sqlQueryPage;
         }
         else if (rb == NavSettings)
         {
-            CurrentPageTitleText.Text = "Cài Đặt Hệ Thống & Cập Nhật Từ GitHub";
+            SetPageTitle("Cài Đặt Hệ Thống, SQL Server & Cập Nhật");
             PageHost.Content = _settingsPage;
         }
+    }
+
+    private void SetPageTitle(string fullTitle)
+    {
+        CurrentPageTitleText.Text = fullTitle;
+        CurrentPageTitleText.ToolTip = fullTitle;
     }
 
     private void NavigateByKey(string key)
@@ -120,6 +165,7 @@ public partial class MainWindow : Window
             case "Grades": NavGrades.IsChecked = true; break;
             case "Reports": NavReports.IsChecked = true; break;
             case "Templates": NavTemplates.IsChecked = true; break;
+            case "SqlQuery": NavSqlQuery.IsChecked = true; break;
             case "Settings": NavSettings.IsChecked = true; break;
             default: NavOverview.IsChecked = true; break;
         }
@@ -147,6 +193,7 @@ public partial class MainWindow : Window
             NavGrades.Style = navStyle;
             NavReports.Style = navStyle;
             NavTemplates.Style = navStyle;
+            NavSqlQuery.Style = navStyle;
             NavSettings.Style = navStyle;
         }
     }

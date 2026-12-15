@@ -258,9 +258,11 @@ public partial class GradeEntryPage : UserControl
             SubjectCombo.SelectedItem = null;
             _rows.Clear();
             var enrolledCount = sc.Students.Count(st => st.IsEnrolledInSemester(semFilter));
-            LiveSummaryBadge.Text = string.IsNullOrWhiteSpace(semFilter)
-                ? $"Sĩ số: {enrolledCount} | Chưa có môn (Nhấn Bulk Import hoặc Thêm Môn)"
-                : $"{SemesterCatalog.GetShortTabName(semFilter)}: {enrolledCount} HV | Chưa có môn ở kỳ này";
+            var shortSem = string.IsNullOrWhiteSpace(semFilter) ? "Lớp" : SemesterCatalog.GetShortTabName(semFilter);
+            LiveSummaryBadge.Text = $"{shortSem}: {enrolledCount} HV | 0 môn";
+            LiveSummaryBadgeBorder.ToolTip = string.IsNullOrWhiteSpace(semFilter)
+                ? $"Sĩ số theo học: {enrolledCount} học viên. Chưa có môn học nào (hãy nhấn Thêm hoặc Bulk)."
+                : $"{shortSem}: Sĩ số {enrolledCount} học viên. Chưa có môn học ở kỳ này.";
             _suppressEvents = false;
             RefreshSemesterPanelOnly(semFilter);
             return;
@@ -311,7 +313,9 @@ public partial class GradeEntryPage : UserControl
             ShowExamRoomColsCheck.IsChecked = true;
 
         UpdateColumnVisibility();
-        SubjectFormulaHint.Text = $"— {SemesterCatalog.GetShortTabName(sub.Semester)} | Công thức: {sub.TestWeight:0.#}*TBKT + {sub.ExamWeight:0.#}*Thi | {sub.Credits} tín chỉ";
+        var formulaText = $"{SemesterCatalog.GetShortTabName(sub.Semester)} | Công thức: {sub.TestWeight:0.#}*TBKT + {sub.ExamWeight:0.#}*Thi | {sub.Credits} tín chỉ ({sub.TotalHours} giờ)";
+        SubjectFormulaHint.Text = $"— {formulaText}";
+        SubjectFormulaHint.ToolTip = $"{sub.DisplayCodeAndName}\n{formulaText}\nGiảng viên: {(string.IsNullOrWhiteSpace(sub.TeacherName) ? "Chưa nhập" : sub.TeacherName)}";
         _suppressEvents = false;
 
         // Giữ nguyên tất cả học viên trong phần mềm (bôi màu đỏ cho HV bị Flag nghỉ từ kỳ này trở đi)
@@ -347,7 +351,7 @@ public partial class GradeEntryPage : UserControl
 
     private void OnAnyGradeEdited()
     {
-        _shell.StorageService.Save(_shell.Workspace);
+        _shell.SaveWorkspaceQuiet();
         RefreshLiveStatsAndSemesterPanel();
     }
 
@@ -364,8 +368,22 @@ public partial class GradeEntryPage : UserControl
         int passed = _rows.Count(r => !r.IsFlaggedForCurrentSemester && (r.RawGrade.EffectiveFinalScore ?? -1) >= 5.0);
         int retake = _rows.Count(r => !r.IsFlaggedForCurrentSemester && GradeCalculator.NeedsRetake(r.RawGrade, r.RawStudent));
 
-        var flagPart = flaggedCount > 0 ? $" ({flaggedCount} bị Flag nghỉ)" : string.Empty;
-        LiveSummaryBadge.Text = $"{SemesterCatalog.GetShortTabName(sub.Semester)}: {activeCount} HV học{flagPart} | Đủ ĐK: {eligible} | Đạt: {passed} | Thi lại: {retake}";
+        var flagSummary = flaggedCount > 0 ? $"\n• Đã Flag nghỉ từ kỳ này/trước: {flaggedCount} HV (không xuất sang Excel)" : string.Empty;
+        var scoredGrades = _rows
+            .Where(r => !r.IsFlaggedForCurrentSemester && r.RawGrade.EffectiveFinalScore.HasValue)
+            .Select(r => r.RawGrade.EffectiveFinalScore!.Value)
+            .ToList();
+        var avgText = scoredGrades.Count > 0
+            ? $"{scoredGrades.Average():0.00}"
+            : "Chưa có điểm TK";
+
+        LiveSummaryBadge.Text = $"HV: {activeCount} | Đạt: {passed} | Thi lại: {retake}";
+        LiveSummaryBadgeBorder.ToolTip =
+            $"Thống kê chi tiết môn: {sub.Name} ({SemesterCatalog.GetShortTabName(sub.Semester)})\n" +
+            $"• Đang theo học: {activeCount} HV{flagSummary}\n" +
+            $"• Đủ điều kiện dự thi: {eligible} HV\n" +
+            $"• Đạt (>= 5.0): {passed} HV | Phải thi lại: {retake} HV\n" +
+            $"• Điểm TKM trung bình: {avgText}";
 
         RefreshSemesterPanelOnly(sub.Semester);
     }

@@ -552,6 +552,127 @@ public class CoreBusinessAndUpdateTests
         Assert.Equal("SCTCCD-Setup-v1.3.0.exe", res200.AssetName);
     }
 
+    [Fact]
+    public void SqlServerStorageService_BuildsConnectionStrings_AndNeverPersistsPasswordInSettingsJson()
+    {
+        var svc = new SqlServerStorageService();
+
+        var winAuthCfg = new AppSettings
+        {
+            StorageMode = "SqlServer",
+            SqlServerInstance = @"LOCALHOST\SQLEXPRESS",
+            SqlDatabaseName = "SCTCCD_DB",
+            SqlUseWindowsAuth = true,
+            SqlTrustServerCertificate = true,
+            SqlConnectionTimeoutSeconds = 12
+        };
+
+        var winConnStr = svc.BuildConnectionString(winAuthCfg);
+        Assert.Contains("LOCALHOST\\SQLEXPRESS", winConnStr);
+        Assert.Contains("SCTCCD_DB", winConnStr);
+        Assert.Contains("Integrated Security=True", winConnStr);
+        Assert.Contains("Trust Server Certificate=True", winConnStr);
+
+        var sqlAuthCfg = new AppSettings
+        {
+            StorageMode = "SqlServer",
+            SqlServerInstance = "192.168.1.50,1433",
+            SqlDatabaseName = "SCTCCD_DB",
+            SqlUseWindowsAuth = false,
+            SqlUsername = "sctccd_admin",
+            SqlTrustServerCertificate = true
+        };
+        svc.RuntimeSqlPassword = "SuperSecretRuntimeOnly!123";
+
+        var sqlConnStr = svc.BuildConnectionString(sqlAuthCfg);
+        Assert.Contains("sctccd_admin", sqlConnStr);
+        Assert.Contains("SuperSecretRuntimeOnly!123", sqlConnStr);
+
+        // Kiểm tra lưu settings.json không bao giờ chứa mật khẩu plaintext
+        var tempSettingsPath = Path.Combine(Path.GetTempPath(), $"sctccd_settings_{Guid.NewGuid():N}.json");
+        try
+        {
+            var settingsSvc = new AppSettingsService(tempSettingsPath);
+            settingsSvc.Save(sqlAuthCfg);
+
+            var writtenJson = File.ReadAllText(tempSettingsPath);
+            Assert.Contains("192.168.1.50,1433", writtenJson);
+            Assert.Contains("sctccd_admin", writtenJson);
+            Assert.DoesNotContain("SuperSecretRuntimeOnly!123", writtenJson);
+            Assert.DoesNotContain("Password", writtenJson, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (File.Exists(tempSettingsPath)) File.Delete(tempSettingsPath);
+        }
+    }
+
+    [Fact]
+    public void SqlServerInitScript_ExistsAndDefinesAllRequiredTablesAndViews()
+    {
+        var scriptPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "database", "SCTCCD_Init_SSMS2022.sql"));
+        Assert.True(File.Exists(scriptPath), $"Không tìm thấy script SQL tại: {scriptPath}");
+
+        var sql = File.ReadAllText(scriptPath);
+        Assert.Contains("CREATE DATABASE [SCTCCD_DB]", sql);
+        Assert.Contains("dbo.SchoolClasses", sql);
+        Assert.Contains("dbo.Students", sql);
+        Assert.Contains("dbo.Subjects", sql);
+        Assert.Contains("dbo.StudentGrades", sql);
+        Assert.Contains("dbo.CustomTemplates", sql);
+        Assert.Contains("dbo.AppSyncLogs", sql);
+        Assert.Contains("dbo.vw_ClassOverview", sql);
+        Assert.Contains("dbo.vw_StudentGradesDetail", sql);
+        Assert.Contains("ROWVERSION", sql);
+        Assert.Contains("COL_LENGTH(N'dbo.SchoolClasses', N'RowVersion')", sql);
+        Assert.Contains("IX_AppSyncLogs_SyncedAtUtc", sql);
+    }
+
+    [Fact]
+    public void CrossSchoolSearch_FiltersByKeywordClassSemesterResultAndExportsExcel()
+    {
+        var ws = new CohortWorkspace();
+        SampleDataSeeder.SeedRealisticCohortData(ws);
+
+        // Đánh dấu 1 học viên bị Flag bỏ học từ Kỳ 1 để kiểm tra bộ lọc DROPPED
+        var flaggedStudent = ws.Classes[0].Students[0];
+        flaggedStudent.DropoutDisplayChoice = "Bỏ học từ Kỳ 1";
+
+        var allRows = SqlServerStorageService.QueryLocalWorkspaceGrades(ws, new CrossSchoolGradeSearchFilter());
+        Assert.NotEmpty(allRows);
+
+        var kwRows = SqlServerStorageService.QueryLocalWorkspaceGrades(ws, new CrossSchoolGradeSearchFilter(
+            Keyword: flaggedStudent.StudentCode));
+        Assert.NotEmpty(kwRows);
+        Assert.All(kwRows, r => Assert.Equal(flaggedStudent.StudentCode, r.StudentCode));
+
+        var droppedRows = SqlServerStorageService.QueryLocalWorkspaceGrades(ws, new CrossSchoolGradeSearchFilter(
+            ResultFilter: "DROPPED"));
+        Assert.NotEmpty(droppedRows);
+        Assert.All(droppedRows, r => Assert.False(string.IsNullOrWhiteSpace(r.DropoutFromSemester)));
+
+        var retakeRows = SqlServerStorageService.QueryLocalWorkspaceGrades(ws, new CrossSchoolGradeSearchFilter(
+            ResultFilter: "RETAKE"));
+        Assert.NotEmpty(retakeRows);
+        Assert.All(retakeRows, r => Assert.True(r.FinalScore < 5.0));
+
+        var tempXlsx = Path.Combine(Path.GetTempPath(), $"sctccd_cross_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            SqlServerStorageService.ExportCrossSchoolSearchToExcel(retakeRows, tempXlsx);
+            Assert.True(File.Exists(tempXlsx));
+
+            using var wb = new XLWorkbook(tempXlsx);
+            var sheet = wb.Worksheet("TraCuuToanTruong");
+            Assert.Equal("BÁO CÁO TRA CỨU CHÉO ĐIỂM HỌC VIÊN TOÀN TRƯỜNG", sheet.Cell(1, 1).GetString());
+            Assert.Equal(retakeRows[0].StudentCode, sheet.Cell(5, 8).GetString());
+        }
+        finally
+        {
+            if (File.Exists(tempXlsx)) File.Delete(tempXlsx);
+        }
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

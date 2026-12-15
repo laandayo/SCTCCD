@@ -12,54 +12,91 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Thanh lọc Học kỳ, chọn Môn học & Thao tác xuất Excel -->
-        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="170" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="245" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <TextBlock Text="Lọc kỳ:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <ComboBox x:Name="GradeSemesterFilterCombo"
-                          Grid.Column="1"
-                          Margin="0,0,10,0"
-                          SelectionChanged="OnSemesterFilterChanged">
-                    <ComboBoxItem Content="Tất cả học kỳ" Tag="ALL" IsSelected="True" />
-                    <ComboBoxItem Content="Kỳ 1 (HK1 - Năm 1)" Tag="Học kỳ 1 (Năm thứ 1)" />
-                    <ComboBoxItem Content="Kỳ 2 (HK2 - Năm 1)" Tag="Học kỳ 2 (Năm thứ 1)" />
-                    <ComboBoxItem Content="Kỳ 3 (HK1 - Năm 2)" Tag="Học kỳ 3 (HK1 - Năm thứ 2)" />
-                    <ComboBoxItem Content="Kỳ 4 (HK2 - Năm 2)" Tag="Học kỳ 4 (HK2 - Năm thứ 2)" />
-                    <ComboBoxItem Content="Kỳ 5 (HK1 - Năm 3)" Tag="Học kỳ 5 (HK1 - Năm thứ 3)" />
-                    <ComboBoxItem Content="Kỳ 6 (Thực tập/TN)" Tag="Học kỳ 6 (Thực tập / Tốt nghiệp)" />
-                </ComboBox>
-
-                <TextBlock Grid.Column="2" Text="Môn:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <ComboBox x:Name="SubjectCombo"
-                          Grid.Column="3"
-                          SelectionChanged="OnSubjectSelectionChanged" />
-
-                <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="8,0,0,0">
-                    <Button Content="➕ Thêm Môn" Style="{StaticResource PrimaryButtonStyle}" Padding="10,7" Margin="0,0,5,0" Click="OnAddSubjectClick" />
-                    <Button Content="📥 Bulk Import" ToolTip="Nạp hàng loạt nhiều file Excel hoặc cả thư mục danh sách điểm các môn" Padding="10,7" Margin="0,0,5,0" Click="OnOpenBulkImportDialogClick" />
-                    <Button Content="🗑️ Xóa" Style="{StaticResource DangerButtonStyle}" Padding="9,7" Click="OnDeleteSubjectClick" />
+        <!-- Thanh lọc Học kỳ, chọn Môn học & Thao tác xuất Excel (Tự động xuống dòng khi hẹp) -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,8,12,4" Margin="0,0,0,8">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                    <TextBlock Text="Kỳ:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="GradeSemesterFilterCombo"
+                              Width="165"
+                              ToolTip="Lọc nhanh các môn học theo từng học kỳ"
+                              SelectionChanged="OnSemesterFilterChanged">
+                        <ComboBoxItem Content="Tất cả học kỳ" Tag="ALL" IsSelected="True" />
+                        <ComboBoxItem Content="Kỳ 1 (HK1 - Năm 1)" Tag="Học kỳ 1 (Năm thứ 1)" />
+                        <ComboBoxItem Content="Kỳ 2 (HK2 - Năm 1)" Tag="Học kỳ 2 (Năm thứ 1)" />
+                        <ComboBoxItem Content="Kỳ 3 (HK1 - Năm 2)" Tag="Học kỳ 3 (HK1 - Năm thứ 2)" />
+                        <ComboBoxItem Content="Kỳ 4 (HK2 - Năm 2)" Tag="Học kỳ 4 (HK2 - Năm thứ 2)" />
+                        <ComboBoxItem Content="Kỳ 5 (HK1 - Năm 3)" Tag="Học kỳ 5 (HK1 - Năm thứ 3)" />
+                        <ComboBoxItem Content="Kỳ 6 (Thực tập/TN)" Tag="Học kỳ 6 (Thực tập / Tốt nghiệp)" />
+                    </ComboBox>
                 </StackPanel>
 
-                <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Padding="8,4" Margin="0,0,6,0">
-                        <TextBlock x:Name="LiveSummaryBadge" Text="HV: 0 | Đạt: 0 | Thi lại: 0" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" FontSize="11.5" />
-                    </Border>
-                    <Button Content="📊 Xuất Môn" ToolTip="Xuất danh sách điểm của môn đang chọn ra Excel" Padding="10,7" Margin="0,0,5,0" Click="OnExportSingleSubjectGradeClick" />
-                    <Button Content="📚 Xuất Nhiều Môn" ToolTip="Xuất danh sách điểm các môn A, B, C... vào chung 1 file Excel từng Sheet" Padding="10,7" Margin="0,0,5,0" Click="OnExportMultiSubjectsClick" />
-                    <Button Content="📑 Xuất Tổng Hợp Kỳ" Style="{StaticResource PrimaryButtonStyle}" ToolTip="Xuất Bảng tổng hợp kết quả học tập - rèn luyện của Kỳ 1, Kỳ 2, Kỳ 3... ra Excel chuẩn" Padding="11,7" Margin="0,0,5,0" Click="OnExportMultiSemesterSummaryClick" />
-                    <Button Content="🖨️ In" Padding="10,7" Click="OnPrintGradeSheetClick" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                    <TextBlock Text="Môn:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="SubjectCombo"
+                              Width="225"
+                              ToolTip="Chọn môn học / mô đun để nhập hoặc xem điểm"
+                              SelectionChanged="OnSubjectSelectionChanged" />
                 </StackPanel>
-            </Grid>
+
+                <WrapPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                    <Button Content="➕ Thêm"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            ToolTip="Thêm môn học / mô đun mới vào học kỳ đang chọn của lớp"
+                            Padding="10,6"
+                            Margin="0,0,5,0"
+                            Click="OnAddSubjectClick" />
+                    <Button Content="📥 Bulk"
+                            ToolTip="Nạp hàng loạt nhiều file Excel hoặc cả thư mục danh sách điểm các môn cùng lúc"
+                            Padding="10,6"
+                            Margin="0,0,5,0"
+                            Click="OnOpenBulkImportDialogClick" />
+                    <Button Content="🗑️ Xóa"
+                            Style="{StaticResource DangerButtonStyle}"
+                            ToolTip="Xóa môn học đang chọn khỏi danh sách lớp hiện tại"
+                            Padding="9,6"
+                            Click="OnDeleteSubjectClick" />
+                </WrapPanel>
+
+                <Border x:Name="LiveSummaryBadgeBorder"
+                        Background="{DynamicResource AccentSubtleBrush}"
+                        CornerRadius="6"
+                        Padding="9,5"
+                        Margin="0,0,10,6"
+                        VerticalAlignment="Center"
+                        ToolTipService.InitialShowDelay="2000"
+                        ToolTipService.ShowDuration="15000"
+                        ToolTip="Di chuột để xem thống kê chi tiết sĩ số, đủ điều kiện, đạt và thi lại">
+                    <TextBlock x:Name="LiveSummaryBadge"
+                               Text="HV: 0 | Đạt: 0"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AccentBrush}"
+                               FontSize="11.5" />
+                </Border>
+
+                <WrapPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
+                    <Button Content="📊 Xuất Môn"
+                            ToolTip="Xuất bảng điểm chi tiết 30 cột của môn đang chọn ra file Excel (.xlsx)"
+                            Padding="10,6"
+                            Margin="0,0,5,0"
+                            Click="OnExportSingleSubjectGradeClick" />
+                    <Button Content="📚 Nhiều Môn"
+                            ToolTip="Xuất danh sách điểm nhiều môn A, B, C... vào chung 1 file Excel, mỗi môn 1 Sheet"
+                            Padding="10,6"
+                            Margin="0,0,5,0"
+                            Click="OnExportMultiSubjectsClick" />
+                    <Button Content="📑 Tổng Hợp Kỳ"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            ToolTip="Xuất Bảng tổng hợp kết quả học tập - rèn luyện theo Kỳ 1, Kỳ 2, Kỳ 3... và tùy chọn Sheet TK toàn khóa (tự ẩn HV bị Flag nghỉ từ kỳ tương ứng)"
+                            Padding="10,6"
+                            Margin="0,0,5,0"
+                            Click="OnExportMultiSemesterSummaryClick" />
+                    <Button Content="🖨️ In"
+                            ToolTip="Xem trước và in bảng điểm môn học hiện tại ra khổ giấy A4"
+                            Padding="10,6"
+                            Click="OnPrintGradeSheetClick" />
+                </WrapPanel>
+            </WrapPanel>
         </Border>
 
         <!-- Cấu hình tham số Môn học / Phòng thi / Cột hiển thị (CardExpanderStyle) -->
@@ -68,10 +105,22 @@
                   IsExpanded="False"
                   Margin="0,0,0,8">
             <Expander.Header>
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="⚙️ Cấu Hình Môn Học, Lịch Thi &amp; Chế Độ Cột Nhập Điểm" FontWeight="SemiBold" />
-                    <TextBlock x:Name="SubjectFormulaHint" Margin="12,0,0,0" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center" />
-                </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="⚙️ Cấu Hình Môn Học &amp; Lịch Thi" FontWeight="SemiBold" />
+                    <TextBlock x:Name="SubjectFormulaHint"
+                               Grid.Column="1"
+                               Margin="10,0,8,0"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTipService.InitialShowDelay="2000"
+                               ToolTipService.ShowDuration="15000" />
+                </Grid>
             </Expander.Header>
             <StackPanel>
                 <Grid Margin="0,0,0,8">
@@ -122,12 +171,11 @@
                     </StackPanel>
                 </Grid>
 
-                <Grid>
+                <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="150" />
                         <ColumnDefinition Width="160" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
@@ -138,19 +186,40 @@
                         <TextBlock Text="Ngày thi KT:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
                         <TextBox x:Name="SubExamDateBox" LostFocus="OnSubjectMetaChanged" />
                     </StackPanel>
-                    <StackPanel Grid.Column="2" Margin="0,0,12,0">
+                    <StackPanel Grid.Column="2">
                         <TextBlock Text="Địa điểm / Phòng thi:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
                         <TextBox x:Name="SubExamRoomBox" LostFocus="OnSubjectMetaChanged" />
                     </StackPanel>
-
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Bottom">
-                        <CheckBox x:Name="ShowExamRoomColsCheck" Content="Hiện SBD / Tờ / Phách / Đề" Margin="0,0,10,6" Checked="OnToggleColumnGroups" Unchecked="OnToggleColumnGroups" />
-                        <CheckBox x:Name="ShowSpecialScoreColsCheck" Content="Hiện Viết/VĐ &amp; GVHD/DN" Margin="0,0,10,6" Checked="OnToggleColumnGroups" Unchecked="OnToggleColumnGroups" />
-                        <CheckBox x:Name="HideFlaggedRowsCheck" Content="Tạm ẩn dòng đã Flag" Margin="0,0,10,6" Checked="OnToggleFlagVisibility" Unchecked="OnToggleFlagVisibility" />
-                        <Button Content="🔢 Đánh SBD (1..N)" Margin="0,0,6,0" Click="OnAutoNumberSbdClick" />
-                        <Button Content="🔄 Tính Lại Toàn Bộ" Click="OnRecalculateAllClick" />
-                    </StackPanel>
                 </Grid>
+
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox x:Name="ShowExamRoomColsCheck"
+                              Content="Hiện SBD / Tờ / Phách / Đề"
+                              ToolTip="Bật để hiển thị các cột Số báo danh, Số tờ giấy thi, Số phách, Đề số trên bảng"
+                              Margin="0,0,12,6"
+                              Checked="OnToggleColumnGroups"
+                              Unchecked="OnToggleColumnGroups" />
+                    <CheckBox x:Name="ShowSpecialScoreColsCheck"
+                              Content="Hiện Viết/VĐ &amp; GVHD/DN"
+                              ToolTip="Bật để nhập điểm thi Viết + Vấn đáp (Tiếng Anh) hoặc điểm GV hướng dẫn + Doanh nghiệp (Thực tập)"
+                              Margin="0,0,12,6"
+                              Checked="OnToggleColumnGroups"
+                              Unchecked="OnToggleColumnGroups" />
+                    <CheckBox x:Name="HideFlaggedRowsCheck"
+                              Content="Tạm ẩn dòng đã Flag"
+                              ToolTip="Khi bật, tạm ẩn các học viên đã bị Flag bỏ học khỏi bảng nhập điểm (dữ liệu gốc vẫn được giữ nguyên)"
+                              Margin="0,0,14,6"
+                              Checked="OnToggleFlagVisibility"
+                              Unchecked="OnToggleFlagVisibility" />
+                    <Button Content="🔢 Đánh SBD (1..N)"
+                            ToolTip="Tự động đánh số báo danh tăng dần 1..N cho các học viên đủ điều kiện dự thi"
+                            Margin="0,0,6,6"
+                            Click="OnAutoNumberSbdClick" />
+                    <Button Content="🔄 Tính Lại Toàn Bộ"
+                            ToolTip="Tính toán lại toàn bộ TBKT, điểm Tổng kết môn và xếp loại cho toàn lớp ở môn này"
+                            Margin="0,0,0,6"
+                            Click="OnRecalculateAllClick" />
+                </WrapPanel>
             </StackPanel>
         </Expander>
 

@@ -67,26 +67,19 @@
             </Grid>
         </Expander>
 
-        <!-- Thanh công cụ tìm kiếm & thao tác hồ sơ -->
-        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="250" />
-                    <ColumnDefinition Width="180" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
+        <!-- Thanh công cụ tìm kiếm & thao tác hồ sơ (Tự động xuống dòng khi hẹp) -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12,8,12,4" Margin="0,0,0,10">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBox x:Name="SearchBox"
-                         Grid.Column="0"
-                         Margin="0,0,10,0"
-                         ToolTip="Tìm theo Mã SV, Họ tên, Địa chỉ, Điện thoại"
+                         Width="220"
+                         Margin="0,0,8,6"
+                         ToolTip="Tìm nhanh theo Mã SV, Họ đệm, Tên, Địa chỉ, Số điện thoại"
                          TextChanged="OnFilterChanged" />
 
                 <ComboBox x:Name="StatusFilterCombo"
-                          Grid.Column="1"
-                          Width="195"
-                          HorizontalAlignment="Left"
+                          Width="180"
+                          Margin="0,0,10,6"
+                          ToolTip="Lọc hiển thị học viên còn theo học tại từng kỳ hoặc đã bỏ học"
                           SelectionChanged="OnFilterChanged">
                     <ComboBoxItem Content="Tất cả danh sách gốc" IsSelected="True" />
                     <ComboBoxItem Content="Còn học ở Kỳ 1" />
@@ -96,13 +89,25 @@
                     <ComboBoxItem Content="Đã bỏ học / Thôi học" />
                 </ComboBox>
 
-                <StackPanel Grid.Column="3" Orientation="Horizontal">
-                    <Button Content="➕ Thêm Học Viên" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,0" Click="OnAddStudentClick" />
-                    <Button Content="💾 Lưu Thay Đổi" Margin="0,0,8,0" Click="OnSaveClick" />
-                    <Button Content="📊 Xuất DS Học Viên (Mẫu 1)" Margin="0,0,8,0" Click="OnExportFile3Click" />
-                    <Button Content="🖨️ In Biên Chế Lớp" Click="OnPrintRosterClick" />
-                </StackPanel>
-            </Grid>
+                <WrapPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
+                    <Button Content="➕ Thêm HV"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            ToolTip="Thêm một học viên mới vào danh sách lớp hiện tại"
+                            Margin="0,0,6,0"
+                            Click="OnAddStudentClick" />
+                    <Button Content="💾 Lưu"
+                            ToolTip="Lưu mọi thay đổi hồ sơ học viên và đồng bộ dữ liệu"
+                            Margin="0,0,6,0"
+                            Click="OnSaveClick" />
+                    <Button Content="📊 Xuất DS HV"
+                            ToolTip="Xuất danh sách học viên theo chuẩn Mẫu 1 (Hồ sơ sinh viên 51 cột .xlsx)"
+                            Margin="0,0,6,0"
+                            Click="OnExportFile3Click" />
+                    <Button Content="🖨️ In Biên Chế"
+                            ToolTip="Xem trước và in danh sách biên chế lớp ra khổ A4"
+                            Click="OnPrintRosterClick" />
+                </WrapPanel>
+            </WrapPanel>
         </Border>
 
         <!-- Bảng hồ sơ sinh viên (Chuẩn DataGridTemplateColumn + GridCheckBoxStyle + ContextMenu) -->

@@ -105,23 +105,30 @@
                         </StackPanel>
                     </Grid>
 
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <CheckBox x:Name="TplInsertRowsCheck"
-                                  Content="Tự động nhân bản định dạng dòng &amp; đẩy chữ ký chân trang xuống theo sĩ số lớp"
+                                  Content="Tự nhân bản dòng &amp; giữ chân trang"
+                                  ToolTip="Tự động nhân bản định dạng dòng gốc và đẩy vùng chữ ký chân trang xuống theo đúng sĩ số lớp"
                                   IsChecked="True"
+                                  Margin="0,0,14,6"
                                   VerticalAlignment="Center" />
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <Button Content="💾 Lưu Mẫu Vào Thư Viện" Margin="0,0,8,0" Click="OnSaveTemplateClick" />
-                            <Button Content="📊 Xuất File Excel (.xlsx)" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,0" Click="OnExportCustomExcelClick" />
-                            <Button Content="🖨️ Xem Bản In &amp; In" Click="OnPrintCustomTemplateClick" />
-                        </StackPanel>
-                    </Grid>
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="💾 Lưu Mẫu"
+                                    ToolTip="Lưu cấu hình mẫu tùy biến này vào thư viện dùng lại sau"
+                                    Margin="0,0,6,6"
+                                    Click="OnSaveTemplateClick" />
+                            <Button Content="📊 Xuất Excel"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    ToolTip="Đổ dữ liệu lớp/môn hiện tại lên mẫu này và xuất ra file Excel (.xlsx)"
+                                    Margin="0,0,6,6"
+                                    Click="OnExportCustomExcelClick" />
+                            <Button Content="🖨️ Xem &amp; In"
+                                    ToolTip="Xem trước bản in và in mẫu tùy biến này ra giấy A4"
+                                    Margin="0,0,0,6"
+                                    Click="OnPrintCustomTemplateClick" />
+                        </WrapPanel>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 

@@ -98,64 +98,175 @@
                         </StackPanel>
                     </Grid>
 
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="160" />
-                            <ColumnDefinition Width="160" />
-                            <ColumnDefinition Width="190" />
-                            <ColumnDefinition Width="190" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                            <TextBlock Text="Trọng số TBKT (mặc định 0.4):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
-                            <TextBox x:Name="TestWeightBox" />
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <StackPanel Width="165" Margin="0,0,10,6">
+                            <TextBlock Text="Trọng số TBKT (0.4):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="TestWeightBox" ToolTip="Trọng số Điểm trung bình kiểm tra (mặc định 0.4)" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                        <StackPanel Width="165" Margin="0,0,10,6">
                             <TextBlock Text="Trọng số Điểm thi (0.6):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
-                            <TextBox x:Name="ExamWeightBox" />
+                            <TextBox x:Name="ExamWeightBox" ToolTip="Trọng số Điểm thi kết thúc môn (mặc định 0.6)" />
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Margin="0,0,10,0">
-                            <TextBlock Text="Ngưỡng TBKT đủ ĐK dự thi:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
-                            <TextBox x:Name="MinTbktBox" />
+                        <StackPanel Width="180" Margin="0,0,10,6">
+                            <TextBlock Text="TBKT tối thiểu dự thi:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="MinTbktBox" ToolTip="Ngưỡng Điểm trung bình kiểm tra tối thiểu để đủ điều kiện dự thi (mặc định 5.0)" />
                         </StackPanel>
-                        <StackPanel Grid.Column="3" Margin="0,0,10,0">
-                            <TextBlock Text="Tỷ lệ giờ vắng tối đa (%):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
-                            <TextBox x:Name="MaxAbsenceBox" />
+                        <StackPanel Width="175" Margin="0,0,12,6">
+                            <TextBlock Text="Vắng tối đa (%):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="MaxAbsenceBox" ToolTip="Tỷ lệ phần trăm số giờ nghỉ tối đa cho phép dự thi (mặc định 20%)" />
                         </StackPanel>
-                        <Button Grid.Column="4"
-                                Content="💾 Lưu Cấu Hình Đơn Vị &amp; Quy Chế"
+                        <Button Content="💾 Lưu Đơn Vị &amp; Quy Chế"
                                 Style="{StaticResource PrimaryButtonStyle}"
-                                HorizontalAlignment="Right"
+                                ToolTip="Lưu thông tin đơn vị ký biểu mẫu và quy chế tính điểm"
                                 VerticalAlignment="Bottom"
+                                Margin="0,0,0,6"
                                 Click="OnSaveUnitSettingsClick" />
-                    </Grid>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
-            <!-- 3. Kiểm tra & Tự động cập nhật từ GitHub Releases (Luật 5) -->
-            <Border Style="{StaticResource CardBorderStyle}">
+            <!-- 3. Kết nối Cơ sở dữ liệu SQL Server (SSMS 2022) -->
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
                 <StackPanel>
+                    <TextBlock Text="3. Kết Nối Cơ Sở Dữ Liệu SQL Server (SSMS 2022)"
+                               FontSize="15" FontWeight="Bold" Margin="0,0,0,10" />
+
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.15*" />
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="0.9*" />
+                            <ColumnDefinition Width="1.1*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                            <TextBlock Text="Chế độ lưu dữ liệu:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <ComboBox x:Name="StorageModeCombo"
+                                      ToolTip="Chọn nơi lưu chính: File JSON cục bộ hoặc đồng bộ trực tiếp vào SQL Server">
+                                <ComboBoxItem Content="Lưu cục bộ (Local JSON)" Tag="LocalJson" />
+                                <ComboBoxItem Content="SQL Server (SSMS 2022)" Tag="SqlServer" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                            <TextBlock Text="Tên Server / Instance:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="SqlServerBox"
+                                     ToolTip="Ví dụ: .\SQLEXPRESS, localhost, TEN-MAY\SQLEXPRESS hoặc IP,1433" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Margin="0,0,10,0">
+                            <TextBlock Text="Tên Database:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="SqlDatabaseBox"
+                                     ToolTip="Tên Database đã tạo bằng script SSMS 2022 (mặc định: SCTCCD_DB)" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="3">
+                            <TextBlock Text="Phương thức xác thực:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <ComboBox x:Name="SqlAuthModeCombo"
+                                      ToolTip="Windows Auth tự đăng nhập bằng tài khoản Windows hiện tại (khuyên dùng cho máy cá nhân/LAN nội bộ)"
+                                      SelectionChanged="OnSqlAuthModeChanged">
+                                <ComboBoxItem Content="Windows Authentication" Tag="Windows" />
+                                <ComboBoxItem Content="SQL Server Login (SA / User)" Tag="SqlLogin" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
+
+                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                            <TextBlock Text="Tài khoản SQL (Username):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="SqlUserBox"
+                                     ToolTip="Chỉ dùng khi chọn SQL Server Login (ví dụ: sa hoặc sctccd_user)" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                            <TextBlock Text="Mật khẩu SQL (chỉ giữ trong phiên chạy):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <PasswordBox x:Name="SqlPasswordBox"
+                                         ToolTip="Bảo mật: Mật khẩu chỉ giữ trên RAM trong phiên chạy hiện tại, tuyệt đối không lưu plaintext ra settings.json" />
+                        </StackPanel>
+
+                        <CheckBox x:Name="SqlTrustCertCheck"
+                                  Grid.Column="2"
+                                  Content="TrustServerCertificate"
+                                  ToolTip="Bật tùy chọn này khi kết nối SQL Server Express / nội bộ dùng chứng chỉ tự ký"
+                                  VerticalAlignment="Bottom"
+                                  Margin="0,0,0,7" />
+                    </Grid>
+
+                    <TextBlock Text="🔒 Bảo mật: Phần mềm luôn giữ bản sao lưu cục bộ (Local JSON) song song và không bao giờ lưu mật khẩu SQL vào tệp cấu hình settings.json. Hãy mở file script trong SSMS 2022 và nhấn F5 để tạo CSDL trước khi kết nối lần đầu."
+                               FontSize="11.5"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               Margin="0,0,0,10" />
+
+                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <Button x:Name="TestSqlBtn"
+                                Content="🔌 Kiểm Tra Kết Nối"
+                                ToolTip="Kiểm tra kết nối tới SQL Server và kiểm tra xem 5 bảng dữ liệu SCTCCD đã được tạo chưa"
+                                Margin="0,0,6,6"
+                                Click="OnTestSqlConnectionClick" />
+                        <Button x:Name="SaveSqlBtn"
+                                Content="💾 Lưu Cấu Hình SQL"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                ToolTip="Lưu thông số kết nối (không lưu mật khẩu) và áp dụng chế độ lưu dữ liệu đã chọn"
+                                Margin="0,0,6,6"
+                                Click="OnSaveSqlSettingsClick" />
+                        <Button x:Name="PushSqlBtn"
+                                Content="⬆️ Đẩy Dữ Liệu Lên SQL"
+                                ToolTip="Ghi toàn bộ danh sách lớp, học viên, điểm các môn và mẫu tùy biến hiện tại vào SQL Server"
+                                Margin="0,0,6,6"
+                                Click="OnPushToSqlClick" />
+                        <Button x:Name="PullSqlBtn"
+                                Content="⬇️ Tải Dữ Liệu Từ SQL"
+                                ToolTip="Nạp toàn bộ dữ liệu lớp học, học viên và bảng điểm từ SQL Server về phần mềm"
+                                Margin="0,0,6,6"
+                                Click="OnPullFromSqlClick" />
+                        <Button Content="📜 Xuất Script SSMS (.sql)"
+                                ToolTip="Lưu tệp SCTCCD_Init_SSMS2022.sql ra máy để mở trực tiếp trong SQL Server Management Studio 2022"
+                                Margin="0,0,6,6"
+                                Click="OnExportSqlScriptClick" />
+                        <Button Content="📋 Copy Script SQL"
+                                ToolTip="Sao chép toàn bộ mã T-SQL khởi tạo database vào Clipboard để dán nhanh vào SSMS 2022 (New Query -> F5)"
+                                Margin="0,0,0,6"
+                                Click="OnCopySqlScriptClick" />
+                    </WrapPanel>
+
+                    <TextBlock x:Name="SqlStatusText"
+                               Text="Chế độ hiện tại: Local JSON. Chọn 'SQL Server (SSMS 2022)' nếu muốn lưu tập trung trên SQL Server."
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+
+            <!-- 4. Kiểm tra & Tự động cập nhật từ GitHub Releases (Luật 5) -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel>
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                        <StackPanel Margin="0,0,16,6">
                             <TextBlock x:Name="AboutTitleText" FontSize="15.5" FontWeight="Bold" />
                             <TextBlock x:Name="AboutRepoText" FontSize="12.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="CheckUpdateBtn"
-                                    Content="🔄 Kiểm Tra Bản Cập Nhật Mới"
-                                    Margin="0,0,8,0"
+                                    Content="🔄 Kiểm Tra Cập Nhật"
+                                    ToolTip="Đối chiếu phiên bản mới nhất trên GitHub Releases"
+                                    Margin="0,0,8,6"
                                     Click="OnCheckUpdateClick" />
                             <Button x:Name="ApplyUpdateBtn"
-                                    Content="⬇️ Tải Về &amp; Cập Nhật Ngay"
+                                    Content="⬇️ Tải &amp; Cập Nhật Ngay"
                                     Style="{StaticResource PrimaryButtonStyle}"
+                                    ToolTip="Tải bộ cài đặt mới nhất từ GitHub Releases và tự động cập nhật"
                                     IsEnabled="False"
+                                    Margin="0,0,0,6"
                                     Click="OnApplyUpdateClick" />
-                        </StackPanel>
-                    </Grid>
+                        </WrapPanel>
+                    </WrapPanel>
 
                     <TextBlock x:Name="UpdateStatusText"
                                Text="Nhấn 'Kiểm Tra Bản Cập Nhật Mới' để đối chiếu phiên bản mới nhất trên GitHub Releases."
