@@ -289,6 +289,28 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AppSyncLogs_ActionTyp
 GO
 
 -- ============================================================================
+-- 6B. BẢNG DANH MỤC MÔN HỌC CHUẨN (MÃ MÔN, TÊN MÔN, TÍN CHỈ / ĐVHT)
+-- ============================================================================
+IF OBJECT_ID(N'dbo.SubjectCatalog', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.SubjectCatalog
+    (
+        Id                 NVARCHAR(64)   NOT NULL CONSTRAINT PK_SubjectCatalog PRIMARY KEY,
+        SubjectCode        NVARCHAR(100)  NOT NULL CONSTRAINT DF_SubjectCatalog_SubjectCode DEFAULT N'',
+        Name               NVARCHAR(250)  NOT NULL,
+        Credits            FLOAT          NOT NULL CONSTRAINT DF_SubjectCatalog_Credits DEFAULT 3,
+        ExcludeFromSummary BIT            NOT NULL CONSTRAINT DF_SubjectCatalog_Exclude DEFAULT 0,
+        Note               NVARCHAR(300)  NOT NULL CONSTRAINT DF_SubjectCatalog_Note DEFAULT N'',
+        SortOrder          INT            NOT NULL CONSTRAINT DF_SubjectCatalog_SortOrder DEFAULT 0,
+        UpdatedAtUtc       DATETIME2      NOT NULL CONSTRAINT DF_SubjectCatalog_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+    );
+
+    CREATE INDEX IX_SubjectCatalog_SubjectCode ON dbo.SubjectCatalog (SubjectCode);
+    CREATE INDEX IX_SubjectCatalog_Name ON dbo.SubjectCatalog (Name);
+END
+GO
+
+-- ============================================================================
 -- 7. CÁC VIEW TRA CỨU NHANH TRONG SSMS 2022
 -- ============================================================================
 CREATE OR ALTER VIEW dbo.vw_ClassOverview

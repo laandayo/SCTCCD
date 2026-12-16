@@ -88,6 +88,7 @@ public sealed class AppShellController : INotifyPropertyChanged
 
     private HashSet<string> _syncedClassIds = new(StringComparer.OrdinalIgnoreCase);
     private int _syncedTemplateCount;
+    private int _syncedCatalogCount;
 
     public AppShellController(AppSettingsService settingsService, WorkspaceStorageService storageService)
     {
@@ -138,6 +139,36 @@ public sealed class AppShellController : INotifyPropertyChanged
         }
         SaveLocalCacheOnly();
         TriggerSqlSyncIfEnabled();
+    }
+
+    public void SaveSubjectCatalog()
+    {
+        SaveLocalCacheOnly();
+        StatusText = $"Đã lưu Danh mục Môn học ({Workspace.SubjectCatalog.Count} môn).";
+        if (IsSqlServerMode && (SettingsService.Current.SqlUseWindowsAuth || !string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword)))
+        {
+            _ = SyncCatalogBackgroundAsync();
+        }
+        NotifyWorkspaceMutated();
+    }
+
+    private async Task SyncCatalogBackgroundAsync()
+    {
+        await _sqlSyncLock.WaitAsync();
+        try
+        {
+            await SqlStorageService.SyncSubjectCatalogAsync(Workspace.SubjectCatalog, SettingsService.Current);
+            _syncedCatalogCount = Workspace.SubjectCatalog.Count;
+            StatusText = $"Đã đồng bộ Danh mục Môn học ({Workspace.SubjectCatalog.Count} môn) lên SQL Server.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Đã lưu Danh mục Môn học cục bộ (chưa đồng bộ SQL: {ex.Message}).";
+        }
+        finally
+        {
+            _sqlSyncLock.Release();
+        }
     }
 
     private void SaveLocalCacheOnly()
@@ -196,6 +227,13 @@ public sealed class AppShellController : INotifyPropertyChanged
             {
                 await SqlStorageService.SyncCustomTemplatesAsync(Workspace.CustomTemplates, SettingsService.Current);
                 _syncedTemplateCount = Workspace.CustomTemplates.Count;
+                syncedAnything = true;
+            }
+
+            if (Workspace.SubjectCatalog.Count != _syncedCatalogCount)
+            {
+                await SqlStorageService.SyncSubjectCatalogAsync(Workspace.SubjectCatalog, SettingsService.Current);
+                _syncedCatalogCount = Workspace.SubjectCatalog.Count;
                 syncedAnything = true;
             }
 
@@ -301,6 +339,7 @@ public sealed class AppShellController : INotifyPropertyChanged
     {
         _syncedClassIds = Workspace.Classes.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _syncedTemplateCount = Workspace.CustomTemplates.Count;
+        _syncedCatalogCount = Workspace.SubjectCatalog.Count;
     }
 
     public async Task TryLoadFromSqlOnStartupAsync()

@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Bulk Import — Nạp Hàng Loạt Nhiều File Excel Danh Sách Điểm Các Môn"
         Icon="pack://application:,,,/Assets/icon.ico"
-        Width="920"
-        Height="620"
+        Width="1020"
+        Height="640"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
         AllowDrop="True"
@@ -27,70 +27,68 @@
                 BorderBrush="{DynamicResource AccentBrush}"
                 BorderThickness="1.5"
                 CornerRadius="10"
-                Padding="14,12"
-                Margin="0,0,0,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
+                Padding="14,10"
+                Margin="0,0,0,10">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Margin="0,0,16,6" VerticalAlignment="Center">
                     <TextBlock Text="📥 Kéo &amp; Thả Hàng Loạt File Excel Hoặc Cả Thư Mục Điểm Vào Đây"
                                FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
-                    <TextBlock Text="Mỗi file Excel đại diện cho 1 môn học riêng biệt. Bạn có thể kiểm tra hoặc đổi trực tiếp 'Tên môn học sẽ tạo' trên từng dòng trước khi bấm Nạp."
+                    <TextBlock x:Name="CatalogMatchBannerText"
+                               Text="Tự động đối chiếu Danh mục Môn học để điền sẵn Tên chuẩn, Mã môn &amp; Tín chỉ (ĐVHT). Bạn vẫn có thể sửa trực tiếp từng ô dưới đây trước khi Nạp."
                                FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                    <Button Content="➕ Chọn Nhiều File (Ctrl+A)"
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="➕ Chọn File"
                             Style="{StaticResource PrimaryButtonStyle}"
-                            Margin="0,0,8,0"
+                            ToolTip="Chọn nhiều file Excel danh sách điểm (giữ Ctrl hoặc Shift)"
+                            Margin="0,0,6,6"
                             Click="OnPickFilesClick" />
-                    <Button Content="📁 Chọn Cả Thư Mục"
+                    <Button Content="📁 Chọn Thư Mục"
+                            ToolTip="Chọn cả thư mục chứa nhiều file Excel danh sách điểm"
+                            Margin="0,0,6,6"
                             Click="OnPickFolderClick" />
-                </StackPanel>
-            </Grid>
+                    <Button Content="📚 Nạp Danh Mục Môn"
+                            ToolTip="Import nhanh file Excel Danh mục Môn học (Mã môn, Tên môn, ĐVHT) và tự động khớp lại toàn bộ hàng đợi"
+                            Margin="0,0,0,6"
+                            Click="OnQuickImportCatalogClick" />
+                </WrapPanel>
+            </WrapPanel>
         </Border>
 
         <!-- Thanh tùy chọn Học kỳ & Thống kê hàng đợi -->
-        <Grid Grid.Row="1" Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="215" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        <Border Grid.Row="1" Margin="0,0,0,8">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Margin="0,0,12,6" VerticalAlignment="Center">
+                    <TextBlock Text="Nạp vào Học kỳ:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,6,0" />
+                    <ComboBox x:Name="FallbackSemesterCombo" Width="210" />
+                </StackPanel>
 
-            <TextBlock Text="Nạp vào Học kỳ:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
-            <ComboBox x:Name="FallbackSemesterCombo" Grid.Column="1" Margin="0,0,12,0" />
+                <CheckBox x:Name="ForceTargetSemesterCheck"
+                          Content="Gán tất cả vào kỳ này"
+                          ToolTip="Khi tích chọn, toàn bộ các file môn học trong đợt nạp này sẽ được xếp vào đúng Học kỳ bạn chọn bên trái"
+                          IsChecked="True"
+                          VerticalAlignment="Center"
+                          Margin="0,0,14,6" />
 
-            <CheckBox x:Name="ForceTargetSemesterCheck"
-                      Grid.Column="2"
-                      Content="Gán tất cả vào kỳ này"
-                      ToolTip="Khi tích chọn, toàn bộ các file môn học trong đợt nạp này sẽ được xếp vào đúng Học kỳ bạn chọn bên trái"
-                      IsChecked="True"
-                      VerticalAlignment="Center"
-                      Margin="0,0,14,0" />
+                <CheckBox x:Name="IncludeSubfoldersCheck"
+                          Content="Quét thư mục con"
+                          IsChecked="True"
+                          VerticalAlignment="Center"
+                          Margin="0,0,14,6" />
 
-            <CheckBox x:Name="IncludeSubfoldersCheck"
-                      Grid.Column="3"
-                      Content="Quét thư mục con"
-                      IsChecked="True"
-                      VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
+                    <TextBlock x:Name="QueueCounterText"
+                               Text="0 tệp"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Button Content="🧹 Làm trống" Padding="10,5" Click="OnClearQueueClick" />
+                </StackPanel>
+            </WrapPanel>
+        </Border>
 
-            <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock x:Name="QueueCounterText"
-                           Text="0 tệp"
-                           FontWeight="SemiBold"
-                           VerticalAlignment="Center"
-                           Margin="0,0,10,0"
-                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                <Button Content="🧹 Làm trống" Padding="10,5" Click="OnClearQueueClick" />
-            </StackPanel>
-        </Grid>
-
-        <!-- Bảng danh sách file chờ nạp (cho phép sửa trực tiếp cột Tên môn học sẽ tạo!) -->
+        <!-- Bảng danh sách file chờ nạp (tự khớp Danh mục + cho phép sửa trực tiếp Mã môn, Tên môn, Tín chỉ!) -->
         <DataGrid x:Name="FilesQueueGrid"
                   Grid.Row="2"
                   AutoGenerateColumns="False"
@@ -98,15 +96,18 @@
                   Margin="0,0,0,10">
             <DataGrid.ContextMenu>
                 <ContextMenu>
+                    <MenuItem Header="🔄 Khớp lại từ Danh mục Môn học" Click="OnRematchQueueWithCatalogClick" />
                     <MenuItem Header="🗑️ Bỏ tệp đang chọn khỏi danh sách" Click="OnRemoveSelectedFileClick" />
                 </ContextMenu>
             </DataGrid.ContextMenu>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="TT" Binding="{Binding Index}" Width="42" IsReadOnly="True" />
-                <DataGridTextColumn Header="Tên tệp Excel / CSV" Binding="{Binding FileName}" Width="180" IsReadOnly="True" />
-                <DataGridTextColumn Header="Tên môn học sẽ tạo (Có thể sửa)" Binding="{Binding TargetSubjectName, UpdateSourceTrigger=PropertyChanged}" Width="210" FontWeight="SemiBold" />
-                <DataGridTextColumn Header="Dung lượng" Binding="{Binding SizeText}" Width="82" IsReadOnly="True" />
-                <DataGridTextColumn Header="Kết quả xử lý" Binding="{Binding StatusDetail}" Width="*" IsReadOnly="True" />
+                <DataGridTextColumn Header="TT" Binding="{Binding Index}" Width="40" IsReadOnly="True" />
+                <DataGridTextColumn Header="Tên tệp Excel / CSV" Binding="{Binding FileName}" Width="165" IsReadOnly="True" />
+                <DataGridTextColumn Header="Mã môn" Binding="{Binding TargetSubjectCode, UpdateSourceTrigger=PropertyChanged}" Width="105" />
+                <DataGridTextColumn Header="Tên môn học sẽ tạo (Có thể sửa)" Binding="{Binding TargetSubjectName, UpdateSourceTrigger=PropertyChanged}" Width="215" FontWeight="SemiBold" />
+                <DataGridTextColumn Header="Tín chỉ" Binding="{Binding TargetCreditsText, UpdateSourceTrigger=LostFocus}" Width="62" FontWeight="SemiBold" />
+                <DataGridTextColumn Header="Dung lượng" Binding="{Binding SizeText}" Width="74" IsReadOnly="True" />
+                <DataGridTextColumn Header="Đối chiếu Danh mục &amp; Kết quả" Binding="{Binding StatusDetail}" Width="*" IsReadOnly="True" />
             </DataGrid.Columns>
         </DataGrid>
 

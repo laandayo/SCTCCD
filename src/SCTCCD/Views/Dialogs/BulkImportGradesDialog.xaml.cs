@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
@@ -13,12 +14,16 @@ namespace SCTCCD.Views.Dialogs;
 public sealed class QueuedImportFileItem : INotifyPropertyChanged
 {
     private int _index;
+    private string _targetSubjectCode;
     private string _targetSubjectName;
+    private double _targetCredits = 3;
+    private bool _excludeFromSummary;
     private string _statusDetail = "Chờ nạp...";
 
     public string FullPath { get; }
     public string FileName => Path.GetFileName(FullPath);
     public string SizeText { get; }
+    public bool IsMultiSheet { get; }
 
     public int Index
     {
@@ -26,10 +31,41 @@ public sealed class QueuedImportFileItem : INotifyPropertyChanged
         set { _index = value; OnPropertyChanged(); }
     }
 
+    public string TargetSubjectCode
+    {
+        get => _targetSubjectCode;
+        set { _targetSubjectCode = value?.Trim() ?? string.Empty; OnPropertyChanged(); }
+    }
+
     public string TargetSubjectName
     {
         get => _targetSubjectName;
-        set { _targetSubjectName = value; OnPropertyChanged(); }
+        set { _targetSubjectName = value ?? string.Empty; OnPropertyChanged(); }
+    }
+
+    public double TargetCredits
+    {
+        get => _targetCredits;
+        set { _targetCredits = value > 0 ? value : 3; OnPropertyChanged(); OnPropertyChanged(nameof(TargetCreditsText)); }
+    }
+
+    public string TargetCreditsText
+    {
+        get => _targetCredits.ToString("0.#", CultureInfo.InvariantCulture);
+        set
+        {
+            if (double.TryParse((value ?? string.Empty).Trim().Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out var cr) && cr > 0)
+            {
+                _targetCredits = cr;
+            }
+            OnPropertyChanged();
+        }
+    }
+
+    public bool ExcludeFromSummary
+    {
+        get => _excludeFromSummary;
+        set { _excludeFromSummary = value; OnPropertyChanged(); }
     }
 
     public string StatusDetail
@@ -38,11 +74,15 @@ public sealed class QueuedImportFileItem : INotifyPropertyChanged
         set { _statusDetail = value; OnPropertyChanged(); }
     }
 
-    public QueuedImportFileItem(int index, string fullPath)
+    public QueuedImportFileItem(int index, string fullPath, IReadOnlyList<SubjectCatalogItem> catalog)
     {
         _index = index;
         FullPath = fullPath;
-        _targetSubjectName = ExcelImportService.PeekSuggestedSubjectName(fullPath);
+
+        var peek = ExcelImportService.PeekSuggestedSubjectInfo(fullPath);
+        IsMultiSheet = peek.IsMultiSheet;
+        _targetSubjectCode = peek.Code;
+        _targetSubjectName = peek.Name;
 
         try
         {
@@ -54,6 +94,34 @@ public sealed class QueuedImportFileItem : INotifyPropertyChanged
         catch
         {
             SizeText = "-";
+        }
+
+        ApplyCatalogMatch(catalog);
+    }
+
+    public void ApplyCatalogMatch(IReadOnlyList<SubjectCatalogItem> catalog)
+    {
+        if (IsMultiSheet)
+        {
+            StatusDetail = "Workbook nhiều sheet (tự đối chiếu từng sheet theo Danh mục)";
+            return;
+        }
+
+        var hit = SubjectCatalogService.MatchFromCatalog(catalog, _targetSubjectName, _targetSubjectCode);
+        if (hit is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(hit.SubjectCode))
+                TargetSubjectCode = hit.SubjectCode;
+            TargetSubjectName = hit.Name;
+            TargetCredits = hit.Credits > 0 ? hit.Credits : 3;
+            ExcludeFromSummary = hit.ExcludeFromSummary;
+            StatusDetail = $"✨ Khớp Danh mục ({hit.SubjectCode} • {TargetCreditsText} TC)";
+        }
+        else
+        {
+            StatusDetail = catalog.Count > 0
+                ? "Chờ nạp (chưa khớp trong Danh mục — có thể sửa trực tiếp)"
+                : "Chờ nạp...";
         }
     }
 
@@ -82,12 +150,21 @@ public partial class BulkImportGradesDialog : Window
         FallbackSemesterCombo.SelectedItem = semChoices.FirstOrDefault(s => SemesterCatalog.AreSameSemester(s, preferred)) ?? semChoices[0];
 
         FilesQueueGrid.ItemsSource = _queue;
+        UpdateCatalogHintBanner();
 
         if (initialPaths is not null)
         {
             EnqueuePaths(initialPaths);
         }
         UpdateQueueCounter();
+    }
+
+    private void UpdateCatalogHintBanner()
+    {
+        var count = _shell.Workspace.SubjectCatalog.Count;
+        CatalogMatchBannerText.Text = count > 0
+            ? $"Đang có {count} môn trong Danh mục Môn học: tự động điền sẵn Tên chuẩn, Mã môn & Tín chỉ (ĐVHT). Bạn vẫn có thể sửa trực tiếp từng ô trước khi Nạp."
+            : "Mỗi file Excel đại diện cho 1 môn học. Bạn có thể bấm '📚 Nạp Danh Mục Môn' để phần mềm tự điền Tên chuẩn & Tín chỉ, hoặc sửa trực tiếp từng ô dưới đây.";
     }
 
     private void EnqueuePaths(IEnumerable<string> rawPaths)
@@ -101,7 +178,7 @@ public partial class BulkImportGradesDialog : Window
             var full = Path.GetFullPath(f);
             if (existingSet.Add(full))
             {
-                _queue.Add(new QueuedImportFileItem(_queue.Count + 1, full));
+                _queue.Add(new QueuedImportFileItem(_queue.Count + 1, full, _shell.Workspace.SubjectCatalog));
             }
         }
         ReindexQueue();
@@ -118,7 +195,7 @@ public partial class BulkImportGradesDialog : Window
     {
         QueueCounterText.Text = $"{_queue.Count} tệp";
         if (_queue.Count > 0 && LatestSummary is null)
-            ProgressLabelText.Text = $"Sẵn sàng nạp {_queue.Count} tệp (mỗi tệp sẽ tạo môn học theo cột 'Tên môn học sẽ tạo').";
+            ProgressLabelText.Text = $"Sẵn sàng nạp {_queue.Count} tệp (kiểm tra nhanh Mã môn, Tên môn, Tín chỉ rồi bấm Nạp).";
     }
 
     private void OnPickFilesClick(object sender, RoutedEventArgs e)
@@ -146,6 +223,42 @@ public partial class BulkImportGradesDialog : Window
         {
             EnqueuePaths(dlg.FolderNames);
         }
+    }
+
+    private void OnQuickImportCatalogClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Chọn file Excel Danh mục Môn học (Mã môn, Tên môn, ĐVHT / Tín chỉ)",
+            Filter = "Tệp bảng tính Excel & CSV (*.xlsx;*.xls;*.csv)|*.xlsx;*.xls;*.csv|Tất cả tệp (*.*)|*.*"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        try
+        {
+            var (added, updated) = SubjectCatalogService.ImportCatalogFromExcel(_shell.Workspace, dlg.FileName);
+            _shell.SaveSubjectCatalog();
+            UpdateCatalogHintBanner();
+            foreach (var item in _queue)
+                item.ApplyCatalogMatch(_shell.Workspace.SubjectCatalog);
+
+            MessageBox.Show(
+                this,
+                $"Đã nạp Danh mục Môn học (+{added} mới, {updated} cập nhật) và tự động đối chiếu lại {_queue.Count} tệp trong hàng đợi!",
+                "Nạp Danh mục Môn học",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Lỗi đọc file Danh mục Môn học: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnRematchQueueWithCatalogClick(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in _queue)
+            item.ApplyCatalogMatch(_shell.Workspace.SubjectCatalog);
     }
 
     private void OnWindowDragOver(object sender, DragEventArgs e)
@@ -203,9 +316,13 @@ public partial class BulkImportGradesDialog : Window
         ImportedSemester = targetSem;
 
         var fileList = _queue.ToList();
-        var overrides = fileList.ToDictionary(
+        var metaOverrides = fileList.ToDictionary(
             f => Path.GetFullPath(f.FullPath),
-            f => f.TargetSubjectName?.Trim() ?? string.Empty,
+            f => new SubjectImportOverride(
+                SubjectName: f.TargetSubjectName?.Trim(),
+                SubjectCode: f.TargetSubjectCode?.Trim(),
+                Credits: f.TargetCredits,
+                ExcludeFromSummary: f.ExcludeFromSummary),
             StringComparer.OrdinalIgnoreCase);
 
         _shell.SetBusy($"Đang nạp hàng loạt {fileList.Count} tệp Excel vào {targetSem}...", indeterminate: false, progress: 0);
@@ -235,7 +352,7 @@ public partial class BulkImportGradesDialog : Window
                     });
                 },
                 forceTargetSemester: forceSem,
-                subjectNameOverrides: overrides);
+                subjectMetadataOverrides: metaOverrides);
         });
 
         LatestSummary = totalSummary;

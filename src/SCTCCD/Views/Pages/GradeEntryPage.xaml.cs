@@ -656,6 +656,46 @@ public partial class GradeEntryPage : UserControl
         _shell.SaveWorkspace();
     }
 
+    private void OnMatchSubjectCatalogClick(object sender, RoutedEventArgs e)
+    {
+        var sub = _shell.SelectedSubject;
+        if (sub is null) return;
+
+        var hit = SubjectCatalogService.MatchFromCatalog(_shell.Workspace.SubjectCatalog, SubNameBox.Text, SubCodeBox.Text);
+        if (hit is null)
+        {
+            MessageBox.Show(
+                "Chưa tìm thấy môn phù hợp trong Danh mục Môn học. Bạn có thể vào mục 'Danh mục Môn học' bên trái để nạp danh sách môn chuẩn của trường.",
+                "Khớp Danh mục Môn học",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        _suppressEvents = true;
+        if (!string.IsNullOrWhiteSpace(hit.SubjectCode))
+        {
+            sub.SubjectCode = hit.SubjectCode;
+            SubCodeBox.Text = hit.SubjectCode;
+        }
+        sub.Name = hit.Name;
+        SubNameBox.Text = hit.Name;
+        if (hit.Credits > 0)
+        {
+            sub.Credits = hit.Credits;
+            SubCreditsBox.Text = hit.Credits.ToString("0.#", CultureInfo.InvariantCulture);
+        }
+        sub.ExcludeFromSummary = hit.ExcludeFromSummary;
+        ExcludeFromSummaryCheck.IsChecked = hit.ExcludeFromSummary;
+        UpdateSubjectFormulaHint(sub);
+        _suppressEvents = false;
+
+        _shell.SaveWorkspace();
+        SubjectCombo.Items.Refresh();
+        RefreshLiveStatsAndSemesterPanel();
+        _shell.StatusText = $"Đã khớp môn '{sub.Name}' từ Danh mục ({sub.SubjectCode} • {sub.Credits:0.#} TC).";
+    }
+
     private void OnPasteExamScoresFromClipboardClick(object sender, RoutedEventArgs e)
     {
         if (!Clipboard.ContainsText()) return;

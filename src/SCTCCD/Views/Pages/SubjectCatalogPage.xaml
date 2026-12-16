@@ -1,0 +1,91 @@
+<UserControl x:Class="SCTCCD.Views.Pages.SubjectCatalogPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Thanh công cụ Danh mục Môn học (WrapPanel tự xuống dòng không bị đẩy tràn) -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,8,12,4" Margin="0,0,0,10">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBox x:Name="CatalogSearchBox"
+                         Width="230"
+                         Margin="0,0,10,6"
+                         ToolTip="Tìm nhanh theo Mã môn, Tên môn hoặc Ghi chú"
+                         TextChanged="OnSearchTextChanged" />
+
+                <WrapPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
+                    <Button Content="📥 Nhập Excel Danh Mục"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            ToolTip="Nhập file Excel chứa cột Mã môn, Tên môn, ĐVHT / Tín chỉ (có thể chọn hoặc kéo thả file danh mục trường)"
+                            Margin="0,0,6,0"
+                            Click="OnImportCatalogExcelClick" />
+                    <Button Content="➕ Thêm Môn"
+                            ToolTip="Thêm nhanh 1 dòng môn học chuẩn vào danh mục"
+                            Margin="0,0,6,0"
+                            Click="OnAddCatalogItemClick" />
+                    <Button Content="💾 Lưu Danh Mục"
+                            ToolTip="Lưu thay đổi danh mục (và đồng bộ lên SQL Server nếu đang bật)"
+                            Margin="0,0,6,0"
+                            Click="OnSaveCatalogClick" />
+                    <Button Content="🔄 Khớp Vào Lớp Hiện Tại"
+                            ToolTip="Tự động cập nhật Tên chuẩn, Mã môn &amp; Tín chỉ (ĐVHT) cho toàn bộ môn học của lớp đang chọn dựa theo Danh mục này"
+                            Margin="0,0,6,0"
+                            Click="OnApplyToCurrentClassClick" />
+                    <Button Content="📊 Xuất Excel"
+                            ToolTip="Xuất toàn bộ Danh mục Môn học chuẩn ra file .xlsx"
+                            Margin="0,0,6,0"
+                            Click="OnExportCatalogExcelClick" />
+                    <Button Content="🗑️ Xóa Dòng"
+                            Style="{StaticResource DangerButtonStyle}"
+                            ToolTip="Xóa môn học đang chọn khỏi danh mục"
+                            Click="OnDeleteSelectedClick" />
+                </WrapPanel>
+            </WrapPanel>
+        </Border>
+
+        <!-- Bảng Danh mục Môn học (Cho phép sửa trực tiếp Mã môn, Tên môn, ĐVHT/Tín chỉ) -->
+        <DataGrid x:Name="CatalogGrid"
+                  Grid.Row="1"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  CellEditEnding="OnCatalogCellEditEnding">
+            <DataGrid.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="➕ Thêm dòng môn học mới" Click="OnAddCatalogItemClick" />
+                    <MenuItem Header="🗑️ Xóa dòng đang chọn" Click="OnDeleteSelectedClick" />
+                </ContextMenu>
+            </DataGrid.ContextMenu>
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="TT" Binding="{Binding Index}" Width="48" IsReadOnly="True" />
+                <DataGridTextColumn Header="Mã môn" Binding="{Binding SubjectCode, UpdateSourceTrigger=PropertyChanged}" Width="145" FontWeight="SemiBold" />
+                <DataGridTextColumn Header="Tên môn học chuẩn" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="2*" MinWidth="240" FontWeight="SemiBold" />
+                <DataGridTextColumn Header="ĐVHT / Tín chỉ" Binding="{Binding CreditsText, UpdateSourceTrigger=LostFocus}" Width="115" />
+                <DataGridTemplateColumn Header="Không tính TK" Width="105">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding ExcludeFromSummary, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Style="{StaticResource GridCheckBoxStyle}"
+                                      Checked="OnCatalogCheckboxChanged"
+                                      Unchecked="OnCatalogCheckboxChanged"
+                                      ToolTip="Mặc định đánh dấu không cộng điểm/tín chỉ môn này vào tổng kết" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="140" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Thanh thông tin & hướng dẫn -->
+        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="12,8" Margin="0,8,0,0">
+            <TextBlock x:Name="CatalogStatusText"
+                       Text="💡 Mẹo: Import danh sách môn học chuẩn (cột Mã môn, Tên môn, ĐVHT). Khi Bulk Import bảng điểm (kể cả tên file như 'K1 GIÁO DỤC THỂ CHẤT.xlsx'), phần mềm sẽ tự nhận diện Tên chuẩn, Mã môn &amp; Tín chỉ!"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       FontSize="12" />
+        </Border>
+    </Grid>
+</UserControl>

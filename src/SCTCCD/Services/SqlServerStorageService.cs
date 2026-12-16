@@ -439,6 +439,28 @@ public sealed class SqlServerStorageService
             }
         }
 
+        // 6. Đọc Danh mục Môn học chuẩn (Mã môn, Tên môn, Tín chỉ / ĐVHT)
+        await using (var cmd = new SqlCommand("""
+            SELECT Id, SubjectCode, Name, Credits, ExcludeFromSummary, Note
+            FROM dbo.SubjectCatalog
+            ORDER BY SortOrder, Name
+            """, conn))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await r.ReadAsync(ct))
+            {
+                ws.SubjectCatalog.Add(new SubjectCatalogItem
+                {
+                    Id = GetStr(r, 0),
+                    SubjectCode = GetStr(r, 1),
+                    Name = GetStr(r, 2),
+                    Credits = GetDouble(r, 3, 3),
+                    ExcludeFromSummary = GetBool(r, 4, false),
+                    Note = GetStr(r, 5)
+                });
+            }
+        }
+
         return ws;
     }
 
@@ -459,6 +481,7 @@ public sealed class SqlServerStorageService
                 DELETE FROM dbo.Students;
                 DELETE FROM dbo.SchoolClasses;
                 DELETE FROM dbo.CustomTemplates;
+                DELETE FROM dbo.SubjectCatalog;
                 """;
             await using (var clearCmd = new SqlCommand(clearSql, conn, tx) { CommandTimeout = 60 })
             {
@@ -493,8 +516,20 @@ public sealed class SqlServerStorageService
                 await InsertCustomTemplateAsync(conn, tx, tpl, ct);
             }
 
+            var usedCatIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int catIdx = 0; catIdx < workspace.SubjectCatalog.Count; catIdx++)
+            {
+                var cat = workspace.SubjectCatalog[catIdx];
+                if (string.IsNullOrWhiteSpace(cat.Id) || !usedCatIds.Add(cat.Id))
+                {
+                    cat.Id = Guid.NewGuid().ToString("N");
+                    usedCatIds.Add(cat.Id);
+                }
+                await InsertSubjectCatalogItemAsync(conn, tx, cat, catIdx, ct);
+            }
+
             await WriteSyncLogAsync(conn, tx, "PUSH_WORKSPACE",
-                $"Đã đồng bộ toàn bộ {workspace.Classes.Count} lớp, {workspace.Classes.Sum(c => c.Students.Count)} HV, {workspace.Classes.Sum(c => c.Subjects.Count)} môn, {workspace.CustomTemplates.Count} mẫu tùy biến.",
+                $"Đã đồng bộ toàn bộ {workspace.Classes.Count} lớp, {workspace.Classes.Sum(c => c.Students.Count)} HV, {workspace.Classes.Sum(c => c.Subjects.Count)} môn, {workspace.SubjectCatalog.Count} danh mục môn, {workspace.CustomTemplates.Count} mẫu tùy biến.",
                 ct);
 
             await tx.CommitAsync(ct);
@@ -627,6 +662,48 @@ public sealed class SqlServerStorageService
 
             await WriteSyncLogAsync(conn, tx, "SYNC_TEMPLATES",
                 $"Đã đồng bộ {templates.Count} mẫu Excel tùy biến lên SQL Server.",
+                ct);
+            await tx.CommitAsync(ct);
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+    }
+
+    public async Task SyncSubjectCatalogAsync(
+        IReadOnlyList<SubjectCatalogItem> catalog,
+        AppSettings cfg,
+        string? runtimePassword = null,
+        CancellationToken ct = default)
+    {
+        var connStr = BuildConnectionString(cfg, runtimePassword);
+        await using var conn = new SqlConnection(connStr);
+        await conn.OpenAsync(ct);
+
+        await EnsureSchemaReadyAsync(conn, ct);
+
+        await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
+        try
+        {
+            await using (var delCmd = new SqlCommand("DELETE FROM dbo.SubjectCatalog", conn, tx))
+                await delCmd.ExecuteNonQueryAsync(ct);
+
+            var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < catalog.Count; i++)
+            {
+                var item = catalog[i];
+                if (string.IsNullOrWhiteSpace(item.Id) || !usedIds.Add(item.Id))
+                {
+                    item.Id = Guid.NewGuid().ToString("N");
+                    usedIds.Add(item.Id);
+                }
+                await InsertSubjectCatalogItemAsync(conn, tx, item, i, ct);
+            }
+
+            await WriteSyncLogAsync(conn, tx, "SYNC_CATALOG",
+                $"Đã đồng bộ {catalog.Count} môn trong Danh mục Môn học lên SQL Server.",
                 ct);
             await tx.CommitAsync(ct);
         }
@@ -1021,12 +1098,28 @@ public sealed class SqlServerStorageService
                 $"CSDL SQL Server chưa có đủ bảng SCTCCD ({string.Join(", ", missing)}). Vui lòng mở SSMS 2022 và chạy file database\\SCTCCD_Init_SSMS2022.sql trước.");
         }
 
-        // Tự động nâng cấp cột RowVersion & ExcludeFromSummary cho CSDL cũ nếu người dùng chưa chạy lại script SSMS mới nhất
+        // Tự động nâng cấp cột RowVersion, ExcludeFromSummary & bảng SubjectCatalog cho CSDL cũ
         await using var rvCmd = new SqlCommand("""
             IF COL_LENGTH(N'dbo.SchoolClasses', N'RowVersion') IS NULL
                 ALTER TABLE dbo.SchoolClasses ADD RowVersion ROWVERSION NOT NULL;
             IF COL_LENGTH(N'dbo.Subjects', N'ExcludeFromSummary') IS NULL
                 ALTER TABLE dbo.Subjects ADD ExcludeFromSummary BIT NOT NULL CONSTRAINT DF_Subjects_ExcludeFromSummary DEFAULT 0;
+            IF OBJECT_ID(N'dbo.SubjectCatalog', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.SubjectCatalog
+                (
+                    Id                 NVARCHAR(64)   NOT NULL CONSTRAINT PK_SubjectCatalog PRIMARY KEY,
+                    SubjectCode        NVARCHAR(100)  NOT NULL CONSTRAINT DF_SubjectCatalog_SubjectCode DEFAULT N'',
+                    Name               NVARCHAR(250)  NOT NULL,
+                    Credits            FLOAT          NOT NULL CONSTRAINT DF_SubjectCatalog_Credits DEFAULT 3,
+                    ExcludeFromSummary BIT            NOT NULL CONSTRAINT DF_SubjectCatalog_Exclude DEFAULT 0,
+                    Note               NVARCHAR(300)  NOT NULL CONSTRAINT DF_SubjectCatalog_Note DEFAULT N'',
+                    SortOrder          INT            NOT NULL CONSTRAINT DF_SubjectCatalog_SortOrder DEFAULT 0,
+                    UpdatedAtUtc       DATETIME2      NOT NULL CONSTRAINT DF_SubjectCatalog_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+                );
+                CREATE INDEX IX_SubjectCatalog_SubjectCode ON dbo.SubjectCatalog (SubjectCode);
+                CREATE INDEX IX_SubjectCatalog_Name ON dbo.SubjectCatalog (Name);
+            END
             """, conn);
         await rvCmd.ExecuteNonQueryAsync(ct);
     }
@@ -1292,6 +1385,25 @@ public sealed class SqlServerStorageService
         AddStr(cmd, "@CellMappingsJson", JsonSerializer.Serialize(tpl.CellMappings ?? [], JsonOptions));
         AddStr(cmd, "@ColumnMappingsJson", JsonSerializer.Serialize(tpl.ColumnMappings ?? [], JsonOptions));
         cmd.Parameters.AddWithValue("@CreatedAtUtc", tpl.CreatedAtUtc == default ? DateTime.UtcNow : tpl.CreatedAtUtc);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task InsertSubjectCatalogItemAsync(SqlConnection conn, SqlTransaction tx, SubjectCatalogItem item, int sortOrder, CancellationToken ct)
+    {
+        const string sql = """
+            INSERT INTO dbo.SubjectCatalog
+                (Id, SubjectCode, Name, Credits, ExcludeFromSummary, Note, SortOrder, UpdatedAtUtc)
+            VALUES
+                (@Id, @SubjectCode, @Name, @Credits, @ExcludeFromSummary, @Note, @SortOrder, SYSUTCDATETIME())
+            """;
+        await using var cmd = new SqlCommand(sql, conn, tx) { CommandTimeout = 30 };
+        AddStr(cmd, "@Id", item.Id);
+        AddStr(cmd, "@SubjectCode", item.SubjectCode);
+        AddStr(cmd, "@Name", item.Name);
+        cmd.Parameters.AddWithValue("@Credits", item.Credits);
+        cmd.Parameters.AddWithValue("@ExcludeFromSummary", item.ExcludeFromSummary);
+        AddStr(cmd, "@Note", item.Note);
+        cmd.Parameters.AddWithValue("@SortOrder", sortOrder);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 

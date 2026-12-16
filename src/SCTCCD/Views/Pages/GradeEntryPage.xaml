@@ -217,6 +217,10 @@
                               Margin="0,0,14,6"
                               Checked="OnSubjectMetaChanged"
                               Unchecked="OnSubjectMetaChanged" />
+                    <Button Content="🔍 Khớp Danh Mục"
+                            ToolTip="Tự động điền Tên chuẩn, Mã môn &amp; Tín chỉ cho môn đang chọn từ Danh mục Môn học"
+                            Margin="0,0,6,6"
+                            Click="OnMatchSubjectCatalogClick" />
                     <Button Content="🔢 Đánh SBD (1..N)"
                             ToolTip="Tự động đánh số báo danh tăng dần 1..N cho các học viên đủ điều kiện dự thi"
                             Margin="0,0,6,6"

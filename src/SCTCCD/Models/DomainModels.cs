@@ -118,7 +118,18 @@ public sealed class CohortWorkspace
 {
     public List<SchoolClass> Classes { get; set; } = [];
     public List<CustomTemplateDefinition> CustomTemplates { get; set; } = [];
+    public List<SubjectCatalogItem> SubjectCatalog { get; set; } = [];
     public DateTime LastUpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class SubjectCatalogItem
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string SubjectCode { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public double Credits { get; set; } = 3;
+    public bool ExcludeFromSummary { get; set; } = false;
+    public string Note { get; set; } = string.Empty;
 }
 
 public sealed class SchoolClass

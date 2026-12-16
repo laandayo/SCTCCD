@@ -887,6 +887,108 @@ public class CoreBusinessAndUpdateTests
         }
     }
 
+    [Fact]
+    public void SubjectCatalog_ImportsExcelMatchesPrefixedFilenamesAndPopulatesCreditsOnBulkImport()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_cat_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            // 1. Tạo file Excel danh mục giống hệt ảnh người dùng (Mã môn, Tên môn, ĐVHT)
+            var catalogPath = Path.Combine(tempDir, "DanhMucMonHoc.xlsx");
+            using (var catWb = new XLWorkbook())
+            {
+                var sheet = catWb.Worksheets.Add("MonHoc");
+                sheet.Cell(1, 2).Value = "Mã môn";
+                sheet.Cell(1, 3).Value = "Tên môn";
+                sheet.Cell(1, 8).Value = "ĐVHT";
+
+                sheet.Cell(2, 2).Value = "DL-GDTC";
+                sheet.Cell(2, 3).Value = "Giáo dục thể chất";
+                sheet.Cell(2, 8).Value = 2;
+
+                sheet.Cell(3, 2).Value = "DL-KNGTDL";
+                sheet.Cell(3, 3).Value = "Kỹ năng giao tiếp trong du lịch";
+                sheet.Cell(3, 8).Value = 3;
+
+                sheet.Cell(4, 2).Value = "CBMA-CB";
+                sheet.Cell(4, 3).Value = "Kỹ thuật cơ bản về chế biến món ăn";
+                sheet.Cell(4, 8).Value = 5;
+
+                catWb.SaveAs(catalogPath);
+            }
+
+            var ws = new CohortWorkspace();
+            var importer = new ExcelImportService();
+            importer.ImportCsvText(ws, SampleDataSeeder.SampleStudentRosterTinHocK28ACsv, "Roster");
+
+            var (added, updated) = SubjectCatalogService.ImportCatalogFromExcel(ws, catalogPath);
+            Assert.Equal(3, added);
+            Assert.Equal(0, updated);
+            Assert.Equal(3, ws.SubjectCatalog.Count);
+
+            // 2. Kiểm tra đối chiếu tên file có tiền tố "K1 ..." hoặc bị cắt ngắn
+            var hit1 = SubjectCatalogService.MatchFromCatalog(ws.SubjectCatalog, "K1 GIÁO DỤC THỂ CHẤT");
+            Assert.NotNull(hit1);
+            Assert.Equal("DL-GDTC", hit1!.SubjectCode);
+            Assert.Equal(2, hit1.Credits);
+
+            var hit2 = SubjectCatalogService.MatchFromCatalog(ws.SubjectCatalog, "K1 KỸ NĂNG GIAO TIẾP TRONG DU");
+            Assert.NotNull(hit2);
+            Assert.Equal("Kỹ năng giao tiếp trong du lịch", hit2!.Name);
+            Assert.Equal(3, hit2.Credits);
+
+            // 3. Tạo 2 file bảng điểm giống tên file thực tế của người dùng và import tự động (không truyền override)
+            var gradeFile1 = Path.Combine(tempDir, "K1 GIÁO DỤC THỂ CHẤT.xlsx");
+            var gradeFile2 = Path.Combine(tempDir, "k1 kỹ thuật cơ bản về chế biến món.xlsx");
+
+            void WriteDummyGradeFile(string filePath)
+            {
+                using var wb = new XLWorkbook();
+                var s = wb.Worksheets.Add("Sheet");
+                s.Cell(1, 1).Value = "Mã SV";
+                s.Cell(1, 2).Value = "Họ đệm";
+                s.Cell(1, 3).Value = "Tên";
+                s.Cell(1, 4).Value = "HS 11";
+                s.Cell(1, 5).Value = "TBKT";
+                s.Cell(1, 6).Value = "Thi 1";
+                s.Cell(1, 7).Value = "Lần 1";
+
+                int r = 2;
+                foreach (var st in ws.Classes[0].Students)
+                {
+                    s.Cell(r, 1).Value = st.StudentCode;
+                    s.Cell(r, 2).Value = st.FirstName;
+                    s.Cell(r, 3).Value = st.LastName;
+                    s.Cell(r, 5).Value = 8.0;
+                    s.Cell(r, 6).Value = 8.5;
+                    s.Cell(r, 7).Value = 8.3;
+                    r++;
+                }
+                wb.SaveAs(filePath);
+            }
+
+            WriteDummyGradeFile(gradeFile1);
+            WriteDummyGradeFile(gradeFile2);
+
+            var summary = importer.ImportFiles(ws, [gradeFile1, gradeFile2], "Học kỳ 3 (HK1 - Năm thứ 2)", forceTargetSemester: true);
+            Assert.Equal(2, summary.ImportedSubjects);
+
+            var subGdtc = ws.Classes[0].Subjects.First(s => s.SubjectCode == "DL-GDTC");
+            Assert.Equal("Giáo dục thể chất", subGdtc.Name);
+            Assert.Equal(2, subGdtc.Credits);
+
+            var subCbma = ws.Classes[0].Subjects.First(s => s.SubjectCode == "CBMA-CB");
+            Assert.Equal("Kỹ thuật cơ bản về chế biến món ăn", subCbma.Name);
+            Assert.Equal(5, subCbma.Credits);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

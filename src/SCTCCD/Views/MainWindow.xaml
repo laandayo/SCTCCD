@@ -75,6 +75,11 @@
                                  Tag="{StaticResource IconGrades}"
                                  Style="{StaticResource NavRadioStyle}"
                                  Checked="OnNavChecked" />
+                    <RadioButton x:Name="NavCatalog"
+                                 Content="Danh mục Môn học"
+                                 Tag="{StaticResource IconBookCatalog}"
+                                 Style="{StaticResource NavRadioStyle}"
+                                 Checked="OnNavChecked" />
                     <RadioButton x:Name="NavReports"
                                  Content="Kho 12 Biểu mẫu Chuẩn"
                                  Tag="{StaticResource IconReports}"
