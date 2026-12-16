@@ -311,6 +311,20 @@ END
 GO
 
 -- ============================================================================
+-- 6C. BẢNG CẤU HÌNH KHÓA HỌC -> NIÊN KHÓA (DÙNG CHUNG ĐA MÁY)
+-- ============================================================================
+IF OBJECT_ID(N'dbo.CohortAcademicYears', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.CohortAcademicYears
+    (
+        CohortLabel   NVARCHAR(100) NOT NULL CONSTRAINT PK_CohortAcademicYears PRIMARY KEY,
+        AcademicYears NVARCHAR(100) NOT NULL,
+        UpdatedAtUtc  DATETIME2     NOT NULL CONSTRAINT DF_CohortAcademicYears_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+    );
+END
+GO
+
+-- ============================================================================
 -- 7. CÁC VIEW TRA CỨU NHANH TRONG SSMS 2022
 -- ============================================================================
 CREATE OR ALTER VIEW dbo.vw_ClassOverview

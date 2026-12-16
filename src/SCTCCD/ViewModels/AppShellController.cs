@@ -342,6 +342,52 @@ public sealed class AppShellController : INotifyPropertyChanged
         _syncedCatalogCount = Workspace.SubjectCatalog.Count;
     }
 
+    public async Task<(int UpdatedLocal, int UpdatedSql, string Message)> BulkUpdateCohortYearsAsync(
+        Dictionary<string, string> cohortMap,
+        bool detectFromNameFirst)
+    {
+        SettingsService.Current.CohortAcademicYearMap = cohortMap;
+        SettingsService.Save();
+
+        int localUpdated = CohortCatalogHelper.BulkApplyCohortAndYears(Workspace.Classes, cohortMap, detectFromNameFirst);
+        SaveLocalCacheOnly();
+        NotifyWorkspaceMutated();
+
+        if (!IsSqlServerMode)
+        {
+            var localMsg = $"Đã cập nhật hàng loạt Khóa / Niên khóa cho {localUpdated}/{Workspace.Classes.Count} lớp (Local JSON).";
+            StatusText = localMsg;
+            return (localUpdated, 0, localMsg);
+        }
+
+        if (!SettingsService.Current.SqlUseWindowsAuth && string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword))
+        {
+            var warnMsg = $"Đã cập nhật {localUpdated} lớp trên máy (chưa đồng bộ SQL Server vì thiếu mật khẩu SQL Login).";
+            StatusText = warnMsg;
+            return (localUpdated, 0, warnMsg);
+        }
+
+        await _sqlSyncLock.WaitAsync();
+        try
+        {
+            SetBusy("Đang cập nhật hàng loạt Khóa & Niên khóa lên SQL Server...", indeterminate: true);
+            int sqlRows = await SqlStorageService.BulkUpdateClassCohortsInSqlAsync(Workspace.Classes, cohortMap, SettingsService.Current);
+            SaveLocalCacheOnly();
+            var okMsg = $"Đã cập nhật hàng loạt {localUpdated}/{Workspace.Classes.Count} lớp trên app và đồng bộ {sqlRows} lớp vào SQL Server [{SettingsService.Current.SqlDatabaseName}].";
+            ClearBusy(okMsg);
+            return (localUpdated, sqlRows, okMsg);
+        }
+        catch (Exception ex)
+        {
+            ClearBusy("Lỗi cập nhật Niên khóa lên SQL Server.");
+            return (localUpdated, 0, $"Đã cập nhật cục bộ {localUpdated} lớp, nhưng lỗi khi lưu SQL Server: {ex.Message}");
+        }
+        finally
+        {
+            _sqlSyncLock.Release();
+        }
+    }
+
     public async Task TryLoadFromSqlOnStartupAsync()
     {
         OnPropertyChanged(nameof(StorageModeSummary));
@@ -356,7 +402,15 @@ public sealed class AppShellController : INotifyPropertyChanged
         try
         {
             var sqlWs = await SqlStorageService.LoadWorkspaceAsync(SettingsService.Current);
-            if (sqlWs.Classes.Count > 0 || sqlWs.CustomTemplates.Count > 0)
+            var sqlCohortMap = await SqlStorageService.LoadCohortYearMapAsync(SettingsService.Current);
+            if (sqlCohortMap.Count > 0)
+            {
+                foreach (var kv in sqlCohortMap)
+                    SettingsService.Current.CohortAcademicYearMap[kv.Key] = kv.Value;
+                SettingsService.Save();
+            }
+
+            if (sqlWs.Classes.Count > 0 || sqlWs.CustomTemplates.Count > 0 || sqlWs.SubjectCatalog.Count > 0)
             {
                 Workspace = sqlWs;
                 SnapshotSyncedState();

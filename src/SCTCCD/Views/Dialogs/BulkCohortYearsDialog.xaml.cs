@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Controls;
 using SCTCCD.Models;
 using SCTCCD.ViewModels;
 
@@ -83,6 +84,7 @@ public partial class BulkCohortYearsDialog : Window
     private readonly AppShellController _shell;
     private readonly ObservableCollection<CohortYearRuleRow> _rules = [];
     private readonly ObservableCollection<ClassCohortEditRow> _classRows = [];
+    private bool _suppressQuickCombo;
 
     public BulkCohortYearsDialog(AppShellController shell)
     {
@@ -102,7 +104,6 @@ public partial class BulkCohortYearsDialog : Window
         var map = _shell.SettingsService.Current.CohortAcademicYearMap
                   ?? CohortCatalogHelper.CreateDefaultCohortYearMap();
 
-        // Bổ sung tự động các khóa phát hiện thêm từ tên các lớp đang có
         var allLabels = new Dictionary<string, string>(map, StringComparer.OrdinalIgnoreCase);
         foreach (var sc in _shell.Workspace.Classes)
         {
@@ -129,6 +130,33 @@ public partial class BulkCohortYearsDialog : Window
         foreach (var sc in _shell.Workspace.Classes)
         {
             _classRows.Add(new ClassCohortEditRow(sc));
+        }
+
+        RefreshQuickCohortCombo();
+    }
+
+    private void RefreshQuickCohortCombo()
+    {
+        _suppressQuickCombo = true;
+        QuickCohortCombo.ItemsSource = _rules.Select(r => r.CohortLabel).ToList();
+        var defaultChoice = _rules.FirstOrDefault(r => r.CohortLabel.Contains("28"))?.CohortLabel
+                            ?? _rules.FirstOrDefault()?.CohortLabel;
+        QuickCohortCombo.SelectedItem = defaultChoice;
+        if (defaultChoice is not null)
+        {
+            QuickYearsBox.Text = _rules.First(r => r.CohortLabel == defaultChoice).AcademicYears;
+        }
+        _suppressQuickCombo = false;
+    }
+
+    private void OnQuickCohortChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressQuickCombo) return;
+        if (QuickCohortCombo.SelectedItem is string label)
+        {
+            var rule = _rules.FirstOrDefault(r => string.Equals(r.CohortLabel, label, StringComparison.OrdinalIgnoreCase));
+            if (rule is not null)
+                QuickYearsBox.Text = rule.AcademicYears;
         }
     }
 
@@ -157,26 +185,69 @@ public partial class BulkCohortYearsDialog : Window
         return dict;
     }
 
-    private void OnAutoDetectAndApplyBulkClick(object sender, RoutedEventArgs e)
+    private void SetActionButtonsEnabled(bool enabled)
+    {
+        QuickApplyBtn.IsEnabled = enabled;
+        AutoDetectBulkBtn.IsEnabled = enabled;
+        SaveApplyBtn.IsEnabled = enabled;
+    }
+
+    private async void OnQuickApplySingleCohortClick(object sender, RoutedEventArgs e)
+    {
+        if (QuickCohortCombo.SelectedItem is not string selectedLabel || string.IsNullOrWhiteSpace(QuickYearsBox.Text))
+        {
+            MessageBox.Show(this, "Vui lòng chọn Khóa và nhập Niên khóa mới (ví dụ: 2024 - 2026).", "Thiếu thông tin", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var normLabel = CohortCatalogHelper.NormalizeCohortLabel(selectedLabel);
+        var newYears = QuickYearsBox.Text.Trim();
+
+        var existingRule = _rules.FirstOrDefault(r => string.Equals(r.CohortLabel, normLabel, StringComparison.OrdinalIgnoreCase));
+        if (existingRule is not null)
+            existingRule.AcademicYears = newYears;
+        else
+            _rules.Add(new CohortYearRuleRow { CohortLabel = normLabel, AcademicYears = newYears, ClassCount = CountClassesInCohort(normLabel) });
+
+        // Cập nhật cho tất cả các lớp thuộc Khóa vừa chọn (dù trước đó tên lớp chưa tách CohortLabel)
+        var map = BuildRuleDictionary();
+        map[normLabel] = newYears;
+
+        SetActionButtonsEnabled(false);
+        try
+        {
+            var (_, _, msg) = await _shell.BulkUpdateCohortYearsAsync(map, detectFromNameFirst: true);
+            foreach (var row in _classRows)
+                row.NotifyRefreshed();
+            foreach (var rule in _rules)
+                rule.ClassCount = CountClassesInCohort(rule.CohortLabel);
+
+            MessageBox.Show(this, msg, "Cập nhật nhanh hoàn tất", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        finally
+        {
+            SetActionButtonsEnabled(true);
+        }
+    }
+
+    private async void OnAutoDetectAndApplyBulkClick(object sender, RoutedEventArgs e)
     {
         var map = BuildRuleDictionary();
-        _shell.SettingsService.Current.CohortAcademicYearMap = map;
-        _shell.SettingsService.Save();
+        SetActionButtonsEnabled(false);
+        try
+        {
+            var (_, _, msg) = await _shell.BulkUpdateCohortYearsAsync(map, detectFromNameFirst: true);
+            foreach (var row in _classRows)
+                row.NotifyRefreshed();
+            foreach (var rule in _rules)
+                rule.ClassCount = CountClassesInCohort(rule.CohortLabel);
 
-        int updated = CohortCatalogHelper.BulkApplyCohortAndYears(_shell.Workspace.Classes, map, detectFromNameFirst: true);
-        _shell.SaveWorkspace(allClassesDirty: true);
-
-        foreach (var row in _classRows)
-            row.NotifyRefreshed();
-        foreach (var rule in _rules)
-            rule.ClassCount = CountClassesInCohort(rule.CohortLabel);
-
-        MessageBox.Show(
-            this,
-            $"Đã tự động nhận diện Khóa từ tên lớp và cập nhật hàng loạt Niên khóa cho {updated}/{_shell.Workspace.Classes.Count} lớp!",
-            "Cập nhật hàng loạt hoàn tất",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+            MessageBox.Show(this, msg, "Cập nhật hàng loạt hoàn tất", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        finally
+        {
+            SetActionButtonsEnabled(true);
+        }
     }
 
     private void OnAddCohortRuleClick(object sender, RoutedEventArgs e)
@@ -198,26 +269,33 @@ public partial class BulkCohortYearsDialog : Window
             AcademicYears = years,
             ClassCount = CountClassesInCohort(label)
         });
+        RefreshQuickCohortCombo();
     }
 
     private void OnDeleteCohortRuleClick(object sender, RoutedEventArgs e)
     {
         if (CohortMapGrid.SelectedItem is CohortYearRuleRow row)
+        {
             _rules.Remove(row);
+            RefreshQuickCohortCombo();
+        }
     }
 
-    private void OnSaveAndApplyClick(object sender, RoutedEventArgs e)
+    private async void OnSaveAndApplyClick(object sender, RoutedEventArgs e)
     {
         var map = BuildRuleDictionary();
-        _shell.SettingsService.Current.CohortAcademicYearMap = map;
-        _shell.SettingsService.Save();
-
-        // Cập nhật đồng bộ các lớp đang trống khóa hoặc khớp theo bảng mới
-        CohortCatalogHelper.BulkApplyCohortAndYears(_shell.Workspace.Classes, map, detectFromNameFirst: false);
-        _shell.SaveWorkspace(allClassesDirty: true);
-
-        DialogResult = true;
-        Close();
+        SetActionButtonsEnabled(false);
+        try
+        {
+            var (_, _, msg) = await _shell.BulkUpdateCohortYearsAsync(map, detectFromNameFirst: false);
+            MessageBox.Show(this, msg, "Lưu & Đồng bộ Database", MessageBoxButton.OK, MessageBoxImage.Information);
+            DialogResult = true;
+            Close();
+        }
+        finally
+        {
+            SetActionButtonsEnabled(true);
+        }
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();

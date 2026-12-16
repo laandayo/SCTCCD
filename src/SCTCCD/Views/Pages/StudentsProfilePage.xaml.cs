@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using Microsoft.Win32;
 using SCTCCD.Models;
 using SCTCCD.Services;
@@ -39,7 +41,6 @@ public partial class StudentsProfilePage : UserControl
         ClassCodeBox.Text = sc.ClassCode;
         CohortLabelBox.Text = sc.CohortLabel;
         AcademicYearsBox.Text = sc.AcademicYears;
-        MajorNameBox.Text = sc.MajorName;
         DecisionNoBox.Text = sc.DecisionNumber;
         DecisionDateBox.Text = sc.DecisionDate;
         HomeroomBox.Text = sc.HomeroomTeacher;
@@ -78,13 +79,56 @@ public partial class StudentsProfilePage : UserControl
 
         var list = query.ToList();
         if (StudentsGrid is not null)
+        {
+            CommitPendingGridEdits();
             StudentsGrid.ItemsSource = list;
+        }
 
         if (ClassQuickBadge is not null)
             ClassQuickBadge.Text = $"— {sc.Name} (Hiển thị: {list.Count}/{sc.Students.Count} HV)";
     }
 
+    private void CommitPendingGridEdits()
+    {
+        if (StudentsGrid is null) return;
+        try
+        {
+            StudentsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            StudentsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        }
+        catch
+        {
+            try { StudentsGrid.CancelEdit(DataGridEditingUnit.Row); } catch { }
+        }
+    }
+
+    private void OnStudentsGridPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        CommitPendingGridEdits();
+        var dep = e.OriginalSource as DependencyObject;
+        while (dep is not null && dep is not DataGridRow)
+            dep = VisualTreeHelper.GetParent(dep);
+
+        if (dep is DataGridRow row && !row.IsSelected)
+        {
+            StudentsGrid.SelectedItem = row.Item;
+            row.IsSelected = true;
+        }
+    }
+
     private void OnFilterChanged(object sender, EventArgs e) => ApplyFilter();
+
+    private void OnBulkUpdateCohortsClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new BulkCohortYearsDialog(_shell)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            LoadClassData();
+        }
+    }
 
     private void OnClassMetaChanged(object sender, RoutedEventArgs e)
     {
@@ -94,7 +138,6 @@ public partial class StudentsProfilePage : UserControl
         sc.ClassCode = ClassCodeBox.Text.Trim();
         sc.CohortLabel = CohortCatalogHelper.NormalizeCohortLabel(CohortLabelBox.Text.Trim());
         sc.AcademicYears = AcademicYearsBox.Text.Trim();
-        sc.MajorName = MajorNameBox.Text.Trim();
         sc.DecisionNumber = DecisionNoBox.Text.Trim();
         sc.DecisionDate = DecisionDateBox.Text.Trim();
         sc.HomeroomTeacher = HomeroomBox.Text.Trim();
@@ -152,22 +195,27 @@ public partial class StudentsProfilePage : UserControl
 
     private void UpdateSelectedDropout(string dropoutChoice)
     {
+        CommitPendingGridEdits();
         var targets = GetTargetStudents();
+        if (targets.Count == 0) return;
         foreach (var s in targets) s.DropoutDisplayChoice = dropoutChoice;
-        _shell.SaveWorkspace();
+        _shell.SaveWorkspaceQuiet();
         ApplyFilter();
     }
 
     private void UpdateSelectedStatus(string status)
     {
+        CommitPendingGridEdits();
         var targets = GetTargetStudents();
+        if (targets.Count == 0) return;
         foreach (var s in targets) s.Status = status;
-        _shell.SaveWorkspace();
+        _shell.SaveWorkspaceQuiet();
         ApplyFilter();
     }
 
     private void OnDeleteSelectedStudentClick(object sender, RoutedEventArgs e)
     {
+        CommitPendingGridEdits();
         if (_shell.SelectedClass is null) return;
         var targets = GetTargetStudents();
         if (targets.Count == 0) return;

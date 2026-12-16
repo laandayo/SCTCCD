@@ -623,6 +623,8 @@ public class CoreBusinessAndUpdateTests
         Assert.Contains("dbo.Subjects", sql);
         Assert.Contains("dbo.StudentGrades", sql);
         Assert.Contains("dbo.CustomTemplates", sql);
+        Assert.Contains("dbo.SubjectCatalog", sql);
+        Assert.Contains("dbo.CohortAcademicYears", sql);
         Assert.Contains("dbo.AppSyncLogs", sql);
         Assert.Contains("dbo.vw_ClassOverview", sql);
         Assert.Contains("dbo.vw_StudentGradesDetail", sql);
@@ -1031,6 +1033,10 @@ public class CoreBusinessAndUpdateTests
         Assert.Single(ws.Classes);
         Assert.Equal("Khóa 28", ws.Classes[0].CohortLabel);
         Assert.Equal("2024 - 2026", ws.Classes[0].AcademicYears);
+
+        // 4. Lớp tạo mới không còn gán cứng MajorName = "Kỹ thuật chế biến món ăn"
+        var blankClass = new SchoolClass();
+        Assert.Equal(string.Empty, blankClass.MajorName);
     }
 
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler

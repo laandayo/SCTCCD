@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Quản Lý Khóa Học &amp; Cập Nhật Hàng Loạt Niên Khóa"
         Icon="pack://application:,,,/Assets/icon.ico"
-        Width="860"
-        Height="580"
+        Width="900"
+        Height="620"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource AppBackgroundBrush}"
@@ -19,28 +19,56 @@
         <StackPanel Grid.Row="0" Margin="0,0,0,10">
             <TextBlock Text="🗓️ Tự Nhận Diện Khóa Từ Tên Lớp &amp; Sửa Hàng Loạt Niên Khóa"
                        FontSize="16" FontWeight="Bold" />
-            <TextBlock Text="Phần mềm tự động trích xuất thông tin Khóa (ví dụ '... khóa 28', '... khoá 28') ở cuối tên lớp để gán đúng Niên khóa (ví dụ Khóa 28 → 2024 - 2026) và áp dụng hàng loạt cho toàn bộ các lớp."
+            <TextBlock Text="Cập nhật đồng loạt Niên khóa cho tất cả các lớp thuộc cùng một Khóa (ví dụ toàn bộ lớp Khóa 28 → 2024 - 2026) và đồng bộ thẳng lên cơ sở dữ liệu SQL Server."
                        FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
         </StackPanel>
 
         <TabControl Grid.Row="1" Margin="0,0,0,12">
-            <!-- TAB 1: BẢNG CẤU HÌNH KHÓA -> NIÊN KHÓA -->
-            <TabItem Header="1. Cấu Hình Niên Khóa Theo Khóa (Áp Dụng Hàng Loạt)">
+            <!-- TAB 1: ÁP DỤNG NHANH & CẤU HÌNH THEO KHÓA -->
+            <TabItem Header="1. Cập Nhật Hàng Loạt Theo Khóa (K28, K29...)">
                 <Grid Margin="10">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <Border Grid.Row="0" Margin="0,0,0,10">
+                    <!-- Khung cập nhật nhanh cho 1 khóa bất kỳ -->
+                    <Border Grid.Row="0"
+                            Background="{DynamicResource AccentSubtleBrush}"
+                            BorderBrush="{DynamicResource AccentBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,10"
+                            Margin="0,0,0,10">
                         <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="✨ Tự Nhận Diện Từ Tên Lớp &amp; Áp Dụng Hàng Loạt"
+                            <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                                <TextBlock Text="Chọn Khóa:" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <ComboBox x:Name="QuickCohortCombo" Width="135" SelectionChanged="OnQuickCohortChanged" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                                <TextBlock Text="Niên khóa mới:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBox x:Name="QuickYearsBox" Width="140" ToolTip="Ví dụ: 2024 - 2026" />
+                            </StackPanel>
+                            <Button x:Name="QuickApplyBtn"
+                                    Content="⚡ Cập Nhật Toàn Bộ Lớp Thuộc Khóa Này"
                                     Style="{StaticResource PrimaryButtonStyle}"
-                                    ToolTip="Tự động quét toàn bộ lớp hiện có, nhận diện Khóa từ tên lớp (khóa 28, khóa 29...) và cập nhật Niên khóa theo bảng dưới đây"
+                                    ToolTip="Tự quét toàn bộ các lớp thuộc Khóa vừa chọn, gán Niên khóa mới và lưu vào Database ngay lập tức"
+                                    Margin="0,0,0,6"
+                                    Click="OnQuickApplySingleCohortClick" />
+                        </WrapPanel>
+                    </Border>
+
+                    <!-- Thanh nút Bulk toàn bộ các khóa -->
+                    <Border Grid.Row="1" Margin="0,0,0,10">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="AutoDetectBulkBtn"
+                                    Content="✨ Tự Nhận Diện Tất Cả Khóa Từ Tên Lớp &amp; Đồng Bộ"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    ToolTip="Tự động quét tên toàn bộ các lớp đang có (khóa 28, khóa 29...), gán Niên khóa theo bảng dưới và đẩy thẳng vào Database"
                                     Margin="0,0,8,6"
                                     Click="OnAutoDetectAndApplyBulkClick" />
                             <Button Content="➕ Thêm Khóa Mới"
-                                    ToolTip="Thêm một dòng Khóa - Niên khóa mới (ví dụ Khóa 31 -> 2027 - 2029)"
                                     Margin="0,0,8,6"
                                     Click="OnAddCohortRuleClick" />
                             <Button Content="🗑️ Xóa Dòng Khóa"
@@ -51,12 +79,12 @@
                     </Border>
 
                     <DataGrid x:Name="CohortMapGrid"
-                              Grid.Row="1"
+                              Grid.Row="2"
                               AutoGenerateColumns="False"
                               CanUserAddRows="False">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Tên Khóa (VD: Khóa 28)" Binding="{Binding CohortLabel, UpdateSourceTrigger=PropertyChanged}" Width="180" FontWeight="Bold" />
-                            <DataGridTextColumn Header="Niên khóa tương ứng (VD: 2024 - 2026)" Binding="{Binding AcademicYears, UpdateSourceTrigger=PropertyChanged}" Width="240" FontWeight="SemiBold" />
+                            <DataGridTextColumn Header="Niên khóa tương ứng (VD: 2024 - 2026)" Binding="{Binding AcademicYears, UpdateSourceTrigger=PropertyChanged}" Width="250" FontWeight="SemiBold" />
                             <DataGridTextColumn Header="Số lớp đang thuộc khóa này" Binding="{Binding ClassCount}" Width="190" IsReadOnly="True" />
                         </DataGrid.Columns>
                     </DataGrid>
@@ -72,7 +100,7 @@
                     </Grid.RowDefinitions>
 
                     <TextBlock Grid.Row="0"
-                               Text="Bạn có thể sửa trực tiếp cột 'Khóa' hoặc 'Niên khóa' cho từng lớp bên dưới (nếu cần ngoại lệ riêng)."
+                               Text="Bạn có thể sửa trực tiếp cột 'Khóa' hoặc 'Niên khóa' cho từng lớp bên dưới rồi bấm Lưu Cấu Hình &amp; Đồng Bộ."
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                FontSize="12"
                                Margin="0,0,0,8" />
@@ -94,7 +122,8 @@
         </TabControl>
 
         <WrapPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button Content="💾 Lưu Cấu Hình &amp; Áp Dụng"
+            <Button x:Name="SaveApplyBtn"
+                    Content="💾 Lưu Cấu Hình &amp; Đồng Bộ Database"
                     Style="{StaticResource PrimaryButtonStyle}"
                     Margin="0,0,8,0"
                     Click="OnSaveAndApplyClick" />

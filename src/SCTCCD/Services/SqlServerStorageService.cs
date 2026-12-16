@@ -714,6 +714,99 @@ public sealed class SqlServerStorageService
         }
     }
 
+    public async Task<int> BulkUpdateClassCohortsInSqlAsync(
+        IReadOnlyList<SchoolClass> classes,
+        IDictionary<string, string> cohortMap,
+        AppSettings cfg,
+        string? runtimePassword = null,
+        CancellationToken ct = default)
+    {
+        var connStr = BuildConnectionString(cfg, runtimePassword);
+        await using var conn = new SqlConnection(connStr);
+        await conn.OpenAsync(ct);
+
+        await EnsureSchemaReadyAsync(conn, ct);
+
+        await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
+        int affected = 0;
+        try
+        {
+            // 1. Lưu bảng quy ước Khóa -> Niên khóa vào dbo.CohortAcademicYears
+            await using (var delMap = new SqlCommand("DELETE FROM dbo.CohortAcademicYears", conn, tx))
+                await delMap.ExecuteNonQueryAsync(ct);
+
+            foreach (var kv in cohortMap)
+            {
+                if (string.IsNullOrWhiteSpace(kv.Key) || string.IsNullOrWhiteSpace(kv.Value))
+                    continue;
+                await using var insMap = new SqlCommand(
+                    "INSERT INTO dbo.CohortAcademicYears (CohortLabel, AcademicYears, UpdatedAtUtc) VALUES (@Label, @Years, SYSUTCDATETIME())",
+                    conn, tx);
+                AddStr(insMap, "@Label", CohortCatalogHelper.NormalizeCohortLabel(kv.Key));
+                AddStr(insMap, "@Years", kv.Value.Trim());
+                await insMap.ExecuteNonQueryAsync(ct);
+            }
+
+            // 2. Cập nhật CohortLabel & AcademicYears trực tiếp cho các lớp đã có trong dbo.SchoolClasses
+            foreach (var sc in classes)
+            {
+                if (string.IsNullOrWhiteSpace(sc.Id)) continue;
+                await using var updCmd = new SqlCommand("""
+                    UPDATE dbo.SchoolClasses
+                    SET CohortLabel = @CohortLabel,
+                        AcademicYears = @AcademicYears,
+                        UpdatedAtUtc = SYSUTCDATETIME()
+                    WHERE Id = @Id
+                    """, conn, tx);
+                AddStr(updCmd, "@Id", sc.Id);
+                AddStr(updCmd, "@CohortLabel", sc.CohortLabel);
+                AddStr(updCmd, "@AcademicYears", sc.AcademicYears);
+                int rows = await updCmd.ExecuteNonQueryAsync(ct);
+                if (rows > 0)
+                {
+                    affected += rows;
+                    sc.SqlRowVersion = await ReadClassRowVersionAsync(conn, tx, sc.Id, ct);
+                    sc.IsDirtyForSql = false;
+                }
+            }
+
+            await WriteSyncLogAsync(conn, tx, "BULK_UPDATE_COHORT",
+                $"Đã cập nhật hàng loạt Khóa & Niên khóa cho {affected} lớp học và {cohortMap.Count} quy tắc Khóa.",
+                ct);
+            await tx.CommitAsync(ct);
+            return affected;
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+    }
+
+    public async Task<Dictionary<string, string>> LoadCohortYearMapAsync(
+        AppSettings cfg,
+        string? runtimePassword = null,
+        CancellationToken ct = default)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var connStr = BuildConnectionString(cfg, runtimePassword);
+        await using var conn = new SqlConnection(connStr);
+        await conn.OpenAsync(ct);
+
+        await EnsureSchemaReadyAsync(conn, ct);
+
+        await using var cmd = new SqlCommand("SELECT CohortLabel, AcademicYears FROM dbo.CohortAcademicYears", conn);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+        {
+            var label = GetStr(r, 0);
+            var years = GetStr(r, 1);
+            if (!string.IsNullOrWhiteSpace(label) && !string.IsNullOrWhiteSpace(years))
+                result[CohortCatalogHelper.NormalizeCohortLabel(label)] = years.Trim();
+        }
+        return result;
+    }
+
     public async Task<List<CrossSchoolGradeRow>> QueryCrossSchoolGradesAsync(
         AppSettings cfg,
         CrossSchoolGradeSearchFilter filter,
@@ -1119,6 +1212,15 @@ public sealed class SqlServerStorageService
                 );
                 CREATE INDEX IX_SubjectCatalog_SubjectCode ON dbo.SubjectCatalog (SubjectCode);
                 CREATE INDEX IX_SubjectCatalog_Name ON dbo.SubjectCatalog (Name);
+            END
+            IF OBJECT_ID(N'dbo.CohortAcademicYears', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.CohortAcademicYears
+                (
+                    CohortLabel   NVARCHAR(100) NOT NULL CONSTRAINT PK_CohortAcademicYears PRIMARY KEY,
+                    AcademicYears NVARCHAR(100) NOT NULL,
+                    UpdatedAtUtc  DATETIME2     NOT NULL CONSTRAINT DF_CohortAcademicYears_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+                );
             END
             """, conn);
         await rvCmd.ExecuteNonQueryAsync(ct);

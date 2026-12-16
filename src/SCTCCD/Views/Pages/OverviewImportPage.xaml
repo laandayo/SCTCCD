@@ -179,11 +179,10 @@
                               Margin="0,0,0,12">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Tên Lớp Học" Binding="{Binding Name}" Width="2*" />
-                            <DataGridTextColumn Header="Khóa" Binding="{Binding CohortLabel}" Width="95" />
-                            <DataGridTextColumn Header="Niên Khóa" Binding="{Binding AcademicYears}" Width="115" />
-                            <DataGridTextColumn Header="Ngành Đào Tạo" Binding="{Binding MajorName}" Width="1.3*" />
-                            <DataGridTextColumn Header="Sĩ Số HS" Binding="{Binding StudentCount}" Width="85" />
-                            <DataGridTextColumn Header="Số Môn Học" Binding="{Binding SubjectCount}" Width="95" />
+                            <DataGridTextColumn Header="Khóa" Binding="{Binding CohortLabel}" Width="105" />
+                            <DataGridTextColumn Header="Niên Khóa" Binding="{Binding AcademicYears}" Width="125" />
+                            <DataGridTextColumn Header="Sĩ Số HS" Binding="{Binding StudentCount}" Width="95" />
+                            <DataGridTextColumn Header="Số Môn Học" Binding="{Binding SubjectCount}" Width="105" />
                         </DataGrid.Columns>
                     </DataGrid>
 

@@ -13,6 +13,16 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        DispatcherUnhandledException += (_, args) =>
+        {
+            MessageBox.Show(
+                $"Đã xảy ra sự cố thao tác giao diện:\n{args.Exception.Message}",
+                AppMetadata.AppName,
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            args.Handled = true;
+        };
+
         var settingsService = new AppSettingsService();
         var settings = settingsService.Load();
         ThemeManager.ApplyTheme(settings.Theme);

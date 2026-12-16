@@ -67,17 +67,12 @@ public partial class OverviewImportPage : UserControl
         }
     }
 
-    private void OnAutoFixCohortsBulkClick(object sender, RoutedEventArgs e)
+    private async void OnAutoFixCohortsBulkClick(object sender, RoutedEventArgs e)
     {
         var map = _shell.SettingsService.Current.CohortAcademicYearMap;
-        int updated = CohortCatalogHelper.BulkApplyCohortAndYears(_shell.Workspace.Classes, map, detectFromNameFirst: true);
-        _shell.SaveWorkspace(allClassesDirty: true);
+        var (_, _, msg) = await _shell.BulkUpdateCohortYearsAsync(map, detectFromNameFirst: true);
         RefreshStats();
-        MessageBox.Show(
-            $"Đã tự động quét tên lớp và cập nhật hàng loạt Khóa / Niên khóa cho {updated}/{_shell.Workspace.Classes.Count} lớp!",
-            "Nhận diện Khóa & Niên khóa",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+        MessageBox.Show(msg, "Nhận diện Khóa & Niên khóa", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OnOpenBulkCohortDialogClick(object sender, RoutedEventArgs e)

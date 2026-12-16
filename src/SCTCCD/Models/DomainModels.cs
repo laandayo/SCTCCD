@@ -275,7 +275,7 @@ public sealed class SchoolClass
     public string ClassCode { get; set; } = string.Empty;
     public string CohortLabel { get; set; } = string.Empty;     // Ví dụ: Khóa 28, Khóa 29
     public string AcademicYears { get; set; } = "2025 - 2027";  // Khóa học: 2025 - 2027
-    public string MajorName { get; set; } = "Kỹ thuật chế biến món ăn";
+    public string MajorName { get; set; } = string.Empty;
     public string EducationLevel { get; set; } = "Trung cấp";
     public string DecisionNumber { get; set; } = "     /QĐ-CĐCNN";
     public string DecisionDate { get; set; } = "05/08/2025";
