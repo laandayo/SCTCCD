@@ -50,12 +50,12 @@ public static class BuiltInReportEngine
     /// <summary>
     /// Màu nền vàng nhạt để đánh dấu học viên bị Flag nghỉ học khi xuất Bảng tổng hợp kỳ (nếu người dùng chọn giữ lại thay vì ẩn).
     /// </summary>
-    public static readonly XLColor DroppedStudentHighlightFill = XLColor.FromHtml("#FEF9C3");
+    public static readonly XLColor DroppedStudentHighlightFill = XLColor.FromHtml("#fff263");
 
     /// <summary>
     /// Màu nền xám nhạt để tô nổi bật các ô điểm có giá trị bằng 0 khi xuất Excel.
     /// </summary>
-    public static readonly XLColor ZeroScoreHighlightFill = XLColor.FromHtml("#E5E7EB");
+    public static readonly XLColor ZeroScoreHighlightFill = XLColor.FromHtml("#616161");
 
     public static IReadOnlyList<BuiltInTemplateDescriptor> Catalog { get; } =
     [

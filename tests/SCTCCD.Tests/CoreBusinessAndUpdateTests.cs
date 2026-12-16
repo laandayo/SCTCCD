@@ -851,7 +851,7 @@ public class CoreBusinessAndUpdateTests
             // Điểm TBC kỳ của SV01 (row 12) = 8.0, của SV02 (row 13) = 0.0
             Assert.Equal(8.0, ws1.Cell(12, 17).GetDouble());
             Assert.Equal(0.0, ws1.Cell(13, 17).GetDouble());
-            // Ô điểm = 0 của SV01 ở môn 2 (KT cột 12, Đ.MH L1 cột 15) được tô nền xám nhạt #E5E7EB
+            // Ô điểm = 0 của SV01 ở môn 2 (KT cột 12, Đ.MH L1 cột 15) được tô nền xám nhạt #646464
             Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, ws1.Cell(12, 12).Style.Fill.BackgroundColor);
             Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, ws1.Cell(12, 15).Style.Fill.BackgroundColor);
             Assert.NotEqual(BuiltInReportEngine.ZeroScoreHighlightFill, ws1.Cell(12, 7).Style.Fill.BackgroundColor);
