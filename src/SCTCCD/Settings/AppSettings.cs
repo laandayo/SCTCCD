@@ -33,4 +33,7 @@ public sealed class AppSettings
     public string SqlUsername { get; set; } = string.Empty;
     public bool SqlTrustServerCertificate { get; set; } = true;
     public int SqlConnectionTimeoutSeconds { get; set; } = 10;
+
+    // Bảng ánh xạ Khóa -> Niên khóa mặc định (cho phép người dùng chỉnh sửa & áp dụng hàng loạt)
+    public Dictionary<string, string> CohortAcademicYearMap { get; set; } = Models.CohortCatalogHelper.CreateDefaultCohortYearMap();
 }

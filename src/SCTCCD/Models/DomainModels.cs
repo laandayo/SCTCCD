@@ -1,5 +1,8 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SCTCCD.Models;
 
@@ -103,6 +106,139 @@ public static class SemesterCatalog
         int nB = GetSemesterNumber(semB);
         if (nA > 0 && nB > 0) return nA == nB;
         return string.Equals(semA?.Trim(), semB?.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+public static partial class CohortCatalogHelper
+{
+    [GeneratedRegex(@"(?:^|[\s_\-,])(?:khoa)\s*(\d{1,3})\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WordKhoaRegex();
+
+    [GeneratedRegex(@"k(\d{1,3})(?=[a-z]|\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ShortKRegex();
+
+    public static Dictionary<string, string> CreateDefaultCohortYearMap() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Khóa 26"] = "2022 - 2024",
+        ["Khóa 27"] = "2023 - 2025",
+        ["Khóa 28"] = "2024 - 2026",
+        ["Khóa 29"] = "2025 - 2027",
+        ["Khóa 30"] = "2026 - 2028"
+    };
+
+    public static string ExtractCohortLabel(string? classNameOrCode)
+    {
+        if (string.IsNullOrWhiteSpace(classNameOrCode))
+            return string.Empty;
+
+        var folded = FoldBasicAscii(classNameOrCode);
+        var m = WordKhoaRegex().Match(folded);
+        if (m.Success)
+            return FormatCohortNumber(m.Groups[1].Value);
+
+        var mk = ShortKRegex().Match(folded);
+        if (mk.Success)
+            return FormatCohortNumber(mk.Groups[1].Value);
+
+        return string.Empty;
+    }
+
+    public static string NormalizeCohortLabel(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var extracted = ExtractCohortLabel(raw);
+        if (!string.IsNullOrWhiteSpace(extracted))
+            return extracted;
+
+        var digits = new string(raw.Where(char.IsDigit).ToArray());
+        return digits.Length > 0 ? FormatCohortNumber(digits) : raw.Trim();
+    }
+
+    public static string ResolveAcademicYearsForCohort(string? cohortLabel, IDictionary<string, string>? customMap = null)
+    {
+        var norm = NormalizeCohortLabel(cohortLabel);
+        if (string.IsNullOrWhiteSpace(norm))
+            return "2025 - 2027";
+
+        if (customMap is not null)
+        {
+            foreach (var kv in customMap)
+            {
+                if (string.Equals(NormalizeCohortLabel(kv.Key), norm, StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(kv.Value))
+                {
+                    return kv.Value.Trim();
+                }
+            }
+        }
+
+        var digits = new string(norm.Where(char.IsDigit).ToArray());
+        if (int.TryParse(digits, out int num) && num >= 10 && num <= 99)
+        {
+            int startYear = 1996 + num; // Khóa 28 -> 2024 - 2026, Khóa 29 -> 2025 - 2027
+            return $"{startYear} - {startYear + 2}";
+        }
+
+        return "2025 - 2027";
+    }
+
+    public static int BulkApplyCohortAndYears(
+        IEnumerable<SchoolClass> classes,
+        IDictionary<string, string>? customMap = null,
+        bool detectFromNameFirst = true)
+    {
+        int updated = 0;
+        foreach (var sc in classes)
+        {
+            string prevCohort = sc.CohortLabel;
+            string prevYears = sc.AcademicYears;
+
+            string detected = ExtractCohortLabel(sc.Name);
+            if (string.IsNullOrWhiteSpace(detected))
+                detected = ExtractCohortLabel(sc.ClassCode);
+
+            if (detectFromNameFirst && !string.IsNullOrWhiteSpace(detected))
+                sc.CohortLabel = detected;
+            else if (string.IsNullOrWhiteSpace(sc.CohortLabel) && !string.IsNullOrWhiteSpace(detected))
+                sc.CohortLabel = detected;
+            else
+                sc.CohortLabel = NormalizeCohortLabel(sc.CohortLabel);
+
+            if (!string.IsNullOrWhiteSpace(sc.CohortLabel))
+            {
+                sc.AcademicYears = ResolveAcademicYearsForCohort(sc.CohortLabel, customMap);
+            }
+
+            if (!string.Equals(prevCohort, sc.CohortLabel, StringComparison.Ordinal) ||
+                !string.Equals(prevYears, sc.AcademicYears, StringComparison.Ordinal))
+            {
+                sc.IsDirtyForSql = true;
+                sc.LastModifiedUtc = DateTime.UtcNow;
+                updated++;
+            }
+        }
+        return updated;
+    }
+
+    private static string FormatCohortNumber(string rawDigits)
+    {
+        if (!int.TryParse(rawDigits, out int num) || num <= 0)
+            return string.Empty;
+        return rawDigits.StartsWith('0') && num < 10
+            ? $"Khóa {num:D2}"
+            : $"Khóa {num}";
+    }
+
+    private static string FoldBasicAscii(string input)
+    {
+        var decomposed = input.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(decomposed.Length);
+        foreach (var ch in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
+                sb.Append(ch == 'đ' ? 'd' : (ch == 'Đ' ? 'D' : ch));
+        }
+        return sb.ToString().Normalize(NormalizationForm.FormC);
     }
 }
 

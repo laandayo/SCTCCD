@@ -989,6 +989,50 @@ public class CoreBusinessAndUpdateTests
         }
     }
 
+    [Fact]
+    public void CohortCatalog_ExtractsKhoaFromClassNameAndBulkUpdatesAcademicYears()
+    {
+        // 1. Nhận diện Khóa từ nhiều cách viết tiếng Việt (khóa 28, khoá 28, K28...)
+        Assert.Equal("Khóa 28", CohortCatalogHelper.ExtractCohortLabel("Trung cấp Điện công nghiệp và dân dụng D khóa 28"));
+        Assert.Equal("Khóa 28", CohortCatalogHelper.ExtractCohortLabel("Trung cấp Điện công nghiệp và dân dụng D khoá 28"));
+        Assert.Equal("Khóa 29", CohortCatalogHelper.ExtractCohortLabel("Chế biến món ăn B K29"));
+        Assert.Equal("Khóa 28", CohortCatalogHelper.ExtractCohortLabel("TCTHUDAK28"));
+
+        Assert.Equal("2024 - 2026", CohortCatalogHelper.ResolveAcademicYearsForCohort("Khóa 28"));
+        Assert.Equal("2025 - 2027", CohortCatalogHelper.ResolveAcademicYearsForCohort("Khóa 29"));
+
+        // 2. Sửa hàng loạt các lớp hiện có đang bị gán sai niên khóa
+        var classes = new List<SchoolClass>
+        {
+            new() { Name = "Trung cấp Điện công nghiệp và dân dụng D khoá 28", AcademicYears = "2025 - 2027" },
+            new() { Name = "Trung cấp Tin học ứng dụng A khóa 28", AcademicYears = "2025 - 2027" },
+            new() { Name = "Trung cấp Chế biến món ăn B khóa 29", AcademicYears = "2020 - 2022" }
+        };
+
+        var customMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Khóa 28"] = "2024 - 2026",
+            ["Khóa 29"] = "2025 - 2027"
+        };
+
+        int updated = CohortCatalogHelper.BulkApplyCohortAndYears(classes, customMap, detectFromNameFirst: true);
+        Assert.Equal(3, updated);
+        Assert.Equal("Khóa 28", classes[0].CohortLabel);
+        Assert.Equal("2024 - 2026", classes[0].AcademicYears);
+        Assert.Equal("Khóa 28", classes[1].CohortLabel);
+        Assert.Equal("2024 - 2026", classes[1].AcademicYears);
+        Assert.Equal("Khóa 29", classes[2].CohortLabel);
+        Assert.Equal("2025 - 2027", classes[2].AcademicYears);
+
+        // 3. Khi import Danh sách học viên, tự động nhận diện Khóa 28 -> 2024 - 2026
+        var ws = new CohortWorkspace();
+        var importer = new ExcelImportService();
+        importer.ImportCsvText(ws, SampleDataSeeder.SampleStudentRosterTinHocK28ACsv, "RosterK28");
+        Assert.Single(ws.Classes);
+        Assert.Equal("Khóa 28", ws.Classes[0].CohortLabel);
+        Assert.Equal("2024 - 2026", ws.Classes[0].AcademicYears);
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

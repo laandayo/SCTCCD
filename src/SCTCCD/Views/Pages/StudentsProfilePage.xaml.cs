@@ -37,6 +37,7 @@ public partial class StudentsProfilePage : UserControl
 
         ClassNameBox.Text = sc.Name;
         ClassCodeBox.Text = sc.ClassCode;
+        CohortLabelBox.Text = sc.CohortLabel;
         AcademicYearsBox.Text = sc.AcademicYears;
         MajorNameBox.Text = sc.MajorName;
         DecisionNoBox.Text = sc.DecisionNumber;
@@ -91,6 +92,7 @@ public partial class StudentsProfilePage : UserControl
         var sc = _shell.SelectedClass;
         sc.Name = ClassNameBox.Text.Trim();
         sc.ClassCode = ClassCodeBox.Text.Trim();
+        sc.CohortLabel = CohortCatalogHelper.NormalizeCohortLabel(CohortLabelBox.Text.Trim());
         sc.AcademicYears = AcademicYearsBox.Text.Trim();
         sc.MajorName = MajorNameBox.Text.Trim();
         sc.DecisionNumber = DecisionNoBox.Text.Trim();

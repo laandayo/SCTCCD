@@ -118,7 +118,10 @@ public sealed class ExcelImportService
         Action<int, int, string, ImportSummaryResult>? perFileProgress = null,
         bool forceTargetSemester = false,
         IReadOnlyDictionary<string, string>? subjectNameOverrides = null,
-        IReadOnlyDictionary<string, SubjectImportOverride>? subjectMetadataOverrides = null)
+        IReadOnlyDictionary<string, SubjectImportOverride>? subjectMetadataOverrides = null,
+        string? overrideCohortLabel = null,
+        string? overrideAcademicYears = null,
+        IDictionary<string, string>? cohortYearMap = null)
     {
         var expanded = ExpandPathsToExcelFiles(filePaths);
         var totalResult = new ImportSummaryResult();
@@ -158,7 +161,10 @@ public sealed class ExcelImportService
                         singleResult,
                         targetSemester,
                         forceTargetSemester,
-                        perSheetOverride);
+                        perSheetOverride,
+                        overrideCohortLabel,
+                        overrideAcademicYears,
+                        cohortYearMap);
                 }
 
                 if (singleResult.ImportedStudents == 0 && singleResult.UpdatedStudents == 0 && singleResult.ImportedGradeRecords == 0)
@@ -310,7 +316,10 @@ public sealed class ExcelImportService
         ImportSummaryResult summary,
         string? targetSemester,
         bool forceTargetSemester,
-        SubjectImportOverride? subjectMetaOverride)
+        SubjectImportOverride? subjectMetaOverride,
+        string? overrideCohortLabel = null,
+        string? overrideAcademicYears = null,
+        IDictionary<string, string>? cohortYearMap = null)
     {
         if (rows.Count < 2) return;
 
@@ -321,7 +330,7 @@ public sealed class ExcelImportService
             r.Any(c => c.Equals("TBKT", StringComparison.OrdinalIgnoreCase)));
         if (newGradeHeaderIdx >= 0)
         {
-            Import30ColSubjectGradeSheet(workspace, rows, newGradeHeaderIdx, fileName, sheetName, totalSheetsInFile, summary, targetSemester, forceTargetSemester, subjectMetaOverride);
+            Import30ColSubjectGradeSheet(workspace, rows, newGradeHeaderIdx, fileName, sheetName, totalSheetsInFile, summary, targetSemester, forceTargetSemester, subjectMetaOverride, cohortYearMap);
             return;
         }
 
@@ -354,7 +363,7 @@ public sealed class ExcelImportService
             r.Any(c => c.Contains("Hộ khẩu", StringComparison.OrdinalIgnoreCase)));
         if (studentHeaderIdx >= 0)
         {
-            ImportStudentListProfiles(workspace, rows, studentHeaderIdx, fileName, sheetName, summary);
+            ImportStudentListProfiles(workspace, rows, studentHeaderIdx, fileName, sheetName, summary, overrideCohortLabel, overrideAcademicYears, cohortYearMap);
             return;
         }
 
@@ -375,7 +384,8 @@ public sealed class ExcelImportService
         ImportSummaryResult summary,
         string? targetSemester,
         bool forceTargetSemester,
-        SubjectImportOverride? subjectMetaOverride)
+        SubjectImportOverride? subjectMetaOverride,
+        IDictionary<string, string>? cohortYearMap = null)
     {
         // Phân tích dòng tiêu đề: "BẢNG ĐIỂM MÔN D-HQTCSDLACES-HQT CSDL ACCESS _ LỚP TCTHUDAK28 _ NIÊN HỌC 2025 - 2026 _ HỌC KÌ 1"
         string bannerLine = FindBannerLine(rows, headerIdx, "BẢNG ĐIỂM MÔN");
@@ -406,7 +416,7 @@ public sealed class ExcelImportService
                 studentCodesInSheet.Add(code);
         }
 
-        var schoolClass = ResolveClassSmart(workspace, classShortCode, studentCodesInSheet, fallbackFileName);
+        var schoolClass = ResolveClassSmart(workspace, classShortCode, studentCodesInSheet, fallbackFileName, cohortYearMap);
         if (!string.IsNullOrWhiteSpace(classShortCode) && string.IsNullOrWhiteSpace(schoolClass.ClassCode))
             schoolClass.ClassCode = classShortCode;
         if (!string.IsNullOrWhiteSpace(academicYear) && string.IsNullOrWhiteSpace(schoolClass.AcademicYears))
@@ -761,7 +771,10 @@ public sealed class ExcelImportService
         int headerIdx,
         string fileName,
         string sheetName,
-        ImportSummaryResult summary)
+        ImportSummaryResult summary,
+        string? overrideCohortLabel = null,
+        string? overrideAcademicYears = null,
+        IDictionary<string, string>? cohortYearMap = null)
     {
         string? headerClassName = ExtractPrefixedValue(rows, headerIdx, "LỚP:")
                                   ?? ExtractPrefixedValue(rows, headerIdx, "Lớp:");
@@ -784,7 +797,7 @@ public sealed class ExcelImportService
                 ? rowClassName
                 : (!string.IsNullOrWhiteSpace(headerClassName) ? headerClassName : InferClassFromStudentCode(code, fileName));
 
-            var schoolClass = ResolveClassSmart(workspace, resolvedClassLabel, [code], fileName);
+            var schoolClass = ResolveClassSmart(workspace, resolvedClassLabel, [code], fileName, cohortYearMap);
 
             // Nếu trước đó nạp Danh sách điểm trước (tên lớp đang là mã ngắn TCTHUDAK28), nay nạp Danh sách học viên có tên đầy đủ thì nâng cấp tên lớp!
             if (!string.IsNullOrWhiteSpace(rowClassName) && rowClassName.Contains(' ') && !schoolClass.Name.Contains(' '))
@@ -792,7 +805,19 @@ public sealed class ExcelImportService
                 if (string.IsNullOrWhiteSpace(schoolClass.ClassCode))
                     schoolClass.ClassCode = schoolClass.Name;
                 schoolClass.Name = rowClassName.Trim();
-                InferMajorFromClassName(schoolClass);
+                InferMajorFromClassName(schoolClass, cohortYearMap);
+            }
+
+            if (!string.IsNullOrWhiteSpace(overrideCohortLabel))
+            {
+                schoolClass.CohortLabel = CohortCatalogHelper.NormalizeCohortLabel(overrideCohortLabel);
+                schoolClass.AcademicYears = !string.IsNullOrWhiteSpace(overrideAcademicYears)
+                    ? overrideAcademicYears.Trim()
+                    : CohortCatalogHelper.ResolveAcademicYearsForCohort(schoolClass.CohortLabel, cohortYearMap);
+            }
+            else if (!string.IsNullOrWhiteSpace(overrideAcademicYears))
+            {
+                schoolClass.AcademicYears = overrideAcademicYears.Trim();
             }
 
             var existing = schoolClass.Students.FirstOrDefault(s => s.StudentCode.Equals(code, StringComparison.OrdinalIgnoreCase));
@@ -1402,7 +1427,8 @@ public sealed class ExcelImportService
         CohortWorkspace ws,
         string? classLabelOrCode,
         IReadOnlyCollection<string> studentCodesInSheet,
-        string fallbackName)
+        string fallbackName,
+        IDictionary<string, string>? cohortYearMap = null)
     {
         // 1. Ưu tiên tuyệt đối ghép theo Mã SV trùng khớp (ví dụ TC04K28A01 có trong cả Mẫu 1 "Trung cấp Tin học ứng dụng A khóa 28" và Mẫu 2 "TCTHUDAK28")
         if (studentCodesInSheet.Count > 0)
@@ -1438,22 +1464,32 @@ public sealed class ExcelImportService
             Name = clean,
             ClassCode = clean.Contains(' ') ? cleanAcronym : clean
         };
-        InferMajorFromClassName(created);
+        InferMajorFromClassName(created, cohortYearMap);
         ws.Classes.Add(created);
         return created;
     }
 
-    private static void InferMajorFromClassName(SchoolClass sc)
+    private static void InferMajorFromClassName(SchoolClass sc, IDictionary<string, string>? cohortYearMap = null)
     {
         var n = sc.Name;
         if (n.Contains("Tin học ứng dụng", StringComparison.OrdinalIgnoreCase))
             sc.MajorName = "Tin học ứng dụng";
         else if (n.Contains("chế biến món ăn", StringComparison.OrdinalIgnoreCase))
             sc.MajorName = "Kỹ thuật chế biến món ăn";
+        else if (n.Contains("Điện công nghiệp", StringComparison.OrdinalIgnoreCase))
+            sc.MajorName = "Điện công nghiệp và dân dụng";
+        else if (n.Contains("Kế toán", StringComparison.OrdinalIgnoreCase))
+            sc.MajorName = "Kế toán doanh nghiệp";
 
-        var kIdx = n.IndexOf("khóa ", StringComparison.OrdinalIgnoreCase);
-        if (kIdx >= 0)
-            sc.CohortLabel = n[kIdx..].Trim();
+        var detectedCohort = CohortCatalogHelper.ExtractCohortLabel(sc.Name);
+        if (string.IsNullOrWhiteSpace(detectedCohort))
+            detectedCohort = CohortCatalogHelper.ExtractCohortLabel(sc.ClassCode);
+
+        if (!string.IsNullOrWhiteSpace(detectedCohort))
+        {
+            sc.CohortLabel = detectedCohort;
+            sc.AcademicYears = CohortCatalogHelper.ResolveAcademicYearsForCohort(detectedCohort, cohortYearMap);
+        }
     }
 
     public static string BuildClassAcronym(string name)

@@ -40,11 +40,56 @@ public partial class OverviewImportPage : UserControl
         ClassesOverviewGrid.ItemsSource = ws.Classes.Select(c => new
         {
             c.Name,
+            c.CohortLabel,
             c.AcademicYears,
             c.MajorName,
             StudentCount = c.Students.Count,
             SubjectCount = c.Subjects.Count
         }).ToList();
+    }
+
+    private void OnImportCohortComboChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ImportAcademicYearsBox is null) return;
+        if (ImportCohortCombo.SelectedItem is ComboBoxItem item)
+        {
+            var tag = item.Tag?.ToString();
+            if (string.IsNullOrWhiteSpace(tag) || tag == "AUTO")
+            {
+                ImportAcademicYearsBox.Text = string.Empty;
+            }
+            else
+            {
+                ImportAcademicYearsBox.Text = CohortCatalogHelper.ResolveAcademicYearsForCohort(
+                    tag,
+                    _shell.SettingsService.Current.CohortAcademicYearMap);
+            }
+        }
+    }
+
+    private void OnAutoFixCohortsBulkClick(object sender, RoutedEventArgs e)
+    {
+        var map = _shell.SettingsService.Current.CohortAcademicYearMap;
+        int updated = CohortCatalogHelper.BulkApplyCohortAndYears(_shell.Workspace.Classes, map, detectFromNameFirst: true);
+        _shell.SaveWorkspace(allClassesDirty: true);
+        RefreshStats();
+        MessageBox.Show(
+            $"Đã tự động quét tên lớp và cập nhật hàng loạt Khóa / Niên khóa cho {updated}/{_shell.Workspace.Classes.Count} lớp!",
+            "Nhận diện Khóa & Niên khóa",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+    }
+
+    private void OnOpenBulkCohortDialogClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new BulkCohortYearsDialog(_shell)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            RefreshStats();
+        }
     }
 
     private void OnImportFile3Click(object sender, RoutedEventArgs e)
@@ -120,7 +165,17 @@ public partial class OverviewImportPage : UserControl
         {
             _shell.SetBusy("Đang đọc và hợp nhất dữ liệu từ tệp Excel...");
             var targetSem = (ImportSemesterCombo.SelectedItem as ComboBoxItem)?.Content?.ToString();
-            var res = _shell.ImportService.ImportFiles(_shell.Workspace, dlg.FileNames, targetSem);
+            var cohortTag = (ImportCohortCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+            var overrideCohort = string.IsNullOrWhiteSpace(cohortTag) || cohortTag == "AUTO" ? null : cohortTag;
+            var overrideYears = string.IsNullOrWhiteSpace(ImportAcademicYearsBox.Text) ? null : ImportAcademicYearsBox.Text.Trim();
+
+            var res = _shell.ImportService.ImportFiles(
+                _shell.Workspace,
+                dlg.FileNames,
+                targetSem,
+                overrideCohortLabel: overrideCohort,
+                overrideAcademicYears: overrideYears,
+                cohortYearMap: _shell.SettingsService.Current.CohortAcademicYearMap);
             _shell.SaveWorkspace(allClassesDirty: true);
 
             var lines = new List<string>

@@ -44,16 +44,38 @@
                                Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,14" />
 
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
-                        <TextBlock Text="Học kỳ mặc định (nếu file chưa ghi):" VerticalAlignment="Center" Margin="0,0,10,6" Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <ComboBox x:Name="ImportSemesterCombo" Width="260" Margin="0,0,0,6"
-                                  ToolTip="Học kỳ mặc định gán cho file Excel bảng điểm nếu trong file không ghi rõ học kỳ">
-                            <ComboBoxItem Content="Học kỳ 1 (Năm thứ 1)" IsSelected="True" />
-                            <ComboBoxItem Content="Học kỳ 2 (Năm thứ 1)" />
-                            <ComboBoxItem Content="Học kỳ 3 (HK1 - Năm thứ 2)" />
-                            <ComboBoxItem Content="Học kỳ 4 (HK2 - Năm thứ 2)" />
-                            <ComboBoxItem Content="Học kỳ 5 (HK1 - Năm thứ 3)" />
-                            <ComboBoxItem Content="Học kỳ 6 (Thực tập / Tốt nghiệp)" />
-                        </ComboBox>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,6" VerticalAlignment="Center">
+                            <TextBlock Text="Học kỳ mặc định:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <ComboBox x:Name="ImportSemesterCombo" Width="215"
+                                      ToolTip="Học kỳ mặc định gán cho file Excel bảng điểm nếu trong file không ghi rõ học kỳ">
+                                <ComboBoxItem Content="Học kỳ 1 (Năm thứ 1)" IsSelected="True" />
+                                <ComboBoxItem Content="Học kỳ 2 (Năm thứ 1)" />
+                                <ComboBoxItem Content="Học kỳ 3 (HK1 - Năm thứ 2)" />
+                                <ComboBoxItem Content="Học kỳ 4 (HK2 - Năm thứ 2)" />
+                                <ComboBoxItem Content="Học kỳ 5 (HK1 - Năm thứ 3)" />
+                                <ComboBoxItem Content="Học kỳ 6 (Thực tập / Tốt nghiệp)" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,6" VerticalAlignment="Center">
+                            <TextBlock Text="Thuộc Khóa (Mẫu 1):" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <ComboBox x:Name="ImportCohortCombo" Width="175"
+                                      ToolTip="Chọn Khóa học khi nhập Danh sách học viên, hoặc giữ 'Tự nhận diện từ tên lớp' (VD: '... khóa 28' -> Khóa 28)"
+                                      SelectionChanged="OnImportCohortComboChanged">
+                                <ComboBoxItem Content="Tự nhận diện từ tên lớp" Tag="AUTO" IsSelected="True" />
+                                <ComboBoxItem Content="Khóa 26" Tag="Khóa 26" />
+                                <ComboBoxItem Content="Khóa 27" Tag="Khóa 27" />
+                                <ComboBoxItem Content="Khóa 28" Tag="Khóa 28" />
+                                <ComboBoxItem Content="Khóa 29" Tag="Khóa 29" />
+                                <ComboBoxItem Content="Khóa 30" Tag="Khóa 30" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
+                            <TextBlock Text="Niên khóa:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBox x:Name="ImportAcademicYearsBox" Width="125"
+                                     ToolTip="Tự động điền theo Khóa (VD: Khóa 28 -> 2024 - 2026). Để trống sẽ tự động nhận diện theo tên lớp" />
+                        </StackPanel>
                     </WrapPanel>
 
                     <WrapPanel>
@@ -136,8 +158,20 @@
             <!-- Danh sách lớp đã nạp & Nhật ký thu thập -->
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                    <TextBlock Text="Danh Sách Lớp Học &amp; Nhật Ký Thu Thập Dữ Liệu"
-                               FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                        <TextBlock Text="Danh Sách Lớp Học &amp; Nhật Ký Thu Thập Dữ Liệu"
+                                   FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,14,6" />
+                        <Button Content="✨ Tự Nhận Diện Khóa &amp; Niên Khóa (Bulk)"
+                                ToolTip="Tự động quét tên toàn bộ các lớp đang có (khóa 28, khóa 29...) và cập nhật hàng loạt Niên khóa tương ứng"
+                                Margin="0,0,8,6"
+                                Click="OnAutoFixCohortsBulkClick" />
+                        <Button Content="🗓️ Sửa Hàng Loạt Khóa / Niên Khóa"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                ToolTip="Mở bảng quản lý Khóa học để chỉnh Niên khóa cho từng Khóa hoặc sửa nhanh hàng loạt các lớp"
+                                Margin="0,0,0,6"
+                                Click="OnOpenBulkCohortDialogClick" />
+                    </WrapPanel>
                     <DataGrid x:Name="ClassesOverviewGrid"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
@@ -145,10 +179,11 @@
                               Margin="0,0,0,12">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Tên Lớp Học" Binding="{Binding Name}" Width="2*" />
-                            <DataGridTextColumn Header="Niên Khóa" Binding="{Binding AcademicYears}" Width="120" />
-                            <DataGridTextColumn Header="Ngành Đào Tạo" Binding="{Binding MajorName}" Width="1.4*" />
-                            <DataGridTextColumn Header="Sĩ Số HS" Binding="{Binding StudentCount}" Width="95" />
-                            <DataGridTextColumn Header="Số Môn Học" Binding="{Binding SubjectCount}" Width="105" />
+                            <DataGridTextColumn Header="Khóa" Binding="{Binding CohortLabel}" Width="95" />
+                            <DataGridTextColumn Header="Niên Khóa" Binding="{Binding AcademicYears}" Width="115" />
+                            <DataGridTextColumn Header="Ngành Đào Tạo" Binding="{Binding MajorName}" Width="1.3*" />
+                            <DataGridTextColumn Header="Sĩ Số HS" Binding="{Binding StudentCount}" Width="85" />
+                            <DataGridTextColumn Header="Số Môn Học" Binding="{Binding SubjectCount}" Width="95" />
                         </DataGrid.Columns>
                     </DataGrid>
 
