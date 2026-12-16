@@ -774,6 +774,119 @@ public class CoreBusinessAndUpdateTests
         }
     }
 
+    [Fact]
+    public void ExcludeFromSummary_AndZeroScoreFill_ExcludesFromTotalsWhileDisplayingAndShadesZeroCells()
+    {
+        var sc = new SchoolClass
+        {
+            Name = "Trung cấp Công nghệ thông tin K30",
+            ClassCode = "TCCNTTK30",
+            AcademicYears = "2025 - 2027"
+        };
+
+        sc.Students.Add(new StudentProfile
+        {
+            StudentCode = "SV01",
+            FirstName = "Lê",
+            LastName = "Minh",
+            Gender = "Nam",
+            BirthDate = "10/10/2008"
+        });
+        sc.Students.Add(new StudentProfile
+        {
+            StudentCode = "SV02",
+            FirstName = "Phạm",
+            LastName = "Hoa",
+            Gender = "Nữ",
+            BirthDate = "12/05/2008"
+        });
+
+        // Môn 1: 4 TC (Tính vào điểm tổng kết), Môn 2: 2 TC (KHÔNG tính vào điểm tổng kết)
+        var subCounted = new SubjectModule
+        {
+            Name = "Lập trình C#",
+            SubjectCode = "LTC",
+            Semester = "Học kỳ 1 (Năm thứ 1)",
+            Credits = 4,
+            ExcludeFromSummary = false
+        };
+        var subExcluded = new SubjectModule
+        {
+            Name = "Sinh hoạt đầu khóa",
+            SubjectCode = "SHDK",
+            Semester = "Học kỳ 1 (Năm thứ 1)",
+            Credits = 2,
+            ExcludeFromSummary = true
+        };
+
+        // SV01: Môn tính = 8.0, Môn không tính = 0.0 -> Điểm TBC kỳ và TBC TK phải giữ 8.0, Tổng TC = 4, ô 0.0 tô xám nhạt!
+        subCounted.Grades.Add(new StudentSubjectGrade { StudentCode = "SV01", TestAverage = 8.0, Exam1 = 8.0, Summary1 = 8.0 });
+        subExcluded.Grades.Add(new StudentSubjectGrade { StudentCode = "SV01", TestAverage = 0.0, Exam1 = 0.0, Summary1 = 0.0 });
+
+        // SV02: Môn tính = 0.0, Môn không tính = 10.0 -> Điểm TBC = 0.0 (được tô xám nhạt!), không bị môn 10.0 kéo lên!
+        subCounted.Grades.Add(new StudentSubjectGrade { StudentCode = "SV02", TestAverage = 0.0, Exam1 = 0.0, Summary1 = 0.0 });
+        subExcluded.Grades.Add(new StudentSubjectGrade { StudentCode = "SV02", TestAverage = 10.0, Exam1 = 10.0, Summary1 = 10.0 });
+
+        sc.Subjects.AddRange([subCounted, subExcluded]);
+
+        var multiPath = Path.Combine(Path.GetTempPath(), $"sctccd_ex0_{Guid.NewGuid():N}.xlsx");
+        var subPath = Path.Combine(Path.GetTempPath(), $"sctccd_sub0_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(
+                sc,
+                ["Học kỳ 1 (Năm thứ 1)"],
+                new AppSettings(),
+                multiPath,
+                includeCourseTotalTkSheet: true);
+
+            using var wb = new XLWorkbook(multiPath);
+            var ws1 = wb.Worksheet("Kỳ 1");
+
+            // Vẫn hiển thị cả 2 môn (cột 7..11 và cột 12..16), summaryStartCol = 17
+            Assert.Equal("Lập trình C#", ws1.Cell(9, 7).GetString());
+            Assert.Equal("Sinh hoạt đầu khóa", ws1.Cell(9, 12).GetString());
+            // Tổng tín chỉ ở dòng 8 cột TBC (cột 17) chỉ tính 4 TC của môn có tính tổng kết!
+            Assert.Equal(4, ws1.Cell(8, 17).GetDouble());
+            // Điểm TBC kỳ của SV01 (row 12) = 8.0, của SV02 (row 13) = 0.0
+            Assert.Equal(8.0, ws1.Cell(12, 17).GetDouble());
+            Assert.Equal(0.0, ws1.Cell(13, 17).GetDouble());
+            // Ô điểm = 0 của SV01 ở môn 2 (KT cột 12, Đ.MH L1 cột 15) được tô nền xám nhạt #E5E7EB
+            Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, ws1.Cell(12, 12).Style.Fill.BackgroundColor);
+            Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, ws1.Cell(12, 15).Style.Fill.BackgroundColor);
+            Assert.NotEqual(BuiltInReportEngine.ZeroScoreHighlightFill, ws1.Cell(12, 7).Style.Fill.BackgroundColor);
+            // Ô điểm TBC = 0 của SV02 (row 13, col 17) cũng được tô xám nhạt
+            Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, ws1.Cell(13, 17).Style.Fill.BackgroundColor);
+
+            // Kiểm tra Sheet TK: cả 2 môn đều hiển thị, tổng TC ở cột TBC TK (col 15) = 4, TBC TK SV01 = 8.0, SV02 = 0.0
+            var tk = wb.Worksheet("TK");
+            Assert.Equal(4, tk.Cell(8, 15).GetDouble());
+            Assert.Equal(8.0, tk.Cell(10, 15).GetDouble());
+            Assert.Equal(0.0, tk.Cell(11, 15).GetDouble());
+            Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, tk.Cell(10, 14).Style.Fill.BackgroundColor);
+            Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, tk.Cell(11, 13).Style.Fill.BackgroundColor);
+
+            // Kiểm tra xuất Bảng điểm môn 30 cột: ô = 0 (TBKT col 15, Thi1 col 16, TKM1 col 19) được tô xám nhạt
+            ExcelImportService.ExportMultipleSubjectsToSingleExcel(
+                sc,
+                [subExcluded],
+                subPath,
+                new AppSettings(),
+                MultiSubjectSheetLayout.Standard30ColGradeList);
+            using var subWb = new XLWorkbook(subPath);
+            var sSheet = subWb.Worksheet(1);
+            Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, sSheet.Cell(6, 15).Style.Fill.BackgroundColor);
+            Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, sSheet.Cell(6, 16).Style.Fill.BackgroundColor);
+            Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, sSheet.Cell(6, 19).Style.Fill.BackgroundColor);
+            Assert.NotEqual(BuiltInReportEngine.ZeroScoreHighlightFill, sSheet.Cell(7, 19).Style.Fill.BackgroundColor);
+        }
+        finally
+        {
+            if (File.Exists(multiPath)) File.Delete(multiPath);
+            if (File.Exists(subPath)) File.Delete(subPath);
+        }
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

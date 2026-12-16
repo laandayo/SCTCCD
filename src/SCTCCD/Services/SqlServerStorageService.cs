@@ -298,7 +298,7 @@ public sealed class SqlServerStorageService
         await using (var cmd = new SqlCommand("""
             SELECT Id, ClassId, Name, SubjectCode, AcademicYear, Semester, Credits,
                    TotalHours, TheoryHours, PracticeHours, TeacherName, ExamDate,
-                   ExamRoom, ExamMode, TestWeight, ExamWeight
+                   ExamRoom, ExamMode, TestWeight, ExamWeight, ExcludeFromSummary
             FROM dbo.Subjects
             ORDER BY ClassId, SortOrder, Name
             """, conn))
@@ -325,7 +325,8 @@ public sealed class SqlServerStorageService
                     ExamRoom = GetStr(r, 12),
                     ExamMode = (SubjectExamMode)GetInt(r, 13, 0),
                     TestWeight = GetDouble(r, 14, 0.4),
-                    ExamWeight = GetDouble(r, 15, 0.6)
+                    ExamWeight = GetDouble(r, 15, 0.6),
+                    ExcludeFromSummary = GetBool(r, 16, false)
                 };
                 sc.Subjects.Add(sub);
                 subjectLookup[sub.Id] = sub;
@@ -892,10 +893,10 @@ public sealed class SqlServerStorageService
             ws.Cell(r, 8).Value = row.StudentCode;
             ws.Cell(r, 9).Value = row.FullName;
             ws.Cell(r, 10).Value = row.BirthDate;
-            if (row.TestAverage.HasValue) ws.Cell(r, 11).Value = row.TestAverage.Value;
-            if (row.Exam1.HasValue) ws.Cell(r, 12).Value = row.Exam1.Value;
-            if (row.Exam2.HasValue) ws.Cell(r, 13).Value = row.Exam2.Value;
-            if (row.FinalScore.HasValue) ws.Cell(r, 14).Value = row.FinalScore.Value;
+            SetCrossScoreCell(ws.Cell(r, 11), row.TestAverage);
+            SetCrossScoreCell(ws.Cell(r, 12), row.Exam1);
+            SetCrossScoreCell(ws.Cell(r, 13), row.Exam2);
+            SetCrossScoreCell(ws.Cell(r, 14), row.FinalScore);
             ws.Cell(r, 15).Value = row.StatusBadge;
 
             ws.Range(r, 1, r, 15).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
@@ -905,6 +906,14 @@ public sealed class SqlServerStorageService
 
         ws.Columns().AdjustToContents(4, 38);
         wb.SaveAs(outputPath);
+    }
+
+    private static void SetCrossScoreCell(IXLCell cell, double? val)
+    {
+        if (!val.HasValue) return;
+        cell.Value = val.Value;
+        if (Math.Abs(val.Value) < 0.0001)
+            cell.Style.Fill.BackgroundColor = BuiltInReportEngine.ZeroScoreHighlightFill;
     }
 
     private static async Task InsertClassChildrenAsync(SqlConnection conn, SqlTransaction tx, SchoolClass sc, int classIdx, CancellationToken ct)
@@ -1012,10 +1021,12 @@ public sealed class SqlServerStorageService
                 $"CSDL SQL Server chưa có đủ bảng SCTCCD ({string.Join(", ", missing)}). Vui lòng mở SSMS 2022 và chạy file database\\SCTCCD_Init_SSMS2022.sql trước.");
         }
 
-        // Tự động nâng cấp cột RowVersion cho CSDL cũ nếu người dùng chưa chạy lại script SSMS mới nhất
+        // Tự động nâng cấp cột RowVersion & ExcludeFromSummary cho CSDL cũ nếu người dùng chưa chạy lại script SSMS mới nhất
         await using var rvCmd = new SqlCommand("""
             IF COL_LENGTH(N'dbo.SchoolClasses', N'RowVersion') IS NULL
                 ALTER TABLE dbo.SchoolClasses ADD RowVersion ROWVERSION NOT NULL;
+            IF COL_LENGTH(N'dbo.Subjects', N'ExcludeFromSummary') IS NULL
+                ALTER TABLE dbo.Subjects ADD ExcludeFromSummary BIT NOT NULL CONSTRAINT DF_Subjects_ExcludeFromSummary DEFAULT 0;
             """, conn);
         await rvCmd.ExecuteNonQueryAsync(ct);
     }
@@ -1157,10 +1168,10 @@ public sealed class SqlServerStorageService
         const string sql = """
             INSERT INTO dbo.Subjects
                 (Id, ClassId, Name, SubjectCode, AcademicYear, Semester, Credits, TotalHours, TheoryHours, PracticeHours,
-                 TeacherName, ExamDate, ExamRoom, ExamMode, TestWeight, ExamWeight, SortOrder)
+                 TeacherName, ExamDate, ExamRoom, ExamMode, TestWeight, ExamWeight, ExcludeFromSummary, SortOrder)
             VALUES
                 (@Id, @ClassId, @Name, @SubjectCode, @AcademicYear, @Semester, @Credits, @TotalHours, @TheoryHours, @PracticeHours,
-                 @TeacherName, @ExamDate, @ExamRoom, @ExamMode, @TestWeight, @ExamWeight, @SortOrder)
+                 @TeacherName, @ExamDate, @ExamRoom, @ExamMode, @TestWeight, @ExamWeight, @ExcludeFromSummary, @SortOrder)
             """;
         await using var cmd = new SqlCommand(sql, conn, tx) { CommandTimeout = 30 };
         AddStr(cmd, "@Id", sub.Id);
@@ -1179,6 +1190,7 @@ public sealed class SqlServerStorageService
         cmd.Parameters.AddWithValue("@ExamMode", (int)sub.ExamMode);
         cmd.Parameters.AddWithValue("@TestWeight", sub.TestWeight);
         cmd.Parameters.AddWithValue("@ExamWeight", sub.ExamWeight);
+        cmd.Parameters.AddWithValue("@ExcludeFromSummary", sub.ExcludeFromSummary);
         cmd.Parameters.AddWithValue("@SortOrder", sortOrder);
         await cmd.ExecuteNonQueryAsync(ct);
     }

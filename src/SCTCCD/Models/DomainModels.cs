@@ -378,6 +378,7 @@ public sealed class SubjectModule
     public SubjectExamMode ExamMode { get; set; } = SubjectExamMode.Standard;
     public double TestWeight { get; set; } = 0.4;
     public double ExamWeight { get; set; } = 0.6;
+    public bool ExcludeFromSummary { get; set; } = false;
 
     public List<StudentSubjectGrade> Grades { get; set; } = [];
 

@@ -34,7 +34,7 @@ public sealed class SemesterSynthesisReport
 {
     public string SemesterTitle { get; init; } = string.Empty;
     public List<SubjectModule> Subjects { get; init; } = [];
-    public double TotalCredits => Subjects.Sum(s => s.Credits);
+    public double TotalCredits => Subjects.Where(s => !s.ExcludeFromSummary).Sum(s => s.Credits);
     public List<SemesterStudentSummary> Rows { get; init; } = [];
     public List<ClassificationStatRow> ClassificationStats { get; init; } = [];
     public int EvaluatedStudentCount { get; init; }
@@ -260,7 +260,9 @@ public static class GradeCalculator
                 ? schoolClass.Students.Where(s => s.IsEnrolledInSemester(null)).ToList()
                 : schoolClass.Students.Where(s => s.IsEnrolledInSemester(semesterFilter)).ToList());
 
-        var totalCredits = subjects.Sum(s => s.Credits > 0 ? s.Credits : 1.0);
+        // Chỉ cộng tổng tín chỉ trên các môn được tính vào điểm tổng kết (bỏ qua môn tích ExcludeFromSummary)
+        var countedSubjects = subjects.Where(s => !s.ExcludeFromSummary).ToList();
+        var totalCredits = countedSubjects.Sum(s => s.Credits > 0 ? s.Credits : 1.0);
         var rows = new List<SemesterStudentSummary>();
 
         int stt = 1;
@@ -278,6 +280,10 @@ public static class GradeCalculator
                 var g = sub.Grades.FirstOrDefault(x => string.Equals(x.StudentCode, student.StudentCode, StringComparison.OrdinalIgnoreCase))
                         ?? new StudentSubjectGrade { StudentCode = student.StudentCode };
                 dict[sub.Id] = g;
+
+                // Môn học được đánh dấu "Không tính vào điểm tổng kết": vẫn giữ trong bảng điểm hiển thị, nhưng không cộng tín chỉ / điểm vào TBC & Tổng
+                if (sub.ExcludeFromSummary)
+                    continue;
 
                 var cr = sub.Credits > 0 ? sub.Credits : 1.0;
                 var eff = g.EffectiveFinalScore;
@@ -299,7 +305,7 @@ public static class GradeCalculator
             }
 
             double? gpa = null;
-            if (subjects.Count > 0)
+            if (countedSubjects.Count > 0)
             {
                 var denom = totalCredits > 0 ? totalCredits : countedCredits;
                 gpa = hasAnyGrade && denom > 0

@@ -152,16 +152,22 @@ BEGIN
         TeacherName   NVARCHAR(150)  NOT NULL CONSTRAINT DF_Subjects_TeacherName DEFAULT N'',
         ExamDate      NVARCHAR(50)   NOT NULL CONSTRAINT DF_Subjects_ExamDate DEFAULT N'',
         ExamRoom      NVARCHAR(100)  NOT NULL CONSTRAINT DF_Subjects_ExamRoom DEFAULT N'',
-        ExamMode      INT            NOT NULL CONSTRAINT DF_Subjects_ExamMode DEFAULT 0,
-        TestWeight    FLOAT          NOT NULL CONSTRAINT DF_Subjects_TestWeight DEFAULT 0.4,
-        ExamWeight    FLOAT          NOT NULL CONSTRAINT DF_Subjects_ExamWeight DEFAULT 0.6,
-        SortOrder     INT            NOT NULL CONSTRAINT DF_Subjects_SortOrder DEFAULT 0,
+        ExamMode         INT            NOT NULL CONSTRAINT DF_Subjects_ExamMode DEFAULT 0,
+        TestWeight       FLOAT          NOT NULL CONSTRAINT DF_Subjects_TestWeight DEFAULT 0.4,
+        ExamWeight       FLOAT          NOT NULL CONSTRAINT DF_Subjects_ExamWeight DEFAULT 0.6,
+        ExcludeFromSummary BIT          NOT NULL CONSTRAINT DF_Subjects_ExcludeFromSummary DEFAULT 0,
+        SortOrder        INT            NOT NULL CONSTRAINT DF_Subjects_SortOrder DEFAULT 0,
 
         CONSTRAINT FK_Subjects_SchoolClasses FOREIGN KEY (ClassId)
             REFERENCES dbo.SchoolClasses (Id) ON DELETE CASCADE
     );
 
     CREATE INDEX IX_Subjects_ClassId_Semester ON dbo.Subjects (ClassId, Semester);
+END
+ELSE IF COL_LENGTH(N'dbo.Subjects', N'ExcludeFromSummary') IS NULL
+BEGIN
+    ALTER TABLE dbo.Subjects
+        ADD ExcludeFromSummary BIT NOT NULL CONSTRAINT DF_Subjects_ExcludeFromSummary DEFAULT 0;
 END
 GO
 

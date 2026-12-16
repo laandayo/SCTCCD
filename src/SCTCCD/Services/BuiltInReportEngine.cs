@@ -52,6 +52,11 @@ public static class BuiltInReportEngine
     /// </summary>
     public static readonly XLColor DroppedStudentHighlightFill = XLColor.FromHtml("#FEF9C3");
 
+    /// <summary>
+    /// Màu nền xám nhạt để tô nổi bật các ô điểm có giá trị bằng 0 khi xuất Excel.
+    /// </summary>
+    public static readonly XLColor ZeroScoreHighlightFill = XLColor.FromHtml("#E5E7EB");
+
     public static IReadOnlyList<BuiltInTemplateDescriptor> Catalog { get; } =
     [
         new(BuiltInTemplateKind.TrichNgangTrungCap,
@@ -312,8 +317,10 @@ public static class BuiltInReportEngine
         ws.Range(6, 1, 6, totalCols).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
         // Dòng 7: Số thứ tự các môn học (1, 2, 3...)
-        // Dòng 8: Số tín chỉ tương đương của từng môn & Tổng tín chỉ toàn khóa trên cột Điểm TBC TK
-        double totalRegularCredits = regularSubjects.Sum(s => s.Credits > 0 ? s.Credits : 1.0);
+        // Dòng 8: Số tín chỉ tương đương của từng môn & Tổng tín chỉ toàn khóa (chỉ cộng các môn không tích ExcludeFromSummary)
+        double totalRegularCredits = regularSubjects
+            .Where(s => !s.ExcludeFromSummary)
+            .Sum(s => s.Credits > 0 ? s.Credits : 1.0);
         for (int i = 0; i < regularSubjects.Count; i++)
         {
             int c = firstSubCol + i;
@@ -381,11 +388,17 @@ public static class BuiltInReportEngine
         headerRng.Style.Alignment.WrapText = true;
         ws.Row(9).Height = 42;
 
-        // Dòng 10+: Dữ liệu từng học viên còn theo học toàn khóa
+        // Dòng 10+: Dữ liệu học viên
         int rowIdx = 10;
         int tt = 1;
         foreach (var st in activeStudents)
         {
+            // Tô nền vàng nhạt trước cho HV bị Flag nghỉ học (để các ô điểm = 0 vẫn giữ được nền xám nhạt phía trên)
+            if (highlightFlaggedDroppedInsteadOfHiding && st.IsFlaggedDropped)
+            {
+                ws.Range(rowIdx, 1, rowIdx, totalCols).Style.Fill.BackgroundColor = DroppedStudentHighlightFill;
+            }
+
             ws.Cell(rowIdx, 1).Value = tt++;
             ws.Cell(rowIdx, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
             ws.Cell(rowIdx, 2).Value = st.StudentCode;
@@ -411,9 +424,12 @@ public static class BuiltInReportEngine
                 var eff = g.EffectiveFinalScore;
                 if (eff.HasValue)
                 {
-                    hasAnyScore = true;
                     SetOptNum(ws.Cell(rowIdx, firstSubCol + i), eff.Value);
-                    weightedSum += eff.Value * (sub.Credits > 0 ? sub.Credits : 1.0);
+                    if (!sub.ExcludeFromSummary)
+                    {
+                        hasAnyScore = true;
+                        weightedSum += eff.Value * (sub.Credits > 0 ? sub.Credits : 1.0);
+                    }
                 }
             }
 
@@ -438,10 +454,6 @@ public static class BuiltInReportEngine
                 ? st.Note
                 : (st.IsFlaggedDropped ? st.Status : string.Empty);
 
-            if (highlightFlaggedDroppedInsteadOfHiding && st.IsFlaggedDropped)
-            {
-                ws.Range(rowIdx, 1, rowIdx, totalCols).Style.Fill.BackgroundColor = DroppedStudentHighlightFill;
-            }
             rowIdx++;
         }
 
@@ -652,10 +664,16 @@ public static class BuiltInReportEngine
         thRange.Style.Alignment.WrapText = true;
         ws.Row(9).Height = 26;
 
-        // Dữ liệu từng học viên còn học trong kỳ
+        // Dòng 12+: Dữ liệu từng học viên trong kỳ
         int rIdx = 12;
         foreach (var row in report.Rows)
         {
+            // Tô nền vàng nhạt trước để các ô điểm = 0 vẫn nổi bật màu xám nhạt
+            if (highlightFlaggedDroppedInsteadOfHiding && row.IsFlaggedDroppedInSemester)
+            {
+                ws.Range(rIdx, 1, rIdx, totalCols).Style.Fill.BackgroundColor = DroppedStudentHighlightFill;
+            }
+
             ws.Cell(rIdx, 1).Value = row.Index;
             ws.Cell(rIdx, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
             ws.Cell(rIdx, 2).Value = row.Student.StudentCode;
@@ -684,12 +702,7 @@ public static class BuiltInReportEngine
             ws.Cell(rIdx, summaryStartCol + 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
             ws.Cell(rIdx, summaryStartCol + 3).Value = row.Note;
             if (row.RetakeCredits > 0)
-                SetOptNum(ws.Cell(rIdx, summaryStartCol + 4), row.RetakeCredits);
-
-            if (highlightFlaggedDroppedInsteadOfHiding && row.IsFlaggedDroppedInSemester)
-            {
-                ws.Range(rIdx, 1, rIdx, totalCols).Style.Fill.BackgroundColor = DroppedStudentHighlightFill;
-            }
+                SetOptNum(ws.Cell(rIdx, summaryStartCol + 4), row.RetakeCredits, highlightZero: false);
 
             rIdx++;
         }
@@ -788,12 +801,14 @@ public static class BuiltInReportEngine
         ws.PageSetup.FitToPages(1, 0);
     }
 
-    private static void SetOptNum(IXLCell cell, double? val, bool bold = false)
+    private static void SetOptNum(IXLCell cell, double? val, bool bold = false, bool highlightZero = true)
     {
         if (!val.HasValue) return;
         cell.Value = val.Value;
         cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
         if (bold) cell.Style.Font.Bold = true;
+        if (highlightZero && Math.Abs(val.Value) < 0.0001)
+            cell.Style.Fill.BackgroundColor = ZeroScoreHighlightFill;
     }
 
     public static void ExportAllInOneWorkbookFile2(
@@ -898,12 +913,15 @@ public static class BuiltInReportEngine
             for (int c = 0; c < doc.Table.Columns.Count; c++)
             {
                 var raw = dr[c]?.ToString() ?? string.Empty;
+                var colName = doc.Table.Columns[c].ColumnName;
                 var cell = ws.Cell(row, c + 1);
                 if (double.TryParse(raw, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var num) &&
-                    !doc.Table.Columns[c].ColumnName.Contains("Điện thoại", StringComparison.OrdinalIgnoreCase) &&
-                    !doc.Table.Columns[c].ColumnName.Contains("Mã", StringComparison.OrdinalIgnoreCase))
+                    !colName.Contains("Điện thoại", StringComparison.OrdinalIgnoreCase) &&
+                    !colName.Contains("Mã", StringComparison.OrdinalIgnoreCase))
                 {
                     cell.Value = num;
+                    if (Math.Abs(num) < 0.0001 && IsScoreColumnName(colName))
+                        cell.Style.Fill.BackgroundColor = ZeroScoreHighlightFill;
                 }
                 else
                 {
@@ -978,6 +996,26 @@ public static class BuiltInReportEngine
 
     private static bool IsRomanHeader(string val)
         => val is "I" or "II" or "III" or "IV" or "V" or "VI" or "VII" or "VIII" or "IX" or "X";
+
+    private static bool IsScoreColumnName(string colName)
+    {
+        if (string.IsNullOrWhiteSpace(colName)) return false;
+        if (colName.Equals("TT", StringComparison.OrdinalIgnoreCase) ||
+            colName.Contains("SBD", StringComparison.OrdinalIgnoreCase) ||
+            colName.Contains("Vắng", StringComparison.OrdinalIgnoreCase) ||
+            colName.Contains("%", StringComparison.OrdinalIgnoreCase) ||
+            colName.Contains("Tờ", StringComparison.OrdinalIgnoreCase) ||
+            colName.Contains("Phách", StringComparison.OrdinalIgnoreCase) ||
+            colName.Contains("Đề", StringComparison.OrdinalIgnoreCase) ||
+            colName.Contains("Tín chỉ", StringComparison.OrdinalIgnoreCase) ||
+            colName.Contains("TL", StringComparison.OrdinalIgnoreCase) ||
+            colName.Contains("Nhóm", StringComparison.OrdinalIgnoreCase) ||
+            colName.Contains("Lần học", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        return true;
+    }
 
     private static string GetShortSheetName(BuiltInTemplateKind kind) => kind switch
     {
@@ -1496,7 +1534,9 @@ public static class BuiltInReportEngine
         var regularSubs = ordered.Where(s => !GradeCalculator.IsConditionalCertificateSubject(s)).ToList();
         var condSubs = ordered.Where(GradeCalculator.IsConditionalCertificateSubject).ToList();
         var activeStudents = sc.Students.Where(s => string.IsNullOrWhiteSpace(s.DropoutFromSemester)).ToList();
-        double totalCr = regularSubs.Sum(s => s.Credits > 0 ? s.Credits : 1.0);
+        double totalCr = regularSubs
+            .Where(s => !s.ExcludeFromSummary)
+            .Sum(s => s.Credits > 0 ? s.Credits : 1.0);
 
         var cols = new List<string> { "TT", "MÃ SV", "Họ và tên", "Năm sinh", "Giới tính", "Dân tộc", "Nơi TT mới" };
         foreach (var s in regularSubs) cols.Add($"{s.Name} ({s.Credits:0.#}TC)");
@@ -1515,7 +1555,11 @@ public static class BuiltInReportEngine
             {
                 var eff = FindGrade(s, st.StudentCode).EffectiveFinalScore;
                 vals.Add(Fmt(eff));
-                if (eff.HasValue) { hasScore = true; wSum += eff.Value * (s.Credits > 0 ? s.Credits : 1.0); }
+                if (eff.HasValue && !s.ExcludeFromSummary)
+                {
+                    hasScore = true;
+                    wSum += eff.Value * (s.Credits > 0 ? s.Credits : 1.0);
+                }
             }
             double? gpa = (hasScore && totalCr > 0) ? Math.Round(wSum / totalCr, 1, MidpointRounding.AwayFromZero) : st.OverallGpa;
             vals.Add(Fmt(gpa));

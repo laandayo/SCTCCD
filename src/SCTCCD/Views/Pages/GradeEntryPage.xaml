@@ -208,9 +208,15 @@
                     <CheckBox x:Name="HideFlaggedRowsCheck"
                               Content="Tạm ẩn dòng đã Flag"
                               ToolTip="Khi bật, tạm ẩn các học viên đã bị Flag bỏ học khỏi bảng nhập điểm (dữ liệu gốc vẫn được giữ nguyên)"
-                              Margin="0,0,14,6"
+                              Margin="0,0,12,6"
                               Checked="OnToggleFlagVisibility"
                               Unchecked="OnToggleFlagVisibility" />
+                    <CheckBox x:Name="ExcludeFromSummaryCheck"
+                              Content="Không tính vào điểm tổng kết"
+                              ToolTip="Khi tích, môn học vẫn hiển thị bình thường khi xuất Excel nhưng tín chỉ và điểm của môn này sẽ không cộng vào Tổng tín chỉ hay Điểm TBC"
+                              Margin="0,0,14,6"
+                              Checked="OnSubjectMetaChanged"
+                              Unchecked="OnSubjectMetaChanged" />
                     <Button Content="🔢 Đánh SBD (1..N)"
                             ToolTip="Tự động đánh số báo danh tăng dần 1..N cho các học viên đủ điều kiện dự thi"
                             Margin="0,0,6,6"

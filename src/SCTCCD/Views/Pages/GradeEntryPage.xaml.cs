@@ -293,6 +293,7 @@ public partial class GradeEntryPage : UserControl
         SubExamDateBox.Text = sub.ExamDate;
         SubExamRoomBox.Text = sub.ExamRoom;
         SubExamModeCombo.SelectedIndex = (int)sub.ExamMode;
+        ExcludeFromSummaryCheck.IsChecked = sub.ExcludeFromSummary;
 
         // Chọn Học kỳ tương ứng theo SemesterCatalog
         bool matchedSem = false;
@@ -313,9 +314,7 @@ public partial class GradeEntryPage : UserControl
             ShowExamRoomColsCheck.IsChecked = true;
 
         UpdateColumnVisibility();
-        var formulaText = $"{SemesterCatalog.GetShortTabName(sub.Semester)} | Công thức: {sub.TestWeight:0.#}*TBKT + {sub.ExamWeight:0.#}*Thi | {sub.Credits} tín chỉ ({sub.TotalHours} giờ)";
-        SubjectFormulaHint.Text = $"— {formulaText}";
-        SubjectFormulaHint.ToolTip = $"{sub.DisplayCodeAndName}\n{formulaText}\nGiảng viên: {(string.IsNullOrWhiteSpace(sub.TeacherName) ? "Chưa nhập" : sub.TeacherName)}";
+        UpdateSubjectFormulaHint(sub);
         _suppressEvents = false;
 
         // Giữ nguyên tất cả học viên trong phần mềm (bôi màu đỏ cho HV bị Flag nghỉ từ kỳ này trở đi)
@@ -573,9 +572,19 @@ public partial class GradeEntryPage : UserControl
         sub.TeacherName = SubTeacherBox.Text.Trim();
         sub.ExamDate = SubExamDateBox.Text.Trim();
         sub.ExamRoom = SubExamRoomBox.Text.Trim();
+        sub.ExcludeFromSummary = ExcludeFromSummaryCheck.IsChecked == true;
+        UpdateSubjectFormulaHint(sub);
         _shell.SaveWorkspace();
         SubjectCombo.Items.Refresh();
         RefreshLiveStatsAndSemesterPanel();
+    }
+
+    private void UpdateSubjectFormulaHint(SubjectModule sub)
+    {
+        var excludeTag = sub.ExcludeFromSummary ? " | Không tính TK" : string.Empty;
+        var formulaText = $"{SemesterCatalog.GetShortTabName(sub.Semester)} | Công thức: {sub.TestWeight:0.#}*TBKT + {sub.ExamWeight:0.#}*Thi | {sub.Credits} TC ({sub.TotalHours} giờ){excludeTag}";
+        SubjectFormulaHint.Text = $"— {formulaText}";
+        SubjectFormulaHint.ToolTip = $"{sub.DisplayCodeAndName}\n{formulaText}\nGiảng viên: {(string.IsNullOrWhiteSpace(sub.TeacherName) ? "Chưa nhập" : sub.TeacherName)}";
     }
 
     private void OnSubjectSemesterChanged(object sender, SelectionChangedEventArgs e)

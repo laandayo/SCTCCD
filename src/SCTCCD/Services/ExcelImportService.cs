@@ -1188,17 +1188,17 @@ public sealed class ExcelImportService
             SetNum(ws.Cell(rowIdx, 13), g.Mark25);
             SetNum(ws.Cell(rowIdx, 14), g.Mark26);
 
-            SetNum(ws.Cell(rowIdx, 15), g.TestAverage);
+            SetNum(ws.Cell(rowIdx, 15), g.TestAverage, highlightZero: true);
             ws.Cell(rowIdx, 15).Style.Font.Bold = true;
 
-            SetNum(ws.Cell(rowIdx, 16), g.Exam1);
-            SetNum(ws.Cell(rowIdx, 17), g.Exam2);
-            SetNum(ws.Cell(rowIdx, 18), g.Exam3);
+            SetNum(ws.Cell(rowIdx, 16), g.Exam1, highlightZero: true);
+            SetNum(ws.Cell(rowIdx, 17), g.Exam2, highlightZero: true);
+            SetNum(ws.Cell(rowIdx, 18), g.Exam3, highlightZero: true);
 
-            SetNum(ws.Cell(rowIdx, 19), g.Summary1);
+            SetNum(ws.Cell(rowIdx, 19), g.Summary1, highlightZero: true);
             ws.Cell(rowIdx, 19).Style.Font.Bold = true;
-            SetNum(ws.Cell(rowIdx, 20), g.Summary2);
-            SetNum(ws.Cell(rowIdx, 21), g.Summary3);
+            SetNum(ws.Cell(rowIdx, 20), g.Summary2, highlightZero: true);
+            SetNum(ws.Cell(rowIdx, 21), g.Summary3, highlightZero: true);
 
             ws.Cell(rowIdx, 22).Value = string.IsNullOrWhiteSpace(g.StudyGroup) ? "0" : g.StudyGroup;
             ws.Cell(rowIdx, 23).Value = g.AttemptCount > 0 ? g.AttemptCount : 1;
@@ -1374,10 +1374,12 @@ public sealed class ExcelImportService
 
     private static string BoolChk(bool val) => val ? "Checked" : "Unchecked";
 
-    private static void SetNum(IXLCell cell, double? val)
+    private static void SetNum(IXLCell cell, double? val, bool highlightZero = false)
     {
-        if (val.HasValue)
-            cell.Value = val.Value;
+        if (!val.HasValue) return;
+        cell.Value = val.Value;
+        if (highlightZero && Math.Abs(val.Value) < 0.0001)
+            cell.Style.Fill.BackgroundColor = BuiltInReportEngine.ZeroScoreHighlightFill;
     }
 
     private static SchoolClass ResolveClassSmart(
