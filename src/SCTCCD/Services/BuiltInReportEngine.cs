@@ -57,6 +57,11 @@ public static class BuiltInReportEngine
     /// </summary>
     public static readonly XLColor ZeroScoreHighlightFill = XLColor.FromHtml("#616161");
 
+    /// <summary>
+    /// Màu nền xám nhạt hơn (so với ô 0 điểm) để tô các ô điểm lớn hơn 0 và nhỏ hơn 5 khi xuất Excel.
+    /// </summary>
+    public static readonly XLColor BelowFiveScoreHighlightFill = XLColor.FromHtml("#BDBDBD");
+
     public static IReadOnlyList<BuiltInTemplateDescriptor> Catalog { get; } =
     [
         new(BuiltInTemplateKind.TrichNgangTrungCap,
@@ -807,8 +812,16 @@ public static class BuiltInReportEngine
         cell.Value = val.Value;
         cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
         if (bold) cell.Style.Font.Bold = true;
-        if (highlightZero && Math.Abs(val.Value) < 0.0001)
+        if (highlightZero)
+            ApplyScoreCellFill(cell, val.Value);
+    }
+
+    public static void ApplyScoreCellFill(IXLCell cell, double value)
+    {
+        if (Math.Abs(value) < 0.0001)
             cell.Style.Fill.BackgroundColor = ZeroScoreHighlightFill;
+        else if (value > 0 && value < 5.0 - 0.0001)
+            cell.Style.Fill.BackgroundColor = BelowFiveScoreHighlightFill;
     }
 
     public static void ExportAllInOneWorkbookFile2(
@@ -920,8 +933,8 @@ public static class BuiltInReportEngine
                     !colName.Contains("Mã", StringComparison.OrdinalIgnoreCase))
                 {
                     cell.Value = num;
-                    if (Math.Abs(num) < 0.0001 && IsScoreColumnName(colName))
-                        cell.Style.Fill.BackgroundColor = ZeroScoreHighlightFill;
+                    if (IsScoreColumnName(colName))
+                        ApplyScoreCellFill(cell, num);
                 }
                 else
                 {
@@ -1001,6 +1014,7 @@ public static class BuiltInReportEngine
     {
         if (string.IsNullOrWhiteSpace(colName)) return false;
         if (colName.Equals("TT", StringComparison.OrdinalIgnoreCase) ||
+            colName.Equals("STT", StringComparison.OrdinalIgnoreCase) ||
             colName.Contains("SBD", StringComparison.OrdinalIgnoreCase) ||
             colName.Contains("Vắng", StringComparison.OrdinalIgnoreCase) ||
             colName.Contains("%", StringComparison.OrdinalIgnoreCase) ||

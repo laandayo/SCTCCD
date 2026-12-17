@@ -315,9 +315,23 @@ public static class GradeCalculator
 
             var rank = ClassifyAcademicGpa(gpa);
             bool isFlaggedDroppedInSem = !student.IsEnrolledInSemester(isAllSemesters ? null : semesterFilter);
-            var note = !string.IsNullOrWhiteSpace(student.Note)
-                ? student.Note
-                : ((student.IsWithdrawnOrDropped || isFlaggedDroppedInSem) ? student.Status : string.Empty);
+            bool isEnrolledBeforeDropout = !isAllSemesters && student.IsFlaggedDropped && !isFlaggedDroppedInSem;
+            string note;
+            if (!string.IsNullOrWhiteSpace(student.Note))
+            {
+                bool isDropoutStatusMirror = isEnrolledBeforeDropout &&
+                    (string.Equals(student.Note.Trim(), student.Status.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                     student.Note.Contains("Bỏ học từ", StringComparison.OrdinalIgnoreCase));
+                note = isDropoutStatusMirror ? string.Empty : student.Note;
+            }
+            else if (isEnrolledBeforeDropout)
+            {
+                note = string.Empty;
+            }
+            else
+            {
+                note = (student.IsWithdrawnOrDropped || isFlaggedDroppedInSem) ? student.Status : string.Empty;
+            }
 
             rows.Add(new SemesterStudentSummary
             {

@@ -1419,8 +1419,8 @@ public sealed class ExcelImportService
     {
         if (!val.HasValue) return;
         cell.Value = val.Value;
-        if (highlightZero && Math.Abs(val.Value) < 0.0001)
-            cell.Style.Fill.BackgroundColor = BuiltInReportEngine.ZeroScoreHighlightFill;
+        if (highlightZero)
+            BuiltInReportEngine.ApplyScoreCellFill(cell, val.Value);
     }
 
     private static SchoolClass ResolveClassSmart(

@@ -1082,8 +1082,7 @@ public sealed class SqlServerStorageService
     {
         if (!val.HasValue) return;
         cell.Value = val.Value;
-        if (Math.Abs(val.Value) < 0.0001)
-            cell.Style.Fill.BackgroundColor = BuiltInReportEngine.ZeroScoreHighlightFill;
+        BuiltInReportEngine.ApplyScoreCellFill(cell, val.Value);
     }
 
     private static async Task InsertClassChildrenAsync(SqlConnection conn, SqlTransaction tx, SchoolClass sc, int classIdx, CancellationToken ct)

@@ -1039,6 +1039,137 @@ public class CoreBusinessAndUpdateTests
         Assert.Equal(string.Empty, blankClass.MajorName);
     }
 
+    [Fact]
+    public void ExcelExport_AppliesLighterGrayForBelowFiveAndHidesDropoutNoteBeforeDropoutSemester()
+    {
+        // 1. Kiểm tra trực tiếp ApplyScoreCellFill với các ngưỡng 0, >0 & <5, >=5
+        using (var unitWb = new XLWorkbook())
+        {
+            var ws = unitWb.Worksheets.Add("FillCheck");
+            var c0 = ws.Cell(1, 1);
+            var cHalf = ws.Cell(1, 2);
+            var cBelow5 = ws.Cell(1, 3);
+            var cExact5 = ws.Cell(1, 4);
+            var cHigh = ws.Cell(1, 5);
+            var defaultBg = cExact5.Style.Fill.BackgroundColor;
+
+            BuiltInReportEngine.ApplyScoreCellFill(c0, 0.0);
+            BuiltInReportEngine.ApplyScoreCellFill(cHalf, 0.5);
+            BuiltInReportEngine.ApplyScoreCellFill(cBelow5, 4.9);
+            BuiltInReportEngine.ApplyScoreCellFill(cExact5, 5.0);
+            BuiltInReportEngine.ApplyScoreCellFill(cHigh, 8.5);
+
+            Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, c0.Style.Fill.BackgroundColor);
+            Assert.Equal(BuiltInReportEngine.BelowFiveScoreHighlightFill, cHalf.Style.Fill.BackgroundColor);
+            Assert.Equal(BuiltInReportEngine.BelowFiveScoreHighlightFill, cBelow5.Style.Fill.BackgroundColor);
+            Assert.Equal(defaultBg, cExact5.Style.Fill.BackgroundColor);
+            Assert.Equal(defaultBg, cHigh.Style.Fill.BackgroundColor);
+        }
+
+        // 2. Kiểm tra trên workbook xuất 3 kỳ + TK với học viên A bỏ học từ Kỳ 2 và điểm = 0 / 3.5 / 5.0 / 8.0
+        var sc = new SchoolClass
+        {
+            Name = "Trung cấp Tin học ứng dụng A khóa 28",
+            ClassCode = "TCTHUDAK28",
+            AcademicYears = "2024 - 2026"
+        };
+
+        var stActive = new StudentProfile
+        {
+            StudentCode = "SV01",
+            FirstName = "Trần",
+            LastName = "Bình",
+            Gender = "Nam",
+            BirthDate = "01/01/2008"
+        };
+        var stDropKy2 = new StudentProfile
+        {
+            StudentCode = "SV02",
+            FirstName = "Nguyễn",
+            LastName = "A",
+            Gender = "Nam",
+            BirthDate = "02/02/2008"
+        };
+        stDropKy2.DropoutDisplayChoice = "Bỏ học từ Kỳ 2";
+        sc.Students.AddRange([stActive, stDropKy2]);
+
+        var sub1 = new SubjectModule { Name = "Tin học đại cương", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 3 };
+        var sub2 = new SubjectModule { Name = "Cơ sở dữ liệu", Semester = "Học kỳ 2 (Năm thứ 1)", Credits = 4 };
+        var sub3 = new SubjectModule { Name = "Lập trình Web", Semester = "Học kỳ 3 (HK1 - Năm thứ 2)", Credits = 3 };
+
+        // SV01: KT=0.0 (xám đậm #616161), Thi=3.5 (xám nhạt #BDBDBD), TKM=5.0 (không tô)
+        sub1.Grades.Add(new StudentSubjectGrade { StudentCode = "SV01", TestAverage = 0.0, Exam1 = 3.5, Summary1 = 5.0 });
+        sub2.Grades.Add(new StudentSubjectGrade { StudentCode = "SV01", TestAverage = 8.0, Exam1 = 8.0, Summary1 = 8.0 });
+        sub3.Grades.Add(new StudentSubjectGrade { StudentCode = "SV01", TestAverage = 7.0, Exam1 = 7.0, Summary1 = 7.0 });
+
+        // SV02 (bỏ học từ Kỳ 2): Kỳ 1 có điểm bình thường; Ghi chú trên sheet Kỳ 1 PHẢI trống!
+        sub1.Grades.Add(new StudentSubjectGrade { StudentCode = "SV02", TestAverage = 4.0, Exam1 = 6.0, Summary1 = 5.2 });
+        sc.Subjects.AddRange([sub1, sub2, sub3]);
+
+        // Kiểm tra trực tiếp GradeCalculator theo từng kỳ
+        var synKy1 = GradeCalculator.BuildSemesterSynthesis(sc, "Học kỳ 1 (Năm thứ 1)");
+        Assert.Equal(string.Empty, synKy1.Rows.First(r => r.Student.StudentCode == "SV02").Note);
+
+        var synKy2 = GradeCalculator.BuildSemesterSynthesis(sc, "Học kỳ 2 (Năm thứ 1)", includeFlaggedDropped: true);
+        Assert.Equal("Bỏ học từ Kỳ 2", synKy2.Rows.First(r => r.Student.StudentCode == "SV02").Note);
+
+        var synKy3 = GradeCalculator.BuildSemesterSynthesis(sc, "Học kỳ 3 (HK1 - Năm thứ 2)", includeFlaggedDropped: true);
+        Assert.Equal("Bỏ học từ Kỳ 2", synKy3.Rows.First(r => r.Student.StudentCode == "SV02").Note);
+
+        var outPath = Path.Combine(Path.GetTempPath(), $"sctccd_b5_note_{Guid.NewGuid():N}.xlsx");
+        var subPath = Path.Combine(Path.GetTempPath(), $"sctccd_b5_sub_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(
+                sc,
+                ["Học kỳ 1 (Năm thứ 1)", "Học kỳ 2 (Năm thứ 1)", "Học kỳ 3 (HK1 - Năm thứ 2)"],
+                new AppSettings(),
+                outPath,
+                includeCourseTotalTkSheet: true,
+                highlightFlaggedDroppedInsteadOfHiding: true);
+
+            using var wb = new XLWorkbook(outPath);
+
+            // Sheet Kỳ 1: 1 môn => col 7 KT, col 8 Thi L1, col 10 Đ.MH L1, col 15 Ghi chú (summaryStartCol = 12)
+            var ws1 = wb.Worksheet("Kỳ 1");
+            Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, ws1.Cell(12, 7).Style.Fill.BackgroundColor);
+            Assert.Equal(BuiltInReportEngine.BelowFiveScoreHighlightFill, ws1.Cell(12, 8).Style.Fill.BackgroundColor);
+            Assert.NotEqual(BuiltInReportEngine.BelowFiveScoreHighlightFill, ws1.Cell(12, 10).Style.Fill.BackgroundColor);
+            Assert.Equal(BuiltInReportEngine.BelowFiveScoreHighlightFill, ws1.Cell(13, 7).Style.Fill.BackgroundColor); // SV02 KT=4.0
+            Assert.Equal(string.Empty, ws1.Cell(13, 15).GetString()); // SV02 bỏ học từ Kỳ 2 -> Ghi chú Kỳ 1 trống!
+
+            // Sheet Kỳ 2 và Kỳ 3 (highlightFlaggedDroppedInsteadOfHiding = true): Ghi chú hiển thị "Bỏ học từ Kỳ 2"
+            var ws2 = wb.Worksheet("Kỳ 2");
+            Assert.Equal("Bỏ học từ Kỳ 2", ws2.Cell(13, 15).GetString());
+
+            var ws3 = wb.Worksheet("Kỳ 3");
+            Assert.Equal("Bỏ học từ Kỳ 2", ws3.Cell(13, 15).GetString());
+
+            // Sheet TK: Ghi chú của SV02 cũng hiển thị "Bỏ học từ Kỳ 2"
+            var tk = wb.Worksheet("TK");
+            int tkNoteCol = 12 + 3 + 3 + 1; // 12 info + 3 regular subs + TBC, XLHT, XLHK + note = 19
+            Assert.Equal("Bỏ học từ Kỳ 2", tk.Cell(11, tkNoteCol).GetString());
+
+            // Xuất bảng điểm 30 cột: ô 0.0 -> #616161, ô 3.5 -> #BDBDBD, ô 5.0 -> không tô
+            ExcelImportService.ExportMultipleSubjectsToSingleExcel(
+                sc,
+                [sub1],
+                subPath,
+                new AppSettings(),
+                MultiSubjectSheetLayout.Standard30ColGradeList);
+            using var subWb = new XLWorkbook(subPath);
+            var sSheet = subWb.Worksheet(1);
+            Assert.Equal(BuiltInReportEngine.ZeroScoreHighlightFill, sSheet.Cell(6, 15).Style.Fill.BackgroundColor);
+            Assert.Equal(BuiltInReportEngine.BelowFiveScoreHighlightFill, sSheet.Cell(6, 16).Style.Fill.BackgroundColor);
+            Assert.NotEqual(BuiltInReportEngine.BelowFiveScoreHighlightFill, sSheet.Cell(6, 19).Style.Fill.BackgroundColor);
+        }
+        finally
+        {
+            if (File.Exists(outPath)) File.Delete(outPath);
+            if (File.Exists(subPath)) File.Delete(subPath);
+        }
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
