@@ -40,18 +40,21 @@
                 </StackPanel>
 
                 <WrapPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
-                    <Button Content="➕ Thêm"
+                    <Button x:Name="AddSubjectBtn"
+                            Content="➕ Thêm"
                             Style="{StaticResource PrimaryButtonStyle}"
                             ToolTip="Thêm môn học / mô đun mới vào học kỳ đang chọn của lớp"
                             Padding="10,6"
                             Margin="0,0,5,0"
                             Click="OnAddSubjectClick" />
-                    <Button Content="📥 Bulk"
+                    <Button x:Name="BulkImportBtn"
+                            Content="📥 Bulk"
                             ToolTip="Nạp hàng loạt nhiều file Excel hoặc cả thư mục danh sách điểm các môn cùng lúc"
                             Padding="10,6"
                             Margin="0,0,5,0"
                             Click="OnOpenBulkImportDialogClick" />
-                    <Button Content="🗑️ Xóa"
+                    <Button x:Name="DeleteSubjectBtn"
+                            Content="🗑️ Xóa"
                             Style="{StaticResource DangerButtonStyle}"
                             ToolTip="Xóa môn học đang chọn khỏi danh sách lớp hiện tại"
                             Padding="9,6"
@@ -87,10 +90,15 @@
                             Click="OnExportMultiSubjectsClick" />
                     <Button Content="📑 Tổng Hợp Kỳ"
                             Style="{StaticResource PrimaryButtonStyle}"
-                            ToolTip="Xuất Bảng tổng hợp kết quả học tập - rèn luyện theo Kỳ 1, Kỳ 2, Kỳ 3... và tùy chọn Sheet TK toàn khóa (tự ẩn HV bị Flag nghỉ từ kỳ tương ứng)"
+                            ToolTip="Xuất Bảng tổng hợp kết quả học tập - rèn luyện theo Kỳ 1, Kỳ 2, Kỳ 3... và tùy chọn Sheet TK / Thi lại"
                             Padding="10,6"
                             Margin="0,0,5,0"
                             Click="OnExportMultiSemesterSummaryClick" />
+                    <Button Content="📝 DS Thi Lại"
+                            ToolTip="Xem trước, bỏ tích học viên, xuất Excel (Mẫu Lần 2) hoặc in thẳng Danh sách Thi lại (tự động gồm HV có TBKT &lt; 5)"
+                            Padding="10,6"
+                            Margin="0,0,5,0"
+                            Click="OnOpenRetakeExamListClick" />
                     <Button Content="🖨️ In"
                             ToolTip="Xem trước và in bảng điểm môn học hiện tại ra khổ giấy A4"
                             Padding="10,6"
@@ -217,15 +225,18 @@
                               Margin="0,0,14,6"
                               Checked="OnSubjectMetaChanged"
                               Unchecked="OnSubjectMetaChanged" />
-                    <Button Content="🔍 Khớp Danh Mục"
+                    <Button x:Name="MatchCatalogBtn"
+                            Content="🔍 Khớp Danh Mục"
                             ToolTip="Tự động điền Tên chuẩn, Mã môn &amp; Tín chỉ cho môn đang chọn từ Danh mục Môn học"
                             Margin="0,0,6,6"
                             Click="OnMatchSubjectCatalogClick" />
-                    <Button Content="🔢 Đánh SBD (1..N)"
+                    <Button x:Name="AutoSbdBtn"
+                            Content="🔢 Đánh SBD (1..N)"
                             ToolTip="Tự động đánh số báo danh tăng dần 1..N cho các học viên đủ điều kiện dự thi"
                             Margin="0,0,6,6"
                             Click="OnAutoNumberSbdClick" />
-                    <Button Content="🔄 Tính Lại Toàn Bộ"
+                    <Button x:Name="RecalcAllBtn"
+                            Content="🔄 Tính Lại Toàn Bộ"
                             ToolTip="Tính toán lại toàn bộ TBKT, điểm Tổng kết môn và xếp loại cho toàn lớp ở môn này"
                             Margin="0,0,0,6"
                             Click="OnRecalculateAllClick" />
@@ -252,15 +263,16 @@
             </DataGrid.RowStyle>
             <DataGrid.ContextMenu>
                 <ContextMenu>
+                    <MenuItem Header="📝 Xem trước / Xuất / In Danh sách Thi lại (Lần 2)" FontWeight="SemiBold" Click="OnOpenRetakeExamListClick" />
                     <MenuItem Header="📑 Xuất Bảng tổng hợp kết quả học tập Đa Kỳ (Kỳ 1, Kỳ 2, Kỳ 3...)" Click="OnExportMultiSemesterSummaryClick" />
-                    <MenuItem Header="📥 Bulk Import hàng loạt nhiều file / thư mục điểm các môn" Click="OnOpenBulkImportDialogClick" />
+                    <MenuItem x:Name="CtxBulkImport" Header="📥 Bulk Import hàng loạt nhiều file / thư mục điểm các môn" Click="OnOpenBulkImportDialogClick" />
                     <MenuItem Header="📚 Xuất Danh sách điểm nhiều môn (A, B, C...) ra 1 file Excel nhiều Sheet" Click="OnExportMultiSubjectsClick" />
                     <MenuItem Header="📊 Xuất Danh sách điểm môn này (Mẫu chuẩn 30 cột)" Click="OnExportSingleSubjectGradeClick" />
                     <MenuItem Header="📄 Xuất Biểu mẫu Điểm tổng kết chính thức của môn này" Click="OnExportFinalGradeExcelClick" />
-                    <MenuItem Header="🔢 Đánh Số báo danh (SBD) tự động cho HV đủ điều kiện" Click="OnAutoNumberSbdClick" />
-                    <MenuItem Header="📋 Dán cột điểm Thi 1 từ Clipboard (Excel)" Click="OnPasteExamScoresFromClipboardClick" />
-                    <MenuItem Header="🚩 Bật / Tắt Flag nghỉ học từ Học kỳ này (Bôi màu &amp; ẩn khi xuất)" Click="OnMarkStudentDroppedFromCurrentSemesterClick" />
-                    <MenuItem Header="🧹 Xóa trắng điểm của dòng đang chọn" Click="OnClearSelectedRowGradeClick" />
+                    <MenuItem x:Name="CtxAutoSbd" Header="🔢 Đánh Số báo danh (SBD) tự động cho HV đủ điều kiện" Click="OnAutoNumberSbdClick" />
+                    <MenuItem x:Name="CtxPasteExam" Header="📋 Dán cột điểm Thi 1 từ Clipboard (Excel)" Click="OnPasteExamScoresFromClipboardClick" />
+                    <MenuItem x:Name="CtxToggleDropFlag" Header="🚩 Bật / Tắt Flag nghỉ học từ Học kỳ này (Bôi màu &amp; ẩn khi xuất)" Click="OnMarkStudentDroppedFromCurrentSemesterClick" />
+                    <MenuItem x:Name="CtxClearRow" Header="🧹 Xóa trắng điểm của dòng đang chọn" Click="OnClearSelectedRowGradeClick" />
                 </ContextMenu>
             </DataGrid.ContextMenu>
 
@@ -270,6 +282,7 @@
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <CheckBox IsChecked="{Binding IsFlaggedForCurrentSemester, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding DataContext.IsEditMode, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                       Style="{StaticResource GridCheckBoxStyle}"
                                       ToolTip="Tích để Flag (bôi màu) học viên nghỉ học từ kỳ này và các kỳ sau — không xóa khỏi phần mềm nhưng sẽ tự loại khi xuất Excel/tổng kết" />
                         </DataTemplate>
@@ -286,7 +299,20 @@
                 <DataGridTextColumn x:Name="ColQuestion" Header="Đề số" Binding="{Binding QuestionCode, UpdateSourceTrigger=LostFocus}" Width="58" Visibility="Collapsed" />
 
                 <!-- Điểm TB Kiểm tra & Xét ĐK dự thi -->
-                <DataGridTextColumn Header="TBKT" Binding="{Binding TestAverage, UpdateSourceTrigger=LostFocus}" Width="62" FontWeight="SemiBold" />
+                <DataGridTextColumn Header="TBKT" Binding="{Binding TestAverage, UpdateSourceTrigger=LostFocus}" Width="62" FontWeight="SemiBold">
+                    <DataGridTextColumn.CellStyle>
+                        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLowTestAverage}" Value="True">
+                                    <Setter Property="Background" Value="#FEF08A" />
+                                    <Setter Property="Foreground" Value="#78350F" />
+                                    <Setter Property="FontWeight" Value="Bold" />
+                                    <Setter Property="ToolTip" Value="TBKT &lt; 5.0 — Tự động đưa vào Danh sách Thi lại" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.CellStyle>
+                </DataGridTextColumn>
                 <DataGridTextColumn Header="% Vắng" Binding="{Binding AbsencePercent, UpdateSourceTrigger=LostFocus}" Width="62" />
                 <DataGridTextColumn Header="ĐK Dự Thi" Binding="{Binding EligibilityLabel}" Width="120" IsReadOnly="True" />
 

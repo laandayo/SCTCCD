@@ -1,0 +1,43 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Nền tổng thể & Khung (Chế độ Dò - Xanh lá Sáng) -->
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#FFECFDF5" />
+    <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#FFF0FDF4" />
+    <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#FFF0FDF4" />
+
+    <!-- Bề mặt Thẻ Card & Vùng phụ -->
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#FFF0FDF4" />
+    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#FFD1FAE5" />
+
+    <!-- Ô nhập liệu & Viền -->
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="BorderSubtleBrush" Color="#FFA7F3D0" />
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="#FF6EE7B7" />
+
+    <!-- Chữ -->
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FF064E3B" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FF065F46" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#FF047857" />
+
+    <!-- Màu nhấn chủ đạo (Emerald Green) -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF059669" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF047857" />
+    <SolidColorBrush x:Key="AccentSubtleBrush" Color="#FFD1FAE5" />
+    <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFFFFFF" />
+
+    <!-- Trạng thái ngữ nghĩa -->
+    <SolidColorBrush x:Key="SuccessBrush" Color="#FF059669" />
+    <SolidColorBrush x:Key="SuccessSubtleBrush" Color="#FFD1FAE5" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#FFD97706" />
+    <SolidColorBrush x:Key="WarningSubtleBrush" Color="#FFFEF3C7" />
+    <SolidColorBrush x:Key="DangerBrush" Color="#FFDC2626" />
+    <SolidColorBrush x:Key="DangerSubtleBrush" Color="#FFFEE2E2" />
+
+    <!-- Thanh cuộn & Rãnh ProgressBar -->
+    <SolidColorBrush x:Key="ScrollTrackBrush" Color="#FFD1FAE5" />
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#FF34D399" />
+    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#FF10B981" />
+
+</ResourceDictionary>

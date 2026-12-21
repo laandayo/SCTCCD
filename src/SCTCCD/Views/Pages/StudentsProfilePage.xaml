@@ -62,7 +62,7 @@
                     <TextBox x:Name="HomeroomBox" LostFocus="OnClassMetaChanged" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="3" VerticalAlignment="Bottom" Orientation="Horizontal">
-                    <Button Content="🗑️ Xóa Lớp Này" Style="{StaticResource DangerButtonStyle}" Click="OnDeleteClassClick" />
+                    <Button x:Name="DeleteClassBtn" Content="🗑️ Xóa Lớp Này" Style="{StaticResource DangerButtonStyle}" Click="OnDeleteClassClick" />
                 </StackPanel>
             </Grid>
         </Expander>
@@ -90,12 +90,14 @@
                 </ComboBox>
 
                 <WrapPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
-                    <Button Content="➕ Thêm HV"
+                    <Button x:Name="AddStudentBtn"
+                            Content="➕ Thêm HV"
                             Style="{StaticResource PrimaryButtonStyle}"
                             ToolTip="Thêm một học viên mới vào danh sách lớp hiện tại"
                             Margin="0,0,6,0"
                             Click="OnAddStudentClick" />
-                    <Button Content="💾 Lưu"
+                    <Button x:Name="SaveStudentsBtn"
+                            Content="💾 Lưu"
                             ToolTip="Lưu mọi thay đổi hồ sơ học viên và đồng bộ dữ liệu"
                             Margin="0,0,6,0"
                             Click="OnSaveClick" />
@@ -103,7 +105,8 @@
                             ToolTip="Xuất danh sách học viên theo chuẩn Mẫu 1 (Hồ sơ sinh viên 51 cột .xlsx)"
                             Margin="0,0,6,0"
                             Click="OnExportFile3Click" />
-                    <Button Content="🗓️ Sửa Niên Khóa Bulk"
+                    <Button x:Name="BulkCohortBtn"
+                            Content="🗓️ Sửa Niên Khóa Bulk"
                             ToolTip="Cập nhật hàng loạt Niên khóa theo Khóa (VD: sửa tất cả lớp Khóa 28 thành 2024 - 2026) và lưu vào Database"
                             Margin="0,0,6,0"
                             Click="OnBulkUpdateCohortsClick" />
@@ -135,13 +138,15 @@
             </DataGrid.RowStyle>
             <DataGrid.ContextMenu>
                 <ContextMenu>
-                    <MenuItem Header="✅ Đang học đủ các kỳ (Hiển thị tất cả các kỳ)" Click="OnSetDropoutNoneClick" />
-                    <MenuItem Header="🚫 Bỏ học từ Kỳ 1 (Ẩn từ Kỳ 1 trở đi)" Click="OnSetDropoutSem1Click" />
-                    <MenuItem Header="🚫 Bỏ học từ Kỳ 2 (Còn ở Kỳ 1, ẩn từ Kỳ 2 trở đi)" Click="OnSetDropoutSem2Click" />
-                    <MenuItem Header="🚫 Bỏ học từ Kỳ 3 (Còn ở Kỳ 1-2, ẩn từ Kỳ 3 trở đi)" Click="OnSetDropoutSem3Click" />
-                    <MenuItem Header="🚫 Bỏ học từ Kỳ 4 (Còn ở Kỳ 1-3, ẩn từ Kỳ 4 trở đi)" Click="OnSetDropoutSem4Click" />
-                    <MenuItem Header="🎓 Chuyển trạng thái: Tốt nghiệp" Click="OnSetStatusGraduatedClick" />
-                    <MenuItem Header="🗑️ Xóa học viên đang chọn" Click="OnDeleteSelectedStudentClick" />
+                    <MenuItem Header="📊 Xem Tổng Hợp Điểm &amp; Hồ Sơ Học Viên" FontWeight="SemiBold" Click="OnViewStudentDetailClick" />
+                    <Separator />
+                    <MenuItem x:Name="CtxDropoutNone" Header="✅ Đang học đủ các kỳ (Hiển thị tất cả các kỳ)" Click="OnSetDropoutNoneClick" />
+                    <MenuItem x:Name="CtxDropoutSem1" Header="🚫 Bỏ học từ Kỳ 1 (Ẩn từ Kỳ 1 trở đi)" Click="OnSetDropoutSem1Click" />
+                    <MenuItem x:Name="CtxDropoutSem2" Header="🚫 Bỏ học từ Kỳ 2 (Còn ở Kỳ 1, ẩn từ Kỳ 2 trở đi)" Click="OnSetDropoutSem2Click" />
+                    <MenuItem x:Name="CtxDropoutSem3" Header="🚫 Bỏ học từ Kỳ 3 (Còn ở Kỳ 1-2, ẩn từ Kỳ 3 trở đi)" Click="OnSetDropoutSem3Click" />
+                    <MenuItem x:Name="CtxDropoutSem4" Header="🚫 Bỏ học từ Kỳ 4 (Còn ở Kỳ 1-3, ẩn từ Kỳ 4 trở đi)" Click="OnSetDropoutSem4Click" />
+                    <MenuItem x:Name="CtxGraduated" Header="🎓 Chuyển trạng thái: Tốt nghiệp" Click="OnSetStatusGraduatedClick" />
+                    <MenuItem x:Name="CtxDeleteStudent" Header="🗑️ Xóa học viên đang chọn" Click="OnDeleteSelectedStudentClick" />
                 </ContextMenu>
             </DataGrid.ContextMenu>
 
@@ -172,6 +177,7 @@
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <CheckBox IsChecked="{Binding DocSchoolRecord, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding DataContext.IsEditMode, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                       Style="{StaticResource GridCheckBoxStyle}" />
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
@@ -181,6 +187,7 @@
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <CheckBox IsChecked="{Binding DocDiploma, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding DataContext.IsEditMode, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                       Style="{StaticResource GridCheckBoxStyle}" />
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
@@ -190,6 +197,7 @@
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <ComboBox SelectedItem="{Binding DropoutDisplayChoice, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding DataContext.IsEditMode, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                       ItemsSource="{x:Static models:SemesterCatalog.DropoutChoices}"
                                       Padding="6,2"
                                       SelectionChanged="OnDropoutComboSelectionChanged" />

@@ -22,7 +22,42 @@ public partial class StudentsProfilePage : UserControl
         InitializeComponent();
         _suppressMetaEvents = false;
         _shell.WorkspaceChanged += (_, _) => LoadClassData();
+        _shell.InspectModeChanged += (_, _) => ApplyInspectMode();
         LoadClassData();
+        ApplyInspectMode();
+    }
+
+    private void ApplyInspectMode()
+    {
+        bool edit = _shell.IsEditMode;
+        StudentsGrid.IsReadOnly = !edit;
+        ClassNameBox.IsReadOnly = !edit;
+        ClassCodeBox.IsReadOnly = !edit;
+        CohortLabelBox.IsReadOnly = !edit;
+        AcademicYearsBox.IsReadOnly = !edit;
+        DecisionNoBox.IsReadOnly = !edit;
+        DecisionDateBox.IsReadOnly = !edit;
+        HomeroomBox.IsReadOnly = !edit;
+        DeleteClassBtn.IsEnabled = edit;
+        AddStudentBtn.IsEnabled = edit;
+        SaveStudentsBtn.IsEnabled = edit;
+        BulkCohortBtn.IsEnabled = edit;
+
+        CtxDropoutNone.IsEnabled = edit;
+        CtxDropoutSem1.IsEnabled = edit;
+        CtxDropoutSem2.IsEnabled = edit;
+        CtxDropoutSem3.IsEnabled = edit;
+        CtxDropoutSem4.IsEnabled = edit;
+        CtxGraduated.IsEnabled = edit;
+        CtxDeleteStudent.IsEnabled = edit;
+    }
+
+    private void OnViewStudentDetailClick(object sender, RoutedEventArgs e)
+    {
+        if (_shell.SelectedClass is null) return;
+        var target = StudentsGrid.SelectedItem as StudentProfile ?? GetTargetStudents().FirstOrDefault();
+        if (target is null) return;
+        _shell.OpenStudentDetail(_shell.SelectedClass, target);
     }
 
     private void LoadClassData()
@@ -120,6 +155,7 @@ public partial class StudentsProfilePage : UserControl
 
     private void OnBulkUpdateCohortsClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("sửa niên khóa hàng loạt")) return;
         var dlg = new BulkCohortYearsDialog(_shell)
         {
             Owner = Window.GetWindow(this)
@@ -133,6 +169,7 @@ public partial class StudentsProfilePage : UserControl
     private void OnClassMetaChanged(object sender, RoutedEventArgs e)
     {
         if (_suppressMetaEvents || _shell.SelectedClass is null) return;
+        if (!_shell.GuardEditMode("sửa thông tin lớp")) return;
         var sc = _shell.SelectedClass;
         sc.Name = ClassNameBox.Text.Trim();
         sc.ClassCode = ClassCodeBox.Text.Trim();
@@ -146,6 +183,7 @@ public partial class StudentsProfilePage : UserControl
 
     private void OnAddStudentClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("thêm học viên")) return;
         var sc = _shell.SelectedClass;
         if (sc is null) return;
 
@@ -182,6 +220,7 @@ public partial class StudentsProfilePage : UserControl
         if (_suppressMetaEvents) return;
         if (sender is not ComboBox cb || !cb.IsLoaded || e.RemovedItems.Count == 0) return;
         if (!cb.IsDropDownOpen && !cb.IsKeyboardFocusWithin) return;
+        if (!_shell.GuardEditMode("đổi tình trạng bỏ học")) return;
 
         _shell.SaveWorkspaceQuiet();
     }
@@ -195,6 +234,7 @@ public partial class StudentsProfilePage : UserControl
 
     private void UpdateSelectedDropout(string dropoutChoice)
     {
+        if (!_shell.GuardEditMode("cập nhật bỏ học")) return;
         CommitPendingGridEdits();
         var targets = GetTargetStudents();
         if (targets.Count == 0) return;
@@ -205,6 +245,7 @@ public partial class StudentsProfilePage : UserControl
 
     private void UpdateSelectedStatus(string status)
     {
+        if (!_shell.GuardEditMode("cập nhật trạng thái")) return;
         CommitPendingGridEdits();
         var targets = GetTargetStudents();
         if (targets.Count == 0) return;
@@ -215,6 +256,7 @@ public partial class StudentsProfilePage : UserControl
 
     private void OnDeleteSelectedStudentClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("xóa học viên")) return;
         CommitPendingGridEdits();
         if (_shell.SelectedClass is null) return;
         var targets = GetTargetStudents();
@@ -244,6 +286,7 @@ public partial class StudentsProfilePage : UserControl
 
     private void OnDeleteClassClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("xóa lớp")) return;
         if (_shell.SelectedClass is null) return;
         if (MessageBox.Show($"Xóa toàn bộ lớp '{_shell.SelectedClass.Name}'?", "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;

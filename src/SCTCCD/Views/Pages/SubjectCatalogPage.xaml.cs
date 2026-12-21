@@ -85,7 +85,14 @@ public partial class SubjectCatalogPage : UserControl
 
         CatalogGrid.ItemsSource = _rows;
         _shell.WorkspaceChanged += (_, _) => RefreshGrid();
+        _shell.InspectModeChanged += (_, _) => ApplyInspectMode();
         RefreshGrid();
+        ApplyInspectMode();
+    }
+
+    private void ApplyInspectMode()
+    {
+        CatalogGrid.IsReadOnly = _shell.IsInspectMode;
     }
 
     private void RefreshGrid()
@@ -119,6 +126,7 @@ public partial class SubjectCatalogPage : UserControl
 
     private void OnImportCatalogExcelClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("nhập danh mục môn học")) return;
         var dlg = new OpenFileDialog
         {
             Title = "Chọn file Excel Danh mục Môn học (có cột Mã môn, Tên môn, ĐVHT / Tín chỉ)",
@@ -145,6 +153,7 @@ public partial class SubjectCatalogPage : UserControl
 
     private void OnAddCatalogItemClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("thêm môn vào danh mục")) return;
         var newItem = new SubjectCatalogItem
         {
             SubjectCode = $"MH{_shell.Workspace.SubjectCatalog.Count + 1:D2}",
@@ -164,12 +173,14 @@ public partial class SubjectCatalogPage : UserControl
 
     private void OnSaveCatalogClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("lưu danh mục môn học")) return;
         _shell.SaveSubjectCatalog();
         MessageBox.Show("Đã lưu Danh mục Môn học thành công!", "Danh mục Môn học", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OnApplyToCurrentClassClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("khớp danh mục vào lớp")) return;
         var sc = _shell.SelectedClass;
         if (sc is null)
         {
@@ -208,6 +219,7 @@ public partial class SubjectCatalogPage : UserControl
 
     private void OnDeleteSelectedClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("xóa môn trong danh mục")) return;
         if (CatalogGrid.SelectedItem is not SubjectCatalogRowViewModel vm) return;
         _shell.Workspace.SubjectCatalog.Remove(vm.Model);
         _shell.SaveSubjectCatalog();

@@ -200,6 +200,7 @@ public partial class CustomTemplateStudioPage : UserControl
 
     private void OnImportTemplateExcelClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("nhập file mẫu Excel")) return;
         var dlg = new OpenFileDialog
         {
             Title = "Chọn tệp Excel kiểu mẫu cần tùy biến (.xlsx; .xls; .csv)",
@@ -241,6 +242,7 @@ public partial class CustomTemplateStudioPage : UserControl
 
     private void OnAddColumnMappingClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("thêm ánh xạ cột")) return;
         var col = NewColLetterBox.Text.Trim().ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(col) || NewColFieldCombo.SelectedItem is not BindableFieldDescriptor field)
             return;
@@ -266,6 +268,7 @@ public partial class CustomTemplateStudioPage : UserControl
 
     private void OnRemoveColumnMappingClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("xóa ánh xạ cột")) return;
         if (ColumnMappingsGrid.SelectedItem is ColumnFieldMapping cm)
         {
             _colMappings.Remove(cm);
@@ -276,6 +279,7 @@ public partial class CustomTemplateStudioPage : UserControl
 
     private void OnAddCellMappingClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("thêm ánh xạ ô")) return;
         var addr = NewCellAddrBox.Text.Trim().ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(addr)) return;
 
@@ -293,6 +297,7 @@ public partial class CustomTemplateStudioPage : UserControl
 
     private void OnRemoveCellMappingClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("xóa ánh xạ ô")) return;
         if (CellMappingsGrid.SelectedItem is CellPlaceholderMapping cellM)
         {
             _cellMappings.Remove(cellM);
@@ -318,6 +323,7 @@ public partial class CustomTemplateStudioPage : UserControl
 
     private void OnSaveTemplateClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("lưu mẫu tùy biến")) return;
         if (_activeTemplate is null) return;
         CommitEditorFieldsToActiveTemplate();
         _shell.SaveWorkspace();
@@ -422,6 +428,7 @@ public partial class CustomTemplateStudioPage : UserControl
 
     private void OnImportTemplateJsonClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("nhập gói mẫu JSON")) return;
         var dlg = new OpenFileDialog
         {
             Title = "Nhập gói mẫu tùy biến (.sctpl.json)",
@@ -444,6 +451,7 @@ public partial class CustomTemplateStudioPage : UserControl
 
     private void OnDeleteTemplateClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("xóa mẫu tùy biến")) return;
         if (_activeTemplate is null) return;
         if (MessageBox.Show($"Xóa mẫu '{_activeTemplate.Name}' khỏi thư viện?", "Xác nhận", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;

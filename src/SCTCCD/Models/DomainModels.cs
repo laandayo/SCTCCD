@@ -220,6 +220,67 @@ public static partial class CohortCatalogHelper
         return updated;
     }
 
+    public static string ResolveClassCohortLabel(SchoolClass sc)
+    {
+        if (!string.IsNullOrWhiteSpace(sc.CohortLabel))
+            return NormalizeCohortLabel(sc.CohortLabel);
+
+        var extracted = ExtractCohortLabel(sc.Name);
+        if (!string.IsNullOrWhiteSpace(extracted))
+            return extracted;
+
+        return ExtractCohortLabel(sc.ClassCode);
+    }
+
+    public static List<string> GetDistinctCohortLabels(IEnumerable<SchoolClass> classes)
+    {
+        bool hasUnassigned = false;
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var sc in classes)
+        {
+            var label = ResolveClassCohortLabel(sc);
+            if (string.IsNullOrWhiteSpace(label))
+                hasUnassigned = true;
+            else
+                set.Add(label);
+        }
+
+        var ordered = set
+            .OrderBy(lbl =>
+            {
+                var digits = new string(lbl.Where(char.IsDigit).ToArray());
+                return int.TryParse(digits, out int num) ? num : int.MaxValue;
+            })
+            .ThenBy(lbl => lbl, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (hasUnassigned)
+            ordered.Add("Chưa phân khóa");
+
+        return ordered;
+    }
+
+    public static List<SchoolClass> FilterClassesByCohort(IEnumerable<SchoolClass> classes, string? cohortFilter)
+    {
+        if (string.IsNullOrWhiteSpace(cohortFilter) ||
+            cohortFilter.Equals("ALL", StringComparison.OrdinalIgnoreCase) ||
+            cohortFilter.Equals("Tất cả khóa", StringComparison.OrdinalIgnoreCase))
+        {
+            return classes.ToList();
+        }
+
+        if (cohortFilter.Equals("Chưa phân khóa", StringComparison.OrdinalIgnoreCase))
+        {
+            return classes.Where(sc => string.IsNullOrWhiteSpace(ResolveClassCohortLabel(sc))).ToList();
+        }
+
+        var normFilter = NormalizeCohortLabel(cohortFilter);
+        return classes
+            .Where(sc => string.Equals(ResolveClassCohortLabel(sc), normFilter, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
     private static string FormatCohortNumber(string rawDigits)
     {
         if (!int.TryParse(rawDigits, out int num) || num <= 0)

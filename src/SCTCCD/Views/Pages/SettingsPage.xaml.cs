@@ -27,6 +27,15 @@ public partial class SettingsPage : UserControl
         AboutRepoText.Text = $"Kho lưu trữ chính thức: {AppMetadata.RepositoryUrl}";
 
         LoadFormValues();
+        _shell.InspectModeChanged += (_, _) => ApplyInspectMode();
+        ApplyInspectMode();
+    }
+
+    private void ApplyInspectMode()
+    {
+        bool edit = _shell.IsEditMode;
+        SaveSqlBtn.IsEnabled = edit;
+        PushSqlBtn.IsEnabled = edit;
     }
 
     private void LoadFormValues()
@@ -79,7 +88,7 @@ public partial class SettingsPage : UserControl
             var theme = item.Tag?.ToString() ?? "Light";
             _shell.SettingsService.Current.Theme = theme;
             _shell.SettingsService.Save();
-            ThemeManager.ApplyTheme(theme);
+            ThemeManager.ApplyTheme(theme, _shell.IsInspectMode);
         }
     }
 
@@ -105,6 +114,7 @@ public partial class SettingsPage : UserControl
 
     private void OnSaveUnitSettingsClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("lưu cấu hình đơn vị")) return;
         var cfg = _shell.SettingsService.Current;
         cfg.GoverningBody = GovBodyBox.Text.Trim();
         cfg.SchoolName = SchoolNameBox.Text.Trim();
@@ -234,9 +244,10 @@ public partial class SettingsPage : UserControl
 
     private void SetSqlButtonsEnabled(bool enabled)
     {
+        bool edit = _shell.IsEditMode;
         TestSqlBtn.IsEnabled = enabled;
-        SaveSqlBtn.IsEnabled = enabled;
-        PushSqlBtn.IsEnabled = enabled;
+        SaveSqlBtn.IsEnabled = enabled && edit;
+        PushSqlBtn.IsEnabled = enabled && edit;
         PullSqlBtn.IsEnabled = enabled;
     }
 
@@ -265,6 +276,7 @@ public partial class SettingsPage : UserControl
 
     private void OnSaveSqlSettingsClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("lưu cấu hình SQL Server")) return;
         CommitSqlInputsToSettings();
         var cfg = _shell.SettingsService.Current;
         SqlStatusText.Text = _shell.IsSqlServerMode
@@ -280,6 +292,7 @@ public partial class SettingsPage : UserControl
 
     private async void OnPushToSqlClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("đẩy dữ liệu lên SQL Server")) return;
         CommitSqlInputsToSettings();
         SetSqlButtonsEnabled(false);
         try

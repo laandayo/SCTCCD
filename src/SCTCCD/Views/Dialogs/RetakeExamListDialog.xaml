@@ -1,0 +1,133 @@
+<Window x:Class="SCTCCD.Views.Dialogs.RetakeExamListDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Danh Sách Học Sinh Dự Thi Lại (Lần 2)"
+        Icon="pack://application:,,,/Assets/icon.ico"
+        Width="940"
+        Height="610"
+        MinWidth="760"
+        MinHeight="460"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock x:Name="DialogHeadingText"
+                       Text="📝 Danh Sách Học Sinh Dự Thi KT Môn Học/Môđun (Lần 2)"
+                       FontSize="16"
+                       FontWeight="Bold" />
+            <TextBlock x:Name="ClassSubtitleText"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource AccentBrush}"
+                       Margin="0,3,0,0" />
+            <TextBlock Text="Các học viên có điểm TBKT &lt; 5 (tô vàng), Thi &lt; 5 hoặc TKM &lt; 5 được tự động đưa vào danh sách và tích chọn sẵn. Bạn có thể bỏ tích những học viên không cần dự thi lại trước khi xuất Excel hoặc In."
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Margin="0,4,0,0" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12,8" Margin="0,0,0,10">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel x:Name="ScopePanel" Orientation="Horizontal" Margin="0,0,12,4" VerticalAlignment="Center">
+                    <TextBlock Text="Phạm vi:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="ScopeCombo" Width="210" SelectionChanged="OnScopeChanged">
+                        <ComboBoxItem Content="Chỉ môn học đang chọn" Tag="CURRENT_SUB" />
+                        <ComboBoxItem Content="Tất cả môn trong học kỳ đang chọn" Tag="CURRENT_SEM" />
+                        <ComboBoxItem Content="Tất cả môn của lớp" Tag="ALL" />
+                    </ComboBox>
+                </StackPanel>
+
+                <StackPanel x:Name="ExamMetaPanel" Orientation="Horizontal" Margin="0,0,12,4" VerticalAlignment="Center">
+                    <TextBlock Text="Ngày thi KT:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBox x:Name="ExamDateBox" Width="125" Margin="0,0,10,0" ToolTip="Để trống sẽ giữ dòng chấm …… hoặc lấy từ Cấu hình môn" />
+                    <TextBlock Text="Địa điểm:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBox x:Name="ExamRoomBox" Width="135" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4" VerticalAlignment="Center">
+                    <Button Content="☑️ Chọn tất cả" Padding="9,5" Margin="0,0,6,0" Click="OnSelectAllClick" />
+                    <Button Content="⬜ Bỏ chọn" Padding="9,5" Click="OnUnselectAllClick" />
+                </StackPanel>
+            </WrapPanel>
+        </Border>
+
+        <DataGrid x:Name="RetakeGrid"
+                  Grid.Row="2"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  SelectionUnit="FullRow"
+                  Margin="0,0,0,12">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="Dự thi" Width="62">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsIncluded, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Style="{StaticResource GridCheckBoxStyle}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="TT" Binding="{Binding DisplayIndex}" Width="44" IsReadOnly="True" />
+                <DataGridTextColumn Header="Môn học" Binding="{Binding SubjectName}" Width="185" IsReadOnly="True" />
+                <DataGridTextColumn Header="Học kỳ" Binding="{Binding SemesterShort}" Width="74" IsReadOnly="True" />
+                <DataGridTextColumn Header="Mã SV" Binding="{Binding StudentCode}" Width="110" IsReadOnly="True" />
+                <DataGridTextColumn Header="Họ và tên" Binding="{Binding FullName}" Width="160" IsReadOnly="True" />
+                <DataGridTextColumn Header="Ngày sinh" Binding="{Binding BirthDate}" Width="92" IsReadOnly="True" />
+                <DataGridTextColumn Header="TBKT" Binding="{Binding TestAverageDisplay}" Width="64" IsReadOnly="True">
+                    <DataGridTextColumn.CellStyle>
+                        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLowTestAverage}" Value="True">
+                                    <Setter Property="Background" Value="#FEF08A" />
+                                    <Setter Property="Foreground" Value="#78350F" />
+                                    <Setter Property="FontWeight" Value="Bold" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.CellStyle>
+                </DataGridTextColumn>
+                <DataGridTextColumn Header="Thi L1" Binding="{Binding Exam1Display}" Width="60" IsReadOnly="True" />
+                <DataGridTextColumn Header="TKM L1" Binding="{Binding Summary1Display}" Width="66" IsReadOnly="True" />
+                <DataGridTextColumn Header="Lý do thi lại" Binding="{Binding Reason}" Width="*" MinWidth="135" IsReadOnly="True" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="CountSummaryText"
+                       VerticalAlignment="Center"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button x:Name="ApplySelectionBtn"
+                        Content="✔️ Áp dụng danh sách đã tích"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Visibility="Collapsed"
+                        Margin="0,0,8,0"
+                        Click="OnApplySelectionClick" />
+                <Button x:Name="ExportExcelBtn"
+                        Content="📊 Xuất Excel Riêng (Mẫu Lần 2)"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Margin="0,0,8,0"
+                        Click="OnExportExcelClick" />
+                <Button x:Name="PrintBtn"
+                        Content="🖨️ In Thẳng (A4)"
+                        Margin="0,0,8,0"
+                        Click="OnPrintClick" />
+                <Button Content="Đóng" Width="80" Click="OnCloseClick" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

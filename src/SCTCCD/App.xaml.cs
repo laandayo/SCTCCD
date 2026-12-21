@@ -25,10 +25,10 @@ public partial class App : Application
 
         var settingsService = new AppSettingsService();
         var settings = settingsService.Load();
-        ThemeManager.ApplyTheme(settings.Theme);
 
         var storageService = new WorkspaceStorageService();
         var shellController = new AppShellController(settingsService, storageService);
+        ThemeManager.ApplyTheme(settings.Theme, inspectMode: shellController.IsInspectMode);
 
         if (settings.SkipIntroAnimation)
         {

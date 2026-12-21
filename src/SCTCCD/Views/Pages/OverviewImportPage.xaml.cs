@@ -17,7 +17,14 @@ public partial class OverviewImportPage : UserControl
         _shell = shell;
         InitializeComponent();
         _shell.WorkspaceChanged += (_, _) => RefreshStats();
+        _shell.InspectModeChanged += (_, _) => ApplyInspectMode();
         RefreshStats();
+        ApplyInspectMode();
+    }
+
+    private void ApplyInspectMode()
+    {
+        // Các thao tác tạo/nạp/xóa dữ liệu sẽ bị khóa bởi GuardEditMode trong từng hàm xử lý.
     }
 
     public void RefreshStats()
@@ -69,6 +76,7 @@ public partial class OverviewImportPage : UserControl
 
     private async void OnAutoFixCohortsBulkClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("cập nhật hàng loạt khóa & niên khóa")) return;
         var map = _shell.SettingsService.Current.CohortAcademicYearMap;
         var (_, _, msg) = await _shell.BulkUpdateCohortYearsAsync(map, detectFromNameFirst: true);
         RefreshStats();
@@ -77,6 +85,7 @@ public partial class OverviewImportPage : UserControl
 
     private void OnOpenBulkCohortDialogClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("sửa niên khóa hàng loạt")) return;
         var dlg = new BulkCohortYearsDialog(_shell)
         {
             Owner = Window.GetWindow(this)
@@ -88,13 +97,20 @@ public partial class OverviewImportPage : UserControl
     }
 
     private void OnImportFile3Click(object sender, RoutedEventArgs e)
-        => RunExcelImport("Chọn Mẫu 1 - Danh sách học viên (.xlsx; .xls; .csv)");
+    {
+        if (!_shell.GuardEditMode("nhập danh sách học viên")) return;
+        RunExcelImport("Chọn Mẫu 1 - Danh sách học viên (.xlsx; .xls; .csv)");
+    }
 
     private void OnOpenBulkImportManagerClick(object sender, RoutedEventArgs e)
-        => ShowBulkImportDialog();
+    {
+        if (!_shell.GuardEditMode("nạp điểm hàng loạt")) return;
+        ShowBulkImportDialog();
+    }
 
     private void OnQuickImportFolderClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("nạp thư mục điểm")) return;
         var folderDlg = new OpenFolderDialog
         {
             Title = "Chọn thư mục chứa các file Excel danh sách điểm của nhiều môn",
@@ -137,6 +153,7 @@ public partial class OverviewImportPage : UserControl
 
     private void OnDropZoneDrop(object sender, DragEventArgs e)
     {
+        if (!_shell.GuardEditMode("kéo thả nạp file")) return;
         if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
         {
             e.Handled = true;
@@ -191,6 +208,7 @@ public partial class OverviewImportPage : UserControl
 
     private void OnLoadSampleDataClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("nạp dữ liệu mẫu")) return;
         SampleDataSeeder.SeedRealisticCohortData(_shell.Workspace);
         _shell.SaveWorkspace(allClassesDirty: true);
         ImportLogBox.Text = $"[{DateTime.Now:HH:mm:ss}] Đã nạp bộ dữ liệu mẫu Khóa 28A (File 1 + File 3) và Khóa 29B (Tổng hợp học kỳ File 2).\n" + ImportLogBox.Text;
@@ -198,6 +216,7 @@ public partial class OverviewImportPage : UserControl
 
     private void OnCreateNewClassClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("tạo lớp mới")) return;
         var newClass = new SchoolClass
         {
             Name = $"Lớp Trung cấp mới ({_shell.Workspace.Classes.Count + 1})",
@@ -229,6 +248,7 @@ public partial class OverviewImportPage : UserControl
 
     private void OnOpenProjectClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("mở tệp dự án")) return;
         var dlg = new OpenFileDialog
         {
             Title = "Mở tệp dự án khóa học (.sctccd)",
@@ -244,6 +264,7 @@ public partial class OverviewImportPage : UserControl
 
     private void OnClearWorkspaceClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("xóa trắng dữ liệu")) return;
         if (MessageBox.Show("Bạn có chắc muốn xóa danh sách lớp và điểm hiện tại để bắt đầu khóa mới? (Các mẫu Excel tùy biến đã lưu vẫn được giữ nguyên)",
                 "Xác nhận làm mới dữ liệu", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;

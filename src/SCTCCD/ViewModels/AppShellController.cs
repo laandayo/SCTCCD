@@ -81,10 +81,45 @@ public sealed class AppShellController : INotifyPropertyChanged
         set { _progressValue = value; OnPropertyChanged(); }
     }
 
+    private bool _isInspectMode = true;
+    /// <summary>
+    /// Chế độ Dò (Chỉ xem dữ liệu, khóa toàn bộ thao tác thay đổi). Mặc định bật mỗi khi mở phần mềm.
+    /// </summary>
+    public bool IsInspectMode
+    {
+        get => _isInspectMode;
+        set
+        {
+            if (_isInspectMode == value) return;
+            _isInspectMode = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsEditMode));
+            StatusText = _isInspectMode
+                ? "🔒 Đã chuyển sang Chế độ Dò (Chỉ xem) — dữ liệu được khóa bảo vệ."
+                : "✏️ Đã mở khóa Chế độ Chỉnh sửa — mọi thay đổi sẽ được lưu bình thường.";
+            InspectModeChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public bool IsEditMode => !_isInspectMode;
+
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? WorkspaceChanged;
+    public event EventHandler? InspectModeChanged;
     public event Action<string>? NavigateRequested;
+    public event Action<SchoolClass, StudentProfile>? StudentDetailRequested;
     public event Action<SchoolClass, string>? SqlSyncConflictDetected;
+
+    public void OpenStudentDetail(SchoolClass sc, StudentProfile st)
+        => StudentDetailRequested?.Invoke(sc, st);
+
+    public bool GuardEditMode(string? actionName = null)
+    {
+        if (!IsInspectMode) return true;
+        var suffix = string.IsNullOrWhiteSpace(actionName) ? string.Empty : $" ({actionName})";
+        StatusText = $"🔒 Đang ở Chế độ Dò (Chỉ xem){suffix} — Giữ nút tròn 3 giây ở thanh bên trái để mở khóa chỉnh sửa.";
+        return false;
+    }
 
     private HashSet<string> _syncedClassIds = new(StringComparer.OrdinalIgnoreCase);
     private int _syncedTemplateCount;
@@ -111,6 +146,7 @@ public sealed class AppShellController : INotifyPropertyChanged
 
     public void SaveWorkspace(bool allClassesDirty = false)
     {
+        if (!GuardEditMode("lưu dữ liệu")) return;
         if (allClassesDirty)
         {
             foreach (var c in Workspace.Classes)
@@ -132,6 +168,7 @@ public sealed class AppShellController : INotifyPropertyChanged
 
     public void SaveWorkspaceQuiet()
     {
+        if (!GuardEditMode("lưu tự động")) return;
         if (SelectedClass is not null)
         {
             SelectedClass.IsDirtyForSql = true;
@@ -143,6 +180,7 @@ public sealed class AppShellController : INotifyPropertyChanged
 
     public void SaveSubjectCatalog()
     {
+        if (!GuardEditMode("lưu danh mục môn học")) return;
         SaveLocalCacheOnly();
         StatusText = $"Đã lưu Danh mục Môn học ({Workspace.SubjectCatalog.Count} môn).";
         if (IsSqlServerMode && (SettingsService.Current.SqlUseWindowsAuth || !string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword)))
@@ -255,6 +293,8 @@ public sealed class AppShellController : INotifyPropertyChanged
 
     public async Task<(bool Ok, string Message)> ForceSyncSelectedClassToSqlAsync(SchoolClass sc)
     {
+        if (!GuardEditMode("ghi đè SQL Server"))
+            return (false, StatusText);
         await _sqlSyncLock.WaitAsync();
         try
         {
@@ -279,6 +319,8 @@ public sealed class AppShellController : INotifyPropertyChanged
 
     public async Task<(bool Ok, string Message)> PushWorkspaceToSqlAsync()
     {
+        if (!GuardEditMode("đẩy dữ liệu lên SQL Server"))
+            return (false, StatusText);
         await _sqlSyncLock.WaitAsync();
         try
         {
@@ -346,6 +388,8 @@ public sealed class AppShellController : INotifyPropertyChanged
         Dictionary<string, string> cohortMap,
         bool detectFromNameFirst)
     {
+        if (!GuardEditMode("cập nhật hàng loạt niên khóa"))
+            return (0, 0, StatusText);
         SettingsService.Current.CohortAcademicYearMap = cohortMap;
         SettingsService.Save();
 

@@ -23,6 +23,17 @@ public sealed class ClassificationStatRow
     public double Percentage { get; init; }
 }
 
+public sealed class RetakeCandidate
+{
+    public StudentProfile Student { get; init; } = new();
+    public SubjectModule Subject { get; init; } = new();
+    public StudentSubjectGrade Grade { get; init; } = new();
+    public bool IsLowTestAverage { get; init; }
+    public string Reason { get; init; } = string.Empty;
+    public bool IsIncluded { get; set; } = true;
+    public string Key => GradeCalculator.BuildRetakeCandidateKey(Subject.Id, Student.StudentCode);
+}
+
 public sealed class RetakeSubjectGroup
 {
     public string RomanIndex { get; init; } = "I";
@@ -164,6 +175,9 @@ public static class GradeCalculator
             : "Không đủ điều kiện";
     }
 
+    public static bool IsLowTestAverage(StudentSubjectGrade? grade, double threshold = 5.0)
+        => grade?.TestAverage.HasValue == true && grade.TestAverage.Value < threshold - 0.0001;
+
     public static bool NeedsRetake(StudentSubjectGrade? grade, StudentProfile? student = null)
     {
         if (student is not null && student.IsWithdrawnOrDropped)
@@ -175,13 +189,82 @@ public static class GradeCalculator
         var finalScore = grade.EffectiveFinalScore;
         var examScore = grade.EffectiveExamScore;
 
-        if (examScore.HasValue && examScore.Value < 5.0)
+        if (examScore.HasValue && examScore.Value < 5.0 - 0.0001)
             return true;
 
-        if (finalScore.HasValue && finalScore.Value < 5.0)
+        if (finalScore.HasValue && finalScore.Value < 5.0 - 0.0001)
+            return true;
+
+        if (IsLowTestAverage(grade) && !(grade.Summary2.HasValue && grade.Summary2.Value >= 5.0 - 0.0001))
             return true;
 
         return false;
+    }
+
+    public static string GetRetakeReason(StudentSubjectGrade? grade)
+    {
+        if (grade is null) return string.Empty;
+        var reasons = new List<string>();
+        if (IsLowTestAverage(grade))
+            reasons.Add($"TBKT < 5 ({grade.TestAverage!.Value:0.#})");
+        if (grade.EffectiveExamScore.HasValue && grade.EffectiveExamScore.Value < 5.0 - 0.0001)
+            reasons.Add($"Thi < 5 ({grade.EffectiveExamScore.Value:0.#})");
+        if (grade.EffectiveFinalScore.HasValue && grade.EffectiveFinalScore.Value < 5.0 - 0.0001)
+            reasons.Add($"TKM < 5 ({grade.EffectiveFinalScore.Value:0.#})");
+        return string.Join(", ", reasons);
+    }
+
+    public static string BuildRetakeCandidateKey(string subjectId, string studentCode)
+        => $"{subjectId}|{studentCode}";
+
+    public static List<RetakeCandidate> BuildRetakeCandidatesForSubject(
+        SchoolClass sc,
+        SubjectModule sub,
+        ISet<string>? excludedKeys = null)
+    {
+        var list = new List<RetakeCandidate>();
+        foreach (var st in sc.Students)
+        {
+            if (!st.IsEnrolledInSemester(sub.Semester) || st.IsWithdrawnOrDropped)
+                continue;
+
+            var g = sub.Grades.FirstOrDefault(x => string.Equals(x.StudentCode, st.StudentCode, StringComparison.OrdinalIgnoreCase));
+            if (g is null || !NeedsRetake(g, st))
+                continue;
+
+            var key = BuildRetakeCandidateKey(sub.Id, st.StudentCode);
+            bool isExcluded = excludedKeys?.Contains(key) == true;
+            list.Add(new RetakeCandidate
+            {
+                Student = st,
+                Subject = sub,
+                Grade = g,
+                IsLowTestAverage = IsLowTestAverage(g),
+                Reason = GetRetakeReason(g),
+                IsIncluded = !isExcluded
+            });
+        }
+        return list;
+    }
+
+    public static List<RetakeCandidate> BuildRetakeCandidatesForSemesters(
+        SchoolClass sc,
+        IReadOnlyList<string> semesters,
+        ISet<string>? excludedKeys = null)
+    {
+        var subjects = semesters.Count == 0
+            ? sc.Subjects.OrderBy(s => SemesterCatalog.GetSemesterNumber(s.Semester)).ToList()
+            : sc.Subjects
+                .Where(s => semesters.Any(sem => SemesterCatalog.AreSameSemester(s.Semester, sem)))
+                .OrderBy(s => SemesterCatalog.GetSemesterNumber(s.Semester))
+                .ToList();
+
+        var all = new List<RetakeCandidate>();
+        foreach (var sub in subjects)
+        {
+            all.AddRange(BuildRetakeCandidatesForSubject(sc, sub, excludedKeys));
+        }
+        return all;
     }
 
     public static string ClassifyAcademicGpa(double? gpa)

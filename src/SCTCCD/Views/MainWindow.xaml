@@ -11,240 +11,318 @@
         Background="{DynamicResource AppBackgroundBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}">
     <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="SidebarColumn" Width="248" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+        <Grid x:Name="RootLayoutGrid">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="248" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-        <!-- SIDEBAR ĐIỀUƯỚNG TRÁI (Hỗ trợ Expanded 248px & Compact 68px với Vector StreamGeometry) -->
-        <Border Grid.Column="0"
-                Background="{DynamicResource SidebarBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}"
-                BorderThickness="0,0,1,0">
-            <Grid>
+            <!-- SIDEBAR ĐIỀU HƯỚNG TRÁI (Hỗ trợ Expanded 248px & Compact 68px với Vector StreamGeometry) -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource SidebarBackgroundBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="64" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Logo & Tên ngắn phần mềm -->
+                    <Border Grid.Row="0"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="12,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Image Width="34" Height="34"
+                                   Source="pack://application:,,,/Assets/icon.ico"
+                                   VerticalAlignment="Center"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                            <StackPanel x:Name="BrandTextPanel"
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Margin="10,0,0,0">
+                                <TextBlock x:Name="SidebarAppCodeText"
+                                           FontWeight="Bold"
+                                           FontSize="15"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock x:Name="SidebarVersionText"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource AccentBrush}"
+                                           FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Các nút điều hướng Vector 24x24 (Tuyệt đối không dùng Emoji) -->
+                    <StackPanel Grid.Row="1" Margin="0,10,0,0">
+                        <RadioButton x:Name="NavOverview"
+                                     Content="Tổng quan &amp; Thu thập"
+                                     Tag="{StaticResource IconDashboard}"
+                                     Style="{StaticResource NavRadioStyle}"
+                                     IsChecked="True"
+                                     Checked="OnNavChecked" />
+                        <RadioButton x:Name="NavStudents"
+                                     Content="Danh sách Học viên"
+                                     Tag="{StaticResource IconStudents}"
+                                     Style="{StaticResource NavRadioStyle}"
+                                     Checked="OnNavChecked" />
+                        <RadioButton x:Name="NavGrades"
+                                     Content="Danh sách Điểm môn"
+                                     Tag="{StaticResource IconGrades}"
+                                     Style="{StaticResource NavRadioStyle}"
+                                     Checked="OnNavChecked" />
+                        <RadioButton x:Name="NavCatalog"
+                                     Content="Danh mục Môn học"
+                                     Tag="{StaticResource IconBookCatalog}"
+                                     Style="{StaticResource NavRadioStyle}"
+                                     Checked="OnNavChecked" />
+                        <RadioButton x:Name="NavReports"
+                                     Content="Kho 12 Biểu mẫu Chuẩn"
+                                     Tag="{StaticResource IconReports}"
+                                     Style="{StaticResource NavRadioStyle}"
+                                     Checked="OnNavChecked" />
+                        <RadioButton x:Name="NavTemplates"
+                                     Content="Mẫu Excel Tùy biến"
+                                     Tag="{StaticResource IconTemplateStudio}"
+                                     Style="{StaticResource NavRadioStyle}"
+                                     Checked="OnNavChecked" />
+                        <RadioButton x:Name="NavSqlQuery"
+                                     Content="Tra cứu SQL &amp; Nhật ký"
+                                     Tag="{StaticResource IconDatabaseSearch}"
+                                     Style="{StaticResource NavRadioStyle}"
+                                     Checked="OnNavChecked" />
+                        <RadioButton x:Name="NavSettings"
+                                     Content="Cài đặt &amp; Cập nhật"
+                                     Tag="{StaticResource IconSettings}"
+                                     Style="{StaticResource NavRadioStyle}"
+                                     Checked="OnNavChecked" />
+                    </StackPanel>
+
+                    <!-- Chân trang Sidebar: Nút tròn Hold 3s chuyển Chế độ Dò / Chỉnh sửa + Phiên bản -->
+                    <Border Grid.Row="2"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="10,10">
+                        <StackPanel HorizontalAlignment="Center">
+                            <Grid x:Name="InspectHoldButton"
+                                  Width="50"
+                                  Height="50"
+                                  Cursor="Hand"
+                                  Background="Transparent"
+                                  HorizontalAlignment="Center"
+                                  ToolTip="Nhấn và giữ 3 giây để chuyển đổi giữa Chế độ Dò (Chỉ xem, xanh lá) và Chế độ Chỉnh sửa"
+                                  PreviewMouseLeftButtonDown="OnInspectHoldMouseDown"
+                                  PreviewMouseLeftButtonUp="OnInspectHoldMouseUp"
+                                  MouseLeave="OnInspectHoldMouseLeave"
+                                  LostMouseCapture="OnInspectHoldLostCapture">
+                                <!-- Vòng tròn nền -->
+                                <Ellipse Width="44" Height="44"
+                                         Fill="{DynamicResource SurfaceBrush}"
+                                         Stroke="{DynamicResource BorderStrongBrush}"
+                                         StrokeThickness="2" />
+                                <!-- Vòng tròn tiến trình giữ 3 giây -->
+                                <Path x:Name="InspectHoldProgressRing"
+                                      Stroke="{DynamicResource AccentBrush}"
+                                      StrokeThickness="3.5"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Width="50"
+                                      Height="50" />
+                                <!-- Biểu tượng khóa / bút chỉnh sửa -->
+                                <Path x:Name="InspectHoldIcon"
+                                      Width="18"
+                                      Height="18"
+                                      Stretch="Uniform"
+                                      Stroke="{DynamicResource AccentBrush}"
+                                      StrokeThickness="2"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Data="M 7,11 L 7,7 A 5,5 0 0 1 17,7 L 17,11 M 5,11 L 19,11 A 2,2 0 0 1 21,13 L 21,20 A 2,2 0 0 1 19,22 L 5,22 A 2,2 0 0 1 3,20 L 3,13 A 2,2 0 0 1 5,11 Z" />
+                            </Grid>
+
+                            <TextBlock x:Name="InspectModeLabel"
+                                       Text="Chế độ Dò (Giữ 3s)"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentBrush}"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,5,0,4" />
+
+                            <TextBlock x:Name="SidebarAuthorText"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- KHUNG CHÍNH BÊN PHẢI: HEADER + PAGE HOST + STATUS & PROGRESS BAR -->
+            <Grid Grid.Column="1">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="64" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Logo & Tên ngắn phần mềm -->
+                <!-- HEADER BAR -->
                 <Border Grid.Row="0"
+                        Background="{DynamicResource HeaderBackgroundBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,0,0,1"
-                        Padding="12,0">
+                        Padding="14,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Image Width="34" Height="34"
-                               Source="pack://application:,,,/Assets/icon.ico"
-                               VerticalAlignment="Center"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
-                        <StackPanel x:Name="BrandTextPanel"
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    Margin="10,0,0,0">
-                            <TextBlock x:Name="SidebarAppCodeText"
+
+                        <!-- Nút Thu gọn / Mở rộng Sidebar + Tiêu đề trang hiện tại -->
+                        <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Width="36" Height="36"
+                                    Padding="0"
+                                    ToolTip="Thu gọn / Mở rộng thanh điều hướng"
+                                    Click="OnToggleSidebarClick">
+                                <Path Width="18" Height="18"
+                                      Stretch="Uniform"
+                                      Data="{StaticResource IconMenuToggle}"
+                                      Stroke="{DynamicResource TextPrimaryBrush}"
+                                      StrokeThickness="1.85"
+                                      StrokeStartLineCap="Round" />
+                            </Button>
+                            <TextBlock x:Name="CurrentPageTitleText"
+                                       Grid.Column="1"
+                                       Text="Tổng Quan &amp; Thu Thập Dữ Liệu"
+                                       FontSize="16"
                                        FontWeight="Bold"
-                                       FontSize="15"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock x:Name="SidebarVersionText"
-                                       FontSize="11.5"
-                                       Foreground="{DynamicResource AccentBrush}"
-                                       FontWeight="SemiBold" />
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTipService.InitialShowDelay="2000"
+                                       ToolTipService.ShowDuration="15000"
+                                       Margin="12,0,0,0" />
+                        </Grid>
+
+                        <!-- Bộ lọc Khóa, chọn Lớp học toàn cục & Chuyển nóng Sáng / Tối -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="CohortFilterBtn"
+                                    Padding="10,7"
+                                    Margin="0,0,8,0"
+                                    ToolTip="Lọc danh sách lớp theo Khóa (VD: Khóa 28, Khóa 29...)"
+                                    Click="OnCohortFilterBtnClick">
+                                <TextBlock x:Name="CohortFilterLabel"
+                                           Text="Khóa: Tất cả ▾"
+                                           FontWeight="SemiBold" />
+                            </Button>
+
+                            <TextBlock Text="Lớp:"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,6,0" />
+                            <ComboBox x:Name="GlobalClassCombo"
+                                      MinWidth="190"
+                                      MaxWidth="265"
+                                      Margin="0,0,8,0"
+                                      ToolTip="Chọn lớp / khóa học đang làm việc trên toàn phần mềm"
+                                      SelectionChanged="OnGlobalClassSelectionChanged" />
+                            <Button x:Name="QuickThemeBtn"
+                                    ToolTip="Chuyển đổi nóng giao diện Sáng / Tối"
+                                    Padding="10,7"
+                                    Click="OnQuickToggleThemeClick">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="15" Height="15"
+                                          Stretch="Uniform"
+                                          Data="{StaticResource IconTheme}"
+                                          Stroke="{DynamicResource TextPrimaryBrush}"
+                                          StrokeThickness="1.8"
+                                          Margin="0,0,6,0" />
+                                    <TextBlock x:Name="QuickThemeLabel" Text="Tông Tối" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- Các nút điều hướng Vector 24x24 (Tuyệt đối không dùng Emoji) -->
-                <StackPanel Grid.Row="1" Margin="0,10,0,0">
-                    <RadioButton x:Name="NavOverview"
-                                 Content="Tổng quan &amp; Thu thập"
-                                 Tag="{StaticResource IconDashboard}"
-                                 Style="{StaticResource NavRadioStyle}"
-                                 IsChecked="True"
-                                 Checked="OnNavChecked" />
-                    <RadioButton x:Name="NavStudents"
-                                 Content="Danh sách Học viên"
-                                 Tag="{StaticResource IconStudents}"
-                                 Style="{StaticResource NavRadioStyle}"
-                                 Checked="OnNavChecked" />
-                    <RadioButton x:Name="NavGrades"
-                                 Content="Danh sách Điểm môn"
-                                 Tag="{StaticResource IconGrades}"
-                                 Style="{StaticResource NavRadioStyle}"
-                                 Checked="OnNavChecked" />
-                    <RadioButton x:Name="NavCatalog"
-                                 Content="Danh mục Môn học"
-                                 Tag="{StaticResource IconBookCatalog}"
-                                 Style="{StaticResource NavRadioStyle}"
-                                 Checked="OnNavChecked" />
-                    <RadioButton x:Name="NavReports"
-                                 Content="Kho 12 Biểu mẫu Chuẩn"
-                                 Tag="{StaticResource IconReports}"
-                                 Style="{StaticResource NavRadioStyle}"
-                                 Checked="OnNavChecked" />
-                    <RadioButton x:Name="NavTemplates"
-                                 Content="Mẫu Excel Tùy biến"
-                                 Tag="{StaticResource IconTemplateStudio}"
-                                 Style="{StaticResource NavRadioStyle}"
-                                 Checked="OnNavChecked" />
-                    <RadioButton x:Name="NavSqlQuery"
-                                 Content="Tra cứu SQL &amp; Nhật ký"
-                                 Tag="{StaticResource IconDatabaseSearch}"
-                                 Style="{StaticResource NavRadioStyle}"
-                                 Checked="OnNavChecked" />
-                    <RadioButton x:Name="NavSettings"
-                                 Content="Cài đặt &amp; Cập nhật"
-                                 Tag="{StaticResource IconSettings}"
-                                 Style="{StaticResource NavRadioStyle}"
-                                 Checked="OnNavChecked" />
-                </StackPanel>
+                <!-- PAGE HOST -->
+                <ContentControl x:Name="PageHost"
+                                Grid.Row="1"
+                                Margin="14,12,14,10" />
 
-                <!-- Chân trang Sidebar -->
+                <!-- STATUS BAR + GLOBAL PROGRESS BAR -->
                 <Border Grid.Row="2"
+                        Background="{DynamicResource HeaderBackgroundBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,1,0,0"
-                        Padding="12,10">
-                    <TextBlock x:Name="SidebarAuthorText"
-                               FontSize="11.5"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               HorizontalAlignment="Center" />
+                        Padding="14,6">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding StatusText}"
+                                       FontSize="12"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <Border x:Name="InspectModeBanner"
+                                        Background="{DynamicResource AccentSubtleBrush}"
+                                        BorderBrush="{DynamicResource AccentBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        Padding="7,2"
+                                        Margin="0,0,8,0"
+                                        ToolTip="Giữ nút tròn 3 giây ở góc dưới thanh trái để mở khóa chỉnh sửa">
+                                    <TextBlock Text="CHẾ ĐỘ DÒ (CHỈ XEM)"
+                                               FontSize="10.5"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource AccentBrush}" />
+                                </Border>
+                                <Border x:Name="StorageBadgeBorder"
+                                        Background="{DynamicResource AccentSubtleBrush}"
+                                        CornerRadius="5"
+                                        Padding="7,2"
+                                        Margin="0,0,10,0"
+                                        ToolTipService.InitialShowDelay="2000"
+                                        ToolTipService.ShowDuration="15000"
+                                        ToolTip="Chế độ lưu trữ dữ liệu hiện tại (vào Cài đặt để đổi sang SQL Server)">
+                                    <TextBlock x:Name="StorageModeText"
+                                               Text="{Binding StorageModeSummary}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AccentBrush}" />
+                                </Border>
+                                <TextBlock x:Name="FooterRepoHintText"
+                                           FontSize="11.5"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextMutedBrush}" />
+                            </StackPanel>
+                        </Grid>
+                        <ProgressBar x:Name="GlobalProgressBar"
+                                     Margin="0,5,0,0"
+                                     Maximum="100"
+                                     Value="{Binding ProgressValue}"
+                                     IsIndeterminate="{Binding IsProgressIndeterminate}"
+                                     Visibility="Collapsed" />
+                    </StackPanel>
                 </Border>
             </Grid>
-        </Border>
-
-        <!-- KHUNG CHÍNH BÊN PHẢI: HEADER + PAGE HOST + STATUS & PROGRESS BAR -->
-        <Grid Grid.Column="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="64" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <!-- HEADER BAR -->
-            <Border Grid.Row="0"
-                    Background="{DynamicResource HeaderBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="0,0,0,1"
-                    Padding="14,0">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Nút Thu gọn / Mở rộng Sidebar + Tiêu đề trang hiện tại (co giãn theo bề ngang, hover 2s xem đủ tên) -->
-                    <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Button Width="36" Height="36"
-                                Padding="0"
-                                ToolTip="Thu gọn / Mở rộng thanh điều hướng"
-                                Click="OnToggleSidebarClick">
-                            <Path Width="18" Height="18"
-                                  Stretch="Uniform"
-                                  Data="{StaticResource IconMenuToggle}"
-                                  Stroke="{DynamicResource TextPrimaryBrush}"
-                                  StrokeThickness="1.85"
-                                  StrokeStartLineCap="Round" />
-                        </Button>
-                        <TextBlock x:Name="CurrentPageTitleText"
-                                   Grid.Column="1"
-                                   Text="Tổng Quan &amp; Thu Thập Dữ Liệu"
-                                   FontSize="16"
-                                   FontWeight="Bold"
-                                   VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"
-                                   ToolTipService.InitialShowDelay="2000"
-                                   ToolTipService.ShowDuration="15000"
-                                   Margin="12,0,0,0" />
-                    </Grid>
-
-                    <!-- Bộ chọn Lớp học toàn cục & Chuyển nóng Sáng / Tối -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Lớp:"
-                                   VerticalAlignment="Center"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Margin="0,0,6,0" />
-                        <ComboBox x:Name="GlobalClassCombo"
-                                  MinWidth="190"
-                                  MaxWidth="265"
-                                  Margin="0,0,8,0"
-                                  ToolTip="Chọn lớp / khóa học đang làm việc trên toàn phần mềm"
-                                  SelectionChanged="OnGlobalClassSelectionChanged" />
-                        <Button x:Name="QuickThemeBtn"
-                                ToolTip="Chuyển đổi nóng giao diện Sáng / Tối"
-                                Padding="10,7"
-                                Click="OnQuickToggleThemeClick">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Width="15" Height="15"
-                                      Stretch="Uniform"
-                                      Data="{StaticResource IconTheme}"
-                                      Stroke="{DynamicResource TextPrimaryBrush}"
-                                      StrokeThickness="1.8"
-                                      Margin="0,0,6,0" />
-                                <TextBlock x:Name="QuickThemeLabel" Text="Tông Tối" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <!-- PAGE HOST -->
-            <ContentControl x:Name="PageHost"
-                            Grid.Row="1"
-                            Margin="14,12,14,10" />
-
-            <!-- STATUS BAR + GLOBAL PROGRESS BAR -->
-            <Border Grid.Row="2"
-                    Background="{DynamicResource HeaderBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="0,1,0,0"
-                    Padding="14,6">
-                <StackPanel>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding StatusText}"
-                                   FontSize="12"
-                                   TextTrimming="CharacterEllipsis"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                            <Border x:Name="StorageBadgeBorder"
-                                    Background="{DynamicResource AccentSubtleBrush}"
-                                    CornerRadius="5"
-                                    Padding="7,2"
-                                    Margin="0,0,10,0"
-                                    ToolTipService.InitialShowDelay="2000"
-                                    ToolTipService.ShowDuration="15000"
-                                    ToolTip="Chế độ lưu trữ dữ liệu hiện tại (vào Cài đặt để đổi sang SQL Server)">
-                                <TextBlock x:Name="StorageModeText"
-                                           Text="{Binding StorageModeSummary}"
-                                           FontSize="11"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource AccentBrush}" />
-                            </Border>
-                            <TextBlock x:Name="FooterRepoHintText"
-                                       FontSize="11.5"
-                                       VerticalAlignment="Center"
-                                       Foreground="{DynamicResource TextMutedBrush}" />
-                        </StackPanel>
-                    </Grid>
-                    <ProgressBar x:Name="GlobalProgressBar"
-                                 Margin="0,5,0,0"
-                                 Maximum="100"
-                                 Value="{Binding ProgressValue}"
-                                 IsIndeterminate="{Binding IsProgressIndeterminate}"
-                                 Visibility="Collapsed" />
-                </StackPanel>
-            </Border>
         </Grid>
+
+        <!-- Lớp ảnh crossfade để chuyển đổi theme mượt mà -->
+        <Image x:Name="ThemeTransitionOverlay"
+               IsHitTestVisible="False"
+               Visibility="Collapsed"
+               Stretch="Fill" />
     </Grid>
 </Window>

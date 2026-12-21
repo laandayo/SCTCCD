@@ -123,6 +123,9 @@ public sealed class StudentGradeRowViewModel : INotifyPropertyChanged
     public string EligibilityLabel =>
         GradeCalculator.GetEligibilityLabel(_grade, _student, _minTbkt, _maxAbsPct);
 
+    public bool IsLowTestAverage =>
+        GradeCalculator.IsLowTestAverage(_grade, _minTbkt);
+
     public string ScoreWords =>
         GradeCalculator.ScoreToVietnameseWords(_grade.EffectiveFinalScore ?? _grade.EffectiveExamScore);
 
@@ -211,7 +214,46 @@ public partial class GradeEntryPage : UserControl
         _suppressEvents = false;
         GradesGrid.ItemsSource = _rows;
         _shell.WorkspaceChanged += (_, _) => ReloadSubjectsAndRows();
+        _shell.InspectModeChanged += (_, _) => ApplyInspectMode();
         ReloadSubjectsAndRows();
+        ApplyInspectMode();
+    }
+
+    private void ApplyInspectMode()
+    {
+        bool edit = _shell.IsEditMode;
+        GradesGrid.IsReadOnly = !edit;
+        AddSubjectBtn.IsEnabled = edit;
+        BulkImportBtn.IsEnabled = edit;
+        DeleteSubjectBtn.IsEnabled = edit;
+        MatchCatalogBtn.IsEnabled = edit;
+        AutoSbdBtn.IsEnabled = edit;
+        RecalcAllBtn.IsEnabled = edit;
+        SubCodeBox.IsReadOnly = !edit;
+        SubNameBox.IsReadOnly = !edit;
+        SubCreditsBox.IsReadOnly = !edit;
+        SubHoursBox.IsReadOnly = !edit;
+        SubTeacherBox.IsReadOnly = !edit;
+        SubExamDateBox.IsReadOnly = !edit;
+        SubExamRoomBox.IsReadOnly = !edit;
+        SubSemesterCombo.IsEnabled = edit;
+        SubExamModeCombo.IsEnabled = edit;
+        ExcludeFromSummaryCheck.IsEnabled = edit;
+        CtxBulkImport.IsEnabled = edit;
+        CtxAutoSbd.IsEnabled = edit;
+        CtxPasteExam.IsEnabled = edit;
+        CtxToggleDropFlag.IsEnabled = edit;
+        CtxClearRow.IsEnabled = edit;
+    }
+
+    private void OnOpenRetakeExamListClick(object sender, RoutedEventArgs e)
+    {
+        if (_shell.SelectedClass is null) return;
+        var dlg = new RetakeExamListDialog(_shell.SelectedClass, _shell.SelectedSubject, _shell.SettingsService.Current)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        dlg.ShowDialog();
     }
 
     private string? GetSelectedSemesterFilterTag()
@@ -434,6 +476,7 @@ public partial class GradeEntryPage : UserControl
 
     private void OnAddSubjectClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("thêm môn học")) return;
         var sc = _shell.SelectedClass;
         if (sc is null) return;
 
@@ -457,6 +500,7 @@ public partial class GradeEntryPage : UserControl
 
     private void OnDeleteSubjectClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("xóa môn học")) return;
         var sc = _shell.SelectedClass;
         var sub = _shell.SelectedSubject;
         if (sc is null || sub is null) return;
@@ -477,6 +521,7 @@ public partial class GradeEntryPage : UserControl
 
     private void OpenBulkImportDialog(IEnumerable<string>? droppedPaths = null)
     {
+        if (!_shell.GuardEditMode("nạp điểm hàng loạt")) return;
         var defaultSem = GetSelectedSemesterFilterTag() ?? _shell.SelectedSubject?.Semester;
         var dlg = new BulkImportGradesDialog(_shell, droppedPaths, defaultSem)
         {
@@ -514,6 +559,7 @@ public partial class GradeEntryPage : UserControl
 
     private void OnMarkStudentDroppedFromCurrentSemesterClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("đổi cờ nghỉ học")) return;
         if (GradesGrid.SelectedItem is not StudentGradeRowViewModel row) return;
         row.IsFlaggedForCurrentSemester = !row.IsFlaggedForCurrentSemester;
         _shell.SaveWorkspace();
@@ -548,6 +594,7 @@ public partial class GradeEntryPage : UserControl
 
     private void OnPageDrop(object sender, DragEventArgs e)
     {
+        if (!_shell.GuardEditMode("kéo thả nạp điểm")) return;
         if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
         {
             e.Handled = true;
@@ -698,6 +745,7 @@ public partial class GradeEntryPage : UserControl
 
     private void OnPasteExamScoresFromClipboardClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("dán điểm thi")) return;
         if (!Clipboard.ContainsText()) return;
         var lines = Clipboard.GetText()
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
@@ -715,6 +763,7 @@ public partial class GradeEntryPage : UserControl
 
     private void OnClearSelectedRowGradeClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("xóa trắng điểm")) return;
         if (GradesGrid.SelectedItem is StudentGradeRowViewModel row)
         {
             row.ClearAllScores();

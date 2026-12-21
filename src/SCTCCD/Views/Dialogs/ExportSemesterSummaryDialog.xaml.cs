@@ -34,6 +34,7 @@ public partial class ExportSemesterSummaryDialog : Window
     private readonly SchoolClass _schoolClass;
     private readonly AppSettings _settings;
     private readonly ObservableCollection<SelectableSemesterItem> _items = [];
+    private HashSet<string> _excludedRetakeKeys = new(StringComparer.OrdinalIgnoreCase);
 
     public string? ExportedFilePath { get; private set; }
     public int ExportedSemesterCount { get; private set; }
@@ -101,14 +102,38 @@ public partial class ExportSemesterSummaryDialog : Window
         foreach (var item in _items) item.IsSelected = false;
     }
 
+    private void OnPreviewRetakeCandidatesClick(object sender, RoutedEventArgs e)
+    {
+        var chosen = _items.Where(i => i.IsSelected).Select(i => i.CanonicalName).ToList();
+        var dlg = new RetakeExamListDialog(
+            _schoolClass,
+            initialSubject: null,
+            _settings,
+            semestersScope: chosen,
+            initialExcludedKeys: _excludedRetakeKeys,
+            selectionOnlyMode: true)
+        {
+            Owner = this
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            _excludedRetakeKeys = new HashSet<string>(dlg.ExcludedRetakeKeys, StringComparer.OrdinalIgnoreCase);
+            IncludeRetakeExamSheetsCheck.IsChecked = true;
+            RetakeHintText.Text = _excludedRetakeKeys.Count > 0
+                ? $"📝 Đã tùy chỉnh Danh sách Thi lại: bỏ tích {_excludedRetakeKeys.Count} lượt học viên khi xuất kèm file Tổng hợp kỳ."
+                : "📝 Đã xác nhận giữ toàn bộ học viên thi lại (bao gồm TBKT < 5) khi xuất kèm file Tổng hợp kỳ.";
+        }
+    }
+
     private void OnExportClick(object sender, RoutedEventArgs e)
     {
         var chosen = _items.Where(i => i.IsSelected).Select(i => i.CanonicalName).ToList();
         bool includeTk = IncludeCourseTotalTkCheck.IsChecked == true;
         bool highlightDropped = HighlightDroppedStudentsCheck.IsChecked == true;
-        if (chosen.Count == 0 && !includeTk)
+        bool includeRetake = IncludeRetakeExamSheetsCheck.IsChecked == true;
+        if (chosen.Count == 0 && !includeTk && !includeRetake)
         {
-            MessageBox.Show(this, "Vui lòng tích chọn ít nhất 1 học kỳ hoặc chọn xuất Sheet 'TK'!", "Chưa chọn nội dung xuất", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "Vui lòng tích chọn ít nhất 1 học kỳ, Sheet 'TK' hoặc Danh sách Thi lại!", "Chưa chọn nội dung xuất", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -117,6 +142,7 @@ public partial class ExportSemesterSummaryDialog : Window
             : ExcelImportService.BuildClassAcronym(_schoolClass.Name);
 
         var fileSuffix = includeTk ? $"{chosen.Count}Ky_Va_TK" : $"{chosen.Count}Ky";
+        if (includeRetake) fileSuffix += "_ThiLai";
         var dlg = new SaveFileDialog
         {
             Title = includeTk
@@ -137,7 +163,9 @@ public partial class ExportSemesterSummaryDialog : Window
                 _settings,
                 dlg.FileName,
                 includeCourseTotalTkSheet: includeTk,
-                highlightFlaggedDroppedInsteadOfHiding: highlightDropped);
+                highlightFlaggedDroppedInsteadOfHiding: highlightDropped,
+                includeRetakeExamSheets: includeRetake,
+                excludedRetakeKeys: _excludedRetakeKeys);
             ExportedFilePath = dlg.FileName;
             ExportedSemesterCount = chosen.Count + (includeTk ? 1 : 0);
             DialogResult = true;

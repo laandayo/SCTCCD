@@ -1,5 +1,11 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using SCTCCD.Models;
 using SCTCCD.Themes;
 using SCTCCD.ViewModels;
@@ -9,9 +15,14 @@ namespace SCTCCD.Views;
 
 public partial class MainWindow : Window
 {
+    private const double HoldDurationSeconds = 3.0;
+    private const string LockIconPathData = "M 7,11 L 7,7 A 5,5 0 0 1 17,7 L 17,11 M 5,11 L 19,11 A 2,2 0 0 1 21,13 L 21,20 A 2,2 0 0 1 19,22 L 5,22 A 2,2 0 0 1 3,20 L 3,13 A 2,2 0 0 1 5,11 Z";
+    private const string EditIconPathData = "M 12,20 L 21,20 M 16.5,3.5 A 2.12,2.12 0 0 1 19.5,6.5 L 7,19 L 3,20 L 4,16 Z";
+
     private readonly AppShellController _shell;
     private readonly OverviewImportPage _overviewPage;
     private readonly StudentsProfilePage _studentsPage;
+    private readonly StudentDetailPage _studentDetailPage;
     private readonly GradeEntryPage _gradesPage;
     private readonly SubjectCatalogPage _catalogPage;
     private readonly BuiltInReportsPage _reportsPage;
@@ -19,8 +30,12 @@ public partial class MainWindow : Window
     private readonly SqlQueryAuditPage _sqlQueryPage;
     private readonly SettingsPage _settingsPage;
 
+    private readonly DispatcherTimer _holdTimer;
+    private readonly Stopwatch _holdStopwatch = new();
+    private bool _isHoldingInspectBtn;
     private bool _isCompact;
     private bool _suppressClassCombo;
+    private string _selectedCohortFilter = "ALL";
 
     public MainWindow(AppShellController shell)
     {
@@ -38,6 +53,7 @@ public partial class MainWindow : Window
 
         _overviewPage = new OverviewImportPage(_shell);
         _studentsPage = new StudentsProfilePage(_shell);
+        _studentDetailPage = new StudentDetailPage(_shell);
         _gradesPage = new GradeEntryPage(_shell);
         _catalogPage = new SubjectCatalogPage(_shell);
         _reportsPage = new BuiltInReportsPage(_shell);
@@ -46,6 +62,9 @@ public partial class MainWindow : Window
         _settingsPage = new SettingsPage(_shell);
 
         PageHost.Content = _overviewPage;
+
+        _holdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _holdTimer.Tick += OnInspectHoldTimerTick;
 
         _shell.PropertyChanged += (_, args) =>
         {
@@ -57,10 +76,13 @@ public partial class MainWindow : Window
 
         _shell.WorkspaceChanged += (_, _) => RefreshGlobalClassCombo();
         _shell.NavigateRequested += NavigateByKey;
+        _shell.StudentDetailRequested += OnStudentDetailRequested;
+        _shell.InspectModeChanged += (_, _) => UpdateInspectModeVisuals();
         _shell.SqlSyncConflictDetected += OnSqlSyncConflictDetected;
 
         ApplySidebarState(_shell.SettingsService.Current.SidebarCollapsed);
         UpdateThemeButtonLabel();
+        UpdateInspectModeVisuals();
         RefreshGlobalClassCombo();
         Loaded += OnMainWindowLoaded;
     }
@@ -70,8 +92,21 @@ public partial class MainWindow : Window
         await _shell.TryLoadFromSqlOnStartupAsync();
     }
 
+    private void OnStudentDetailRequested(SchoolClass sc, StudentProfile st)
+    {
+        _studentDetailPage.LoadStudent(sc, st);
+        PageHost.Content = _studentDetailPage;
+        SetPageTitle($"Tổng Hợp Điểm & Hồ Sơ — {st.FullName} ({st.StudentCode})");
+    }
+
     private void OnSqlSyncConflictDetected(SchoolClass sc, string conflictMessage)
     {
+        if (_shell.IsInspectMode)
+        {
+            _shell.StatusText = "🔒 Phát hiện xung đột SQL nhưng đang ở Chế độ Dò (Chỉ xem). Hãy giữ nút tròn 3s để mở khóa nếu muốn đồng bộ.";
+            return;
+        }
+
         Dispatcher.InvokeAsync(async () =>
         {
             var choice = MessageBox.Show(
@@ -94,12 +129,86 @@ public partial class MainWindow : Window
         });
     }
 
+    private void OnCohortFilterBtnClick(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu();
+        int totalCount = _shell.Workspace.Classes.Count;
+
+        var allItem = new MenuItem
+        {
+            Header = $"Tất cả khóa ({totalCount} lớp)",
+            IsCheckable = true,
+            IsChecked = string.Equals(_selectedCohortFilter, "ALL", StringComparison.OrdinalIgnoreCase)
+        };
+        allItem.Click += (_, _) => ApplyCohortFilter("ALL");
+        menu.Items.Add(allItem);
+
+        var cohorts = CohortCatalogHelper.GetDistinctCohortLabels(_shell.Workspace.Classes);
+        if (cohorts.Count > 0)
+            menu.Items.Add(new Separator());
+
+        foreach (var cohort in cohorts)
+        {
+            int count = CohortCatalogHelper.FilterClassesByCohort(_shell.Workspace.Classes, cohort).Count;
+            var item = new MenuItem
+            {
+                Header = $"{cohort} ({count} lớp)",
+                IsCheckable = true,
+                IsChecked = string.Equals(_selectedCohortFilter, cohort, StringComparison.OrdinalIgnoreCase)
+            };
+            var captured = cohort;
+            item.Click += (_, _) => ApplyCohortFilter(captured);
+            menu.Items.Add(item);
+        }
+
+        menu.PlacementTarget = CohortFilterBtn;
+        menu.IsOpen = true;
+    }
+
+    private void ApplyCohortFilter(string cohortFilter)
+    {
+        _selectedCohortFilter = cohortFilter;
+        CohortFilterLabel.Text = string.Equals(cohortFilter, "ALL", StringComparison.OrdinalIgnoreCase)
+            ? "Khóa: Tất cả ▾"
+            : $"{cohortFilter} ▾";
+        RefreshGlobalClassCombo();
+    }
+
     private void RefreshGlobalClassCombo()
     {
         _suppressClassCombo = true;
+
+        if (!string.Equals(_selectedCohortFilter, "ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            var available = CohortCatalogHelper.GetDistinctCohortLabels(_shell.Workspace.Classes);
+            if (!available.Any(c => string.Equals(c, _selectedCohortFilter, StringComparison.OrdinalIgnoreCase)))
+            {
+                _selectedCohortFilter = "ALL";
+                CohortFilterLabel.Text = "Khóa: Tất cả ▾";
+            }
+        }
+
+        var filtered = CohortCatalogHelper.FilterClassesByCohort(_shell.Workspace.Classes, _selectedCohortFilter);
         GlobalClassCombo.ItemsSource = null;
-        GlobalClassCombo.ItemsSource = _shell.Workspace.Classes;
-        GlobalClassCombo.SelectedItem = _shell.SelectedClass;
+        GlobalClassCombo.ItemsSource = filtered;
+
+        var currentSelected = _shell.SelectedClass;
+        if (currentSelected is not null && filtered.Contains(currentSelected))
+        {
+            GlobalClassCombo.SelectedItem = currentSelected;
+        }
+        else if (filtered.Count > 0)
+        {
+            GlobalClassCombo.SelectedItem = filtered[0];
+            _suppressClassCombo = false;
+            _shell.SelectedClass = filtered[0];
+            return;
+        }
+        else
+        {
+            GlobalClassCombo.SelectedItem = null;
+        }
+
         _suppressClassCombo = false;
     }
 
@@ -168,7 +277,17 @@ public partial class MainWindow : Window
     {
         switch (key)
         {
-            case "Students": NavStudents.IsChecked = true; break;
+            case "Students":
+                if (NavStudents.IsChecked == true)
+                {
+                    SetPageTitle("Danh Sách Học Viên & Biên Chế Lớp");
+                    PageHost.Content = _studentsPage;
+                }
+                else
+                {
+                    NavStudents.IsChecked = true;
+                }
+                break;
             case "Grades": NavGrades.IsChecked = true; break;
             case "Catalog": NavCatalog.IsChecked = true; break;
             case "Reports": NavReports.IsChecked = true; break;
@@ -191,6 +310,7 @@ public partial class MainWindow : Window
         _isCompact = compact;
         SidebarColumn.Width = new GridLength(compact ? 68 : 248);
         BrandTextPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        InspectModeLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         SidebarAuthorText.Text = compact ? AppMetadata.VersionTag : AppMetadata.AuthorLabel;
 
         var styleKey = compact ? "NavRadioCompactStyle" : "NavRadioStyle";
@@ -210,10 +330,13 @@ public partial class MainWindow : Window
     private void OnQuickToggleThemeClick(object sender, RoutedEventArgs e)
     {
         var next = string.Equals(ThemeManager.CurrentTheme, "Dark", StringComparison.OrdinalIgnoreCase) ? "Light" : "Dark";
-        ThemeManager.ApplyTheme(next);
-        _shell.SettingsService.Current.Theme = next;
-        _shell.SettingsService.Save();
-        UpdateThemeButtonLabel();
+        AnimateThemeChange(() =>
+        {
+            ThemeManager.ApplyTheme(next, _shell.IsInspectMode);
+            _shell.SettingsService.Current.Theme = next;
+            _shell.SettingsService.Save();
+            UpdateThemeButtonLabel();
+        });
     }
 
     private void UpdateThemeButtonLabel()
@@ -221,5 +344,136 @@ public partial class MainWindow : Window
         QuickThemeLabel.Text = string.Equals(ThemeManager.CurrentTheme, "Dark", StringComparison.OrdinalIgnoreCase)
             ? "Tông Sáng"
             : "Tông Tối";
+    }
+
+    private void UpdateInspectModeVisuals()
+    {
+        bool inspect = _shell.IsInspectMode;
+        InspectHoldIcon.Data = Geometry.Parse(inspect ? LockIconPathData : EditIconPathData);
+        InspectModeLabel.Text = inspect ? "Chế độ Dò (Giữ 3s)" : "Chế độ Sửa (Giữ 3s)";
+        InspectModeBanner.Visibility = inspect ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // === Hold 3 giây để bật / tắt Chế độ Dò ===
+    private void OnInspectHoldMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _isHoldingInspectBtn = true;
+        _holdStopwatch.Restart();
+        InspectHoldButton.CaptureMouse();
+        InspectHoldProgressRing.Data = null;
+        _holdTimer.Start();
+        e.Handled = true;
+    }
+
+    private void OnInspectHoldMouseUp(object sender, MouseButtonEventArgs e)
+        => CancelInspectHold();
+
+    private void OnInspectHoldMouseLeave(object sender, MouseEventArgs e)
+    {
+        if (_isHoldingInspectBtn && e.LeftButton != MouseButtonState.Pressed)
+            CancelInspectHold();
+    }
+
+    private void OnInspectHoldLostCapture(object sender, MouseEventArgs e)
+        => CancelInspectHold();
+
+    private void CancelInspectHold()
+    {
+        if (!_isHoldingInspectBtn) return;
+        _isHoldingInspectBtn = false;
+        _holdTimer.Stop();
+        _holdStopwatch.Reset();
+        InspectHoldProgressRing.Data = null;
+        if (InspectHoldButton.IsMouseCaptured)
+            InspectHoldButton.ReleaseMouseCapture();
+        UpdateInspectModeVisuals();
+    }
+
+    private void OnInspectHoldTimerTick(object? sender, EventArgs e)
+    {
+        if (!_isHoldingInspectBtn) return;
+
+        double elapsed = _holdStopwatch.Elapsed.TotalSeconds;
+        double progress = Math.Clamp(elapsed / HoldDurationSeconds, 0.0, 1.0);
+        InspectHoldProgressRing.Data = BuildCircularArcGeometry(25, 25, 22, progress);
+        InspectModeLabel.Text = $"Đang giữ... {Math.Min(elapsed, HoldDurationSeconds):0.0}s";
+
+        if (elapsed >= HoldDurationSeconds)
+        {
+            _isHoldingInspectBtn = false;
+            _holdTimer.Stop();
+            _holdStopwatch.Reset();
+            InspectHoldProgressRing.Data = null;
+            if (InspectHoldButton.IsMouseCaptured)
+                InspectHoldButton.ReleaseMouseCapture();
+
+            bool nextInspect = !_shell.IsInspectMode;
+            AnimateThemeChange(() =>
+            {
+                _shell.IsInspectMode = nextInspect;
+                ThemeManager.ApplyTheme(ThemeManager.CurrentTheme, nextInspect);
+                UpdateInspectModeVisuals();
+            });
+        }
+    }
+
+    private static Geometry? BuildCircularArcGeometry(double cx, double cy, double radius, double progress)
+    {
+        if (progress <= 0.005) return null;
+        double angle = Math.Min(progress, 0.9999) * 360.0;
+        double startRad = -Math.PI / 2.0;
+        double endRad = startRad + angle * Math.PI / 180.0;
+
+        var startPt = new Point(cx + radius * Math.Cos(startRad), cy + radius * Math.Sin(startRad));
+        var endPt = new Point(cx + radius * Math.Cos(endRad), cy + radius * Math.Sin(endRad));
+        bool isLargeArc = angle > 180.0;
+
+        var fig = new PathFigure { StartPoint = startPt, IsClosed = false, IsFilled = false };
+        fig.Segments.Add(new ArcSegment(endPt, new Size(radius, radius), 0, isLargeArc, SweepDirection.Clockwise, true));
+        return new PathGeometry([fig]);
+    }
+
+    private void AnimateThemeChange(Action applyTheme)
+    {
+        try
+        {
+            double w = RootLayoutGrid.ActualWidth;
+            double h = RootLayoutGrid.ActualHeight;
+            if (w <= 0 || h <= 0)
+            {
+                applyTheme();
+                return;
+            }
+
+            var dpi = VisualTreeHelper.GetDpi(this);
+            int pxW = Math.Max(1, (int)Math.Ceiling(w * dpi.DpiScaleX));
+            int pxH = Math.Max(1, (int)Math.Ceiling(h * dpi.DpiScaleY));
+
+            var rtb = new RenderTargetBitmap(pxW, pxH, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            rtb.Render(RootLayoutGrid);
+
+            ThemeTransitionOverlay.Source = rtb;
+            ThemeTransitionOverlay.Opacity = 1.0;
+            ThemeTransitionOverlay.Visibility = Visibility.Visible;
+
+            applyTheme();
+
+            var anim = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(480))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            anim.Completed += (_, _) =>
+            {
+                ThemeTransitionOverlay.Visibility = Visibility.Collapsed;
+                ThemeTransitionOverlay.Source = null;
+            };
+            ThemeTransitionOverlay.BeginAnimation(OpacityProperty, anim);
+        }
+        catch
+        {
+            ThemeTransitionOverlay.Visibility = Visibility.Collapsed;
+            ThemeTransitionOverlay.Source = null;
+            applyTheme();
+        }
     }
 }

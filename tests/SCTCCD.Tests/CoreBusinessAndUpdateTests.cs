@@ -6,6 +6,7 @@ using ClosedXML.Excel;
 using SCTCCD.Models;
 using SCTCCD.Services;
 using SCTCCD.Settings;
+using SCTCCD.ViewModels;
 using Xunit;
 
 namespace SCTCCD.Tests;
@@ -1167,6 +1168,207 @@ public class CoreBusinessAndUpdateTests
         {
             if (File.Exists(outPath)) File.Delete(outPath);
             if (File.Exists(subPath)) File.Delete(subPath);
+        }
+    }
+
+    [Fact]
+    public void CohortFilter_ReturnsDistinctOrderedCohortsAndFiltersClasses()
+    {
+        var classes = new List<SchoolClass>
+        {
+            new() { Name = "Trung cấp Công nghệ ô tô C khóa 29" },
+            new() { Name = "Trung cấp Điện công nghiệp D khóa 28", CohortLabel = "Khóa 28" },
+            new() { Name = "Trung cấp Tin học ứng dụng A khoá 28" },
+            new() { Name = "Lớp chưa gắn khóa" }
+        };
+
+        var labels = CohortCatalogHelper.GetDistinctCohortLabels(classes);
+        Assert.Equal(["Khóa 28", "Khóa 29", "Chưa phân khóa"], labels);
+
+        var k28 = CohortCatalogHelper.FilterClassesByCohort(classes, "Khóa 28");
+        Assert.Equal(2, k28.Count);
+        var k29 = CohortCatalogHelper.FilterClassesByCohort(classes, "Khóa 29");
+        Assert.Single(k29);
+        var unassigned = CohortCatalogHelper.FilterClassesByCohort(classes, "Chưa phân khóa");
+        Assert.Single(unassigned);
+        var all = CohortCatalogHelper.FilterClassesByCohort(classes, "ALL");
+        Assert.Equal(4, all.Count);
+    }
+
+    [Fact]
+    public void RetakeList_AutoIncludesLowTbktRespectsUncheckAndExportsFile1Layout()
+    {
+        var sc = new SchoolClass
+        {
+            Name = "TC Kế toán doanh nghiệp A - K29",
+            ClassCode = "TCKTDNAK29",
+            AcademicYears = "2024 - 2026"
+        };
+        var s1 = new StudentProfile { StudentCode = "TC03K29A02", FirstName = "Hồ Văn", LastName = "Dương", BirthDate = "12/07/2004" };
+        var s2 = new StudentProfile { StudentCode = "TC03K29A08", FirstName = "Hồ Quang", LastName = "Huy", BirthDate = "26/09/2009" };
+        var s3 = new StudentProfile { StudentCode = "TC03K29A09", FirstName = "Hồ Thị", LastName = "Mai", BirthDate = "05/04/2005" };
+        var s4 = new StudentProfile { StudentCode = "TC03K29A10", FirstName = "Hồ Thị Minh", LastName = "Huyền", BirthDate = "19/07/2006" };
+        sc.Students.AddRange([s1, s2, s3, s4]);
+
+        var sub = new SubjectModule
+        {
+            Name = "Cơ sở dữ liệu",
+            Semester = "Học kỳ 1 (Năm thứ 1)",
+            Credits = 3,
+            ExamDate = "20/12/2026",
+            ExamRoom = "P.201"
+        };
+        // s1: TBKT = 4.2 (<5) -> auto vào thi lại + flag vàng
+        sub.Grades.Add(new StudentSubjectGrade { StudentCode = s1.StudentCode, TestAverage = 4.2 });
+        // s2: TBKT = 6.0, Thi L1 = 4.0, TKM = 4.8 -> vào thi lại
+        sub.Grades.Add(new StudentSubjectGrade { StudentCode = s2.StudentCode, TestAverage = 6.0, Exam1 = 4.0, Summary1 = 4.8 });
+        // s3: TBKT = 4.5 (<5) nhưng bị người dùng bỏ tích
+        sub.Grades.Add(new StudentSubjectGrade { StudentCode = s3.StudentCode, TestAverage = 4.5 });
+        // s4: Đạt bình thường
+        sub.Grades.Add(new StudentSubjectGrade { StudentCode = s4.StudentCode, TestAverage = 7.5, Exam1 = 8.0, Summary1 = 7.8 });
+        sc.Subjects.Add(sub);
+
+        Assert.True(GradeCalculator.IsLowTestAverage(sub.Grades[0]));
+        Assert.True(GradeCalculator.NeedsRetake(sub.Grades[0], s1));
+        Assert.False(GradeCalculator.IsLowTestAverage(sub.Grades[1]));
+        Assert.True(GradeCalculator.NeedsRetake(sub.Grades[1], s2));
+        Assert.False(GradeCalculator.NeedsRetake(sub.Grades[3], s4));
+
+        var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            GradeCalculator.BuildRetakeCandidateKey(sub.Id, s3.StudentCode)
+        };
+        var candidates = GradeCalculator.BuildRetakeCandidatesForSubject(sc, sub, excluded);
+        Assert.Equal(3, candidates.Count);
+        Assert.Equal(2, candidates.Count(c => c.IsIncluded));
+        Assert.False(candidates.First(c => c.Student.StudentCode == s3.StudentCode).IsIncluded);
+
+        var retakePath = Path.Combine(Path.GetTempPath(), $"sctccd_retake_{Guid.NewGuid():N}.xlsx");
+        var multiPath = Path.Combine(Path.GetTempPath(), $"sctccd_multi_retake_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            var includedStudents = candidates.Where(c => c.IsIncluded).Select(c => c.Student).ToList();
+            BuiltInReportEngine.ExportRetakeExamListWorkbook(sc, [(sub, includedStudents)], new AppSettings(), retakePath);
+
+            using (var wb = new XLWorkbook(retakePath))
+            {
+                var ws = wb.Worksheet(1);
+                Assert.Equal("DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN (LẦN 2)", ws.Cell(3, 1).GetString());
+                Assert.Equal("TT", ws.Cell(8, 1).GetString());
+                Assert.Equal("SBD", ws.Cell(8, 2).GetString());
+                Assert.Equal("Họ và tên", ws.Cell(8, 4).GetString());
+                Assert.Equal("Ghi chú", ws.Cell(8, 10).GetString());
+                Assert.Equal(1, (int)ws.Cell(10, 2).GetDouble());
+                Assert.Equal("Hồ Văn", ws.Cell(10, 4).GetString());
+                Assert.Equal("Dương", ws.Cell(10, 5).GetString());
+                Assert.Equal(2, (int)ws.Cell(11, 2).GetDouble());
+                Assert.Equal("   Danh sách gồm 2 học sinh", ws.Cell(14, 1).GetString());
+                Assert.Equal("PHÒNG ĐÀO TẠO", ws.Cell(17, 1).GetString());
+                Assert.Equal("CÁN BỘ COI THI", ws.Cell(17, 6).GetString());
+            }
+
+            // Kiểm tra tích hợp vào file Tổng hợp kỳ
+            BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(
+                sc,
+                ["Học kỳ 1 (Năm thứ 1)"],
+                new AppSettings(),
+                multiPath,
+                includeCourseTotalTkSheet: false,
+                highlightFlaggedDroppedInsteadOfHiding: true,
+                includeRetakeExamSheets: true,
+                excludedRetakeKeys: excluded);
+
+            using (var mwb = new XLWorkbook(multiPath))
+            {
+                Assert.Equal(2, mwb.Worksheets.Count);
+                Assert.Equal("Kỳ 1", mwb.Worksheet(1).Name);
+                Assert.StartsWith("ThiLai_", mwb.Worksheet(2).Name);
+                Assert.Equal("   Danh sách gồm 2 học sinh", mwb.Worksheet(2).Cell(14, 1).GetString());
+            }
+        }
+        finally
+        {
+            if (File.Exists(retakePath)) File.Delete(retakePath);
+            if (File.Exists(multiPath)) File.Delete(multiPath);
+        }
+    }
+
+    [Fact]
+    public void InspectMode_DefaultsTrueOnStartupAndBlocksMutations()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_inspect_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var wsPath = Path.Combine(tempDir, "ws.json");
+            var settingsService = new AppSettingsService(Path.Combine(tempDir, "settings.json"));
+            var storageService = new WorkspaceStorageService(wsPath);
+            var shell = new AppShellController(settingsService, storageService);
+
+            Assert.True(shell.IsInspectMode);
+            Assert.False(shell.IsEditMode);
+            Assert.False(shell.GuardEditMode("test"));
+
+            var originalText = File.Exists(wsPath) ? File.ReadAllText(wsPath) : string.Empty;
+            shell.Workspace.Classes[0].Name = "THAY ĐỔI BỊ CHẶN";
+            shell.SaveWorkspace();
+            Assert.Contains("Chế độ Dò", shell.StatusText);
+            Assert.Equal(originalText, File.Exists(wsPath) ? File.ReadAllText(wsPath) : string.Empty);
+
+            shell.IsInspectMode = false;
+            Assert.True(shell.IsEditMode);
+            Assert.True(shell.GuardEditMode("test"));
+            shell.SaveWorkspace();
+            Assert.Contains("Đã lưu dữ liệu", shell.StatusText);
+            var reloaded = storageService.Load(wsPath);
+            Assert.Equal("THAY ĐỔI BỊ CHẶN", reloaded.Classes[0].Name);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StudentDetailSummaryService_CalculatesStatsAndExportsTranscript()
+    {
+        var sc = new SchoolClass { Name = "TC Tin học A khóa 28", ClassCode = "TCTHUDAK28", AcademicYears = "2024 - 2026" };
+        var st = new StudentProfile { StudentCode = "TC04K28A01", FirstName = "Hoàng Vũ Ngọc", LastName = "Ánh", Gender = "Nam", BirthDate = "01/08/2009" };
+        sc.Students.Add(st);
+
+        var sub1 = new SubjectModule { Name = "Tin học", SubjectCode = "TH", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 3 };
+        var sub2 = new SubjectModule { Name = "Cơ sở dữ liệu", SubjectCode = "CSDL", Semester = "Học kỳ 2 (Năm thứ 1)", Credits = 4 };
+        var sub3 = new SubjectModule { Name = "Sinh hoạt lớp", SubjectCode = "SHL", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 2, ExcludeFromSummary = true };
+
+        sub1.Grades.Add(new StudentSubjectGrade { StudentCode = st.StudentCode, TestAverage = 8.0, Exam1 = 8.0, Summary1 = 8.0 });
+        sub2.Grades.Add(new StudentSubjectGrade { StudentCode = st.StudentCode, TestAverage = 4.0, Exam1 = 4.5, Summary1 = 4.3 });
+        sub3.Grades.Add(new StudentSubjectGrade { StudentCode = st.StudentCode, TestAverage = 9.0, Exam1 = 9.0, Summary1 = 9.0 });
+        sc.Subjects.AddRange([sub1, sub2, sub3]);
+
+        var summary = StudentDetailSummaryService.BuildSummary(sc, st);
+        Assert.Equal(3, summary.TotalSubjectsCount);
+        Assert.Equal(1, summary.PassedSubjectsCount);
+        Assert.Equal(1, summary.RetakeSubjectsCount);
+        Assert.Equal(1, summary.LowTbktCount);
+        Assert.Equal(7.0, summary.TotalCountedCredits);
+        Assert.Equal(3.0, summary.PassedCountedCredits);
+        // GPA = (8.0*3 + 4.3*4) / 7 = 41.2 / 7 = 5.89
+        Assert.Equal(5.89, summary.OverallGpa);
+
+        var outPath = Path.Combine(Path.GetTempPath(), $"sctccd_transcript_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            StudentDetailSummaryService.ExportStudentTranscriptExcel(summary, new AppSettings(), outPath);
+            Assert.True(File.Exists(outPath));
+            using var wb = new XLWorkbook(outPath);
+            var ws = wb.Worksheet(1);
+            Assert.Equal("PHIẾU TỔNG HỢP ĐIỂM & HỒ SƠ HỌC VIÊN", ws.Cell(4, 1).GetString());
+            // Dòng 11 (sub2 CSDL có TBKT = 4.0) được tô vàng #FEF08A
+            Assert.Equal(XLColor.FromHtml("#FEF08A"), ws.Cell(11, 6).Style.Fill.BackgroundColor);
+        }
+        finally
+        {
+            if (File.Exists(outPath)) File.Delete(outPath);
         }
     }
 
