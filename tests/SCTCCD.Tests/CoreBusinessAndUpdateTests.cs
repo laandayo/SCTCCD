@@ -1662,6 +1662,43 @@ public class CoreBusinessAndUpdateTests
         }
     }
 
+    [Fact]
+    public void AutoSyncWarning_SurfacesInStorageBadgeAndSurvivesClearBusyWhenSqlSyncSkipped()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_syncwarn_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var settingsPath = Path.Combine(tempDir, "settings.json");
+            var wsPath = Path.Combine(tempDir, "ws.json");
+
+            var settingsSvc = new AppSettingsService(settingsPath);
+            settingsSvc.Current.StorageMode = "SqlServer";
+            settingsSvc.Current.SqlUseWindowsAuth = false;
+            settingsSvc.Current.SqlUsername = "sa";
+            settingsSvc.Current.SqlEncryptedPassword = string.Empty;
+            settingsSvc.Save();
+
+            var shell = new AppShellController(settingsSvc, new WorkspaceStorageService(wsPath))
+            {
+                IsInspectMode = false
+            };
+
+            shell.SaveWorkspace(allClassesDirty: true);
+            Assert.True(shell.HasSqlSyncError);
+            Assert.Equal("⚠️ SQL: Chưa đồng bộ", shell.StorageModeSummary);
+
+            // ClearBusy (ví dụ sau khi BulkImport kết thúc) không được phép nuốt mất cảnh báo SQL!
+            shell.ClearBusy("Đã nạp hàng loạt 1 tệp.");
+            Assert.Contains("Đã nạp hàng loạt 1 tệp.", shell.StatusText);
+            Assert.Contains("Thiếu mật khẩu SQL Login", shell.StatusText);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

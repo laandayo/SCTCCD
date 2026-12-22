@@ -21,17 +21,22 @@ public sealed class AppShellController : INotifyPropertyChanged
     public Action<Action>? UiDispatcher { get; set; }
 
     private readonly SemaphoreSlim _sqlSyncLock = new(1, 1);
+    private int _sqlSyncPending;
+    private string? _lastSqlSyncError;
 
     public bool IsSqlServerMode
         => string.Equals(SettingsService.Current.StorageMode, "SqlServer", StringComparison.OrdinalIgnoreCase);
 
     public bool IsRealtimeSyncActive => RealtimeSyncService.IsListening;
+    public bool HasSqlSyncError => !string.IsNullOrWhiteSpace(_lastSqlSyncError);
 
     public string StorageModeSummary
         => IsSqlServerMode
-            ? (IsRealtimeSyncActive
-                ? $"🗄️ SQL: {SettingsService.Current.SqlDatabaseName} ⚡"
-                : $"🗄️ SQL: {SettingsService.Current.SqlDatabaseName}")
+            ? (HasSqlSyncError
+                ? "⚠️ SQL: Chưa đồng bộ"
+                : (IsRealtimeSyncActive
+                    ? $"🗄️ SQL: {SettingsService.Current.SqlDatabaseName} ⚡"
+                    : $"🗄️ SQL: {SettingsService.Current.SqlDatabaseName}"))
             : "💾 Local JSON";
 
     public CohortWorkspace Workspace { get; private set; }
@@ -337,14 +342,31 @@ public sealed class AppShellController : INotifyPropertyChanged
         StorageService.Save(Workspace, !string.IsNullOrWhiteSpace(customPath) ? customPath : null);
     }
 
+    private void SetSqlSyncError(string? error)
+    {
+        _lastSqlSyncError = error;
+        DispatchToUi(() =>
+        {
+            OnPropertyChanged(nameof(HasSqlSyncError));
+            OnPropertyChanged(nameof(StorageModeSummary));
+        });
+    }
+
     private void TriggerSqlSyncIfEnabled()
     {
-        if (!IsSqlServerMode) return;
-        if (!SettingsService.Current.SqlUseWindowsAuth && string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword))
+        if (!IsSqlServerMode)
         {
-            StatusText = "Đã lưu bản cục bộ (Local JSON). Hãy nhập mật khẩu SQL ở Cài đặt để đồng bộ lên SQL Server.";
+            SetSqlSyncError(null);
             return;
         }
+        if (!SettingsService.Current.SqlUseWindowsAuth && string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword))
+        {
+            const string warn = "Thiếu mật khẩu SQL Login — chưa đồng bộ lên SQL Server.";
+            SetSqlSyncError(warn);
+            StatusText = $"⚠️ {warn} Hãy vào Cài đặt nhập mật khẩu và lưu lại.";
+            return;
+        }
+        Interlocked.Exchange(ref _sqlSyncPending, 1);
         _ = SyncWorkspaceToSqlBackgroundAsync();
     }
 
@@ -353,63 +375,79 @@ public sealed class AppShellController : INotifyPropertyChanged
         if (!await _sqlSyncLock.WaitAsync(0)) return;
         try
         {
-            var currentIds = Workspace.Classes.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            bool anyClassDeleted = _syncedClassIds.Count > 0 && _syncedClassIds.Any(id => !currentIds.Contains(id));
-
-            if (anyClassDeleted)
+            while (Interlocked.Exchange(ref _sqlSyncPending, 0) == 1)
             {
-                await SqlStorageService.SaveWorkspaceAsync(Workspace, SettingsService.Current);
-                SnapshotSyncedState();
-                StatusText = $"Đã đồng bộ toàn bộ SQL Server ({SettingsService.Current.SqlDatabaseName}) lúc {DateTime.Now:HH:mm:ss}.";
-                return;
-            }
+                var currentIds = Workspace.Classes.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                bool anyClassDeleted = _syncedClassIds.Count > 0 && _syncedClassIds.Any(id => !currentIds.Contains(id));
 
-            bool syncedAnything = false;
-            for (int i = 0; i < Workspace.Classes.Count; i++)
-            {
-                var sc = Workspace.Classes[i];
-                if (!sc.IsDirtyForSql && sc.SqlRowVersion != 0)
-                    continue;
-
-                var res = await SqlStorageService.SaveClassIncrementalAsync(sc, i, SettingsService.Current, forceOverwrite: false);
-                if (res.HasConflict)
+                if (anyClassDeleted)
                 {
-                    StatusText = $"⚠️ {res.Message}";
-                    SqlSyncConflictDetected?.Invoke(sc, res.Message);
-                    return;
+                    await SqlStorageService.SaveWorkspaceAsync(Workspace, SettingsService.Current);
+                    SnapshotSyncedState();
+                    SetSqlSyncError(null);
+                    DispatchToUi(() =>
+                        StatusText = $"Đã đồng bộ toàn bộ SQL Server ({SettingsService.Current.SqlDatabaseName}) lúc {DateTime.Now:HH:mm:ss}.");
+                    continue;
                 }
 
-                syncedAnything = true;
-                StatusText = $"Đã đồng bộ lớp '{sc.Name}' (RowVersion={res.NewRowVersion}) lên SQL lúc {DateTime.Now:HH:mm:ss}.";
-            }
+                bool syncedAnything = false;
+                string? conflictMessage = null;
+                for (int i = 0; i < Workspace.Classes.Count; i++)
+                {
+                    var sc = Workspace.Classes[i];
+                    if (!sc.IsDirtyForSql && sc.SqlRowVersion != 0)
+                        continue;
 
-            if (Workspace.CustomTemplates.Count != _syncedTemplateCount)
-            {
-                await SqlStorageService.SyncCustomTemplatesAsync(Workspace.CustomTemplates, SettingsService.Current);
-                _syncedTemplateCount = Workspace.CustomTemplates.Count;
-                syncedAnything = true;
-            }
+                    var res = await SqlStorageService.SaveClassIncrementalAsync(sc, i, SettingsService.Current, forceOverwrite: false);
+                    if (res.HasConflict)
+                    {
+                        conflictMessage = res.Message;
+                        SqlSyncConflictDetected?.Invoke(sc, res.Message);
+                        continue; // Không dừng lại — tiếp tục đồng bộ các lớp mới/không xung đột (VD: Khóa 29)
+                    }
 
-            if (Workspace.SubjectCatalog.Count != _syncedCatalogCount)
-            {
-                await SqlStorageService.SyncSubjectCatalogAsync(Workspace.SubjectCatalog, SettingsService.Current);
-                _syncedCatalogCount = Workspace.SubjectCatalog.Count;
-                syncedAnything = true;
-            }
+                    syncedAnything = true;
+                    DispatchToUi(() =>
+                        StatusText = $"Đã đồng bộ lớp '{sc.Name}' (RowVersion={res.NewRowVersion}) lên SQL lúc {DateTime.Now:HH:mm:ss}.");
+                }
 
-            if (syncedAnything)
-            {
-                SnapshotSyncedState();
-                SaveLocalCacheOnly();
+                if (Workspace.CustomTemplates.Count != _syncedTemplateCount)
+                {
+                    await SqlStorageService.SyncCustomTemplatesAsync(Workspace.CustomTemplates, SettingsService.Current);
+                    _syncedTemplateCount = Workspace.CustomTemplates.Count;
+                    syncedAnything = true;
+                }
+
+                if (Workspace.SubjectCatalog.Count != _syncedCatalogCount)
+                {
+                    await SqlStorageService.SyncSubjectCatalogAsync(Workspace.SubjectCatalog, SettingsService.Current);
+                    _syncedCatalogCount = Workspace.SubjectCatalog.Count;
+                    syncedAnything = true;
+                }
+
+                if (syncedAnything)
+                {
+                    SnapshotSyncedState();
+                    SaveLocalCacheOnly();
+                }
+
+                if (conflictMessage is not null)
+                    SetSqlSyncError(conflictMessage);
+                else
+                    SetSqlSyncError(null);
             }
         }
         catch (Exception ex)
         {
-            StatusText = $"Đã lưu Local JSON (chưa đồng bộ được SQL Server: {ex.Message}).";
+            SetSqlSyncError($"Chưa đồng bộ được SQL Server: {ex.Message}");
+            DispatchToUi(() =>
+                StatusText = $"⚠️ Đã lưu Local JSON (chưa đồng bộ được SQL Server: {ex.Message}).");
         }
         finally
         {
             _sqlSyncLock.Release();
+            if (Volatile.Read(ref _sqlSyncPending) == 1)
+                _ = SyncWorkspaceToSqlBackgroundAsync();
         }
     }
 
@@ -425,11 +463,13 @@ public sealed class AppShellController : INotifyPropertyChanged
             var res = await SqlStorageService.SaveClassIncrementalAsync(sc, idx, SettingsService.Current, forceOverwrite: true);
             SnapshotSyncedState();
             SaveLocalCacheOnly();
+            SetSqlSyncError(null);
             ClearBusy(res.Message);
             return (res.Success, res.Message);
         }
         catch (Exception ex)
         {
+            SetSqlSyncError($"Lỗi ghi đè SQL Server: {ex.Message}");
             ClearBusy("Lỗi ghi đè SQL Server.");
             return (false, $"Lỗi ghi đè lớp '{sc.Name}' lên SQL Server: {ex.Message}");
         }
@@ -450,6 +490,7 @@ public sealed class AppShellController : INotifyPropertyChanged
             await SqlStorageService.SaveWorkspaceAsync(Workspace, SettingsService.Current);
             SnapshotSyncedState();
             SaveLocalCacheOnly();
+            SetSqlSyncError(null);
             var msg = $"Đã đẩy thành công {Workspace.Classes.Count} lớp ({Workspace.Classes.Sum(c => c.Students.Count)} HV) lên SQL Server [{SettingsService.Current.SqlDatabaseName}].";
             ClearBusy(msg);
             OnPropertyChanged(nameof(StorageModeSummary));
@@ -458,6 +499,7 @@ public sealed class AppShellController : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
+            SetSqlSyncError($"Lỗi đẩy SQL Server: {ex.Message}");
             ClearBusy("Lỗi đồng bộ SQL Server.");
             return (false, $"Lỗi đẩy dữ liệu lên SQL Server: {ex.Message}");
         }
@@ -643,7 +685,11 @@ public sealed class AppShellController : INotifyPropertyChanged
         IsProgressIndeterminate = false;
         ProgressValue = 0;
         if (!string.IsNullOrWhiteSpace(doneMessage))
-            StatusText = doneMessage;
+        {
+            StatusText = !string.IsNullOrWhiteSpace(_lastSqlSyncError)
+                ? $"{doneMessage} | ⚠️ {_lastSqlSyncError}"
+                : doneMessage;
+        }
     }
 
     public void RefreshStorageModeSummary() => OnPropertyChanged(nameof(StorageModeSummary));
