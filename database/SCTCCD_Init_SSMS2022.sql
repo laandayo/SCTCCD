@@ -325,6 +325,37 @@ END
 GO
 
 -- ============================================================================
+-- 6D. TÍN HIỆU ĐỒNG BỘ TỨC THÌ ĐA MÁY (SQL SERVER SERVICE BROKER / SqlDependency)
+-- ============================================================================
+IF OBJECT_ID(N'dbo.WorkspaceChangeSignal', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.WorkspaceChangeSignal
+    (
+        Id                 INT            NOT NULL CONSTRAINT PK_WorkspaceChangeSignal PRIMARY KEY,
+        ChangeVersion      BIGINT         NOT NULL CONSTRAINT DF_WorkspaceChangeSignal_Version DEFAULT 0,
+        LastChangedBy      NVARCHAR(128)  NOT NULL CONSTRAINT DF_WorkspaceChangeSignal_By DEFAULT N'',
+        LastChangedMachine NVARCHAR(128)  NOT NULL CONSTRAINT DF_WorkspaceChangeSignal_Machine DEFAULT N'',
+        LastChangedSummary NVARCHAR(300)  NOT NULL CONSTRAINT DF_WorkspaceChangeSignal_Summary DEFAULT N'',
+        LastChangedUtc     DATETIME2      NOT NULL CONSTRAINT DF_WorkspaceChangeSignal_Utc DEFAULT SYSUTCDATETIME()
+    );
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.WorkspaceChangeSignal WHERE Id = 1)
+BEGIN
+    INSERT INTO dbo.WorkspaceChangeSignal (Id, ChangeVersion, LastChangedBy, LastChangedMachine, LastChangedSummary, LastChangedUtc)
+    VALUES (1, 0, N'', N'', N'Khởi tạo tín hiệu đồng bộ tức thì', SYSUTCDATETIME());
+END
+GO
+
+IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'SCTCCD_DB' AND is_broker_enabled = 0)
+BEGIN
+    ALTER DATABASE [SCTCCD_DB] SET ENABLE_BROKER WITH ROLLBACK IMMEDIATE;
+    PRINT N'Đã bật Service Broker cho [SCTCCD_DB] để hỗ trợ đồng bộ đẩy tức thì giữa các máy!';
+END
+GO
+
+-- ============================================================================
 -- 7. CÁC VIEW TRA CỨU NHANH TRONG SSMS 2022
 -- ============================================================================
 CREATE OR ALTER VIEW dbo.vw_ClassOverview

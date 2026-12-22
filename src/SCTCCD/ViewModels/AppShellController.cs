@@ -11,17 +11,27 @@ public sealed class AppShellController : INotifyPropertyChanged
     public AppSettingsService SettingsService { get; }
     public WorkspaceStorageService StorageService { get; }
     public SqlServerStorageService SqlStorageService { get; } = new();
+    public SqlRealtimeSyncService RealtimeSyncService { get; } = new();
     public ExcelImportService ImportService { get; } = new();
     public GitHubUpdateService UpdateService { get; } = new();
+
+    /// <summary>
+    /// Cho phép đồng bộ cập nhật giao diện về UI Thread của WPF (để null trong unit test).
+    /// </summary>
+    public Action<Action>? UiDispatcher { get; set; }
 
     private readonly SemaphoreSlim _sqlSyncLock = new(1, 1);
 
     public bool IsSqlServerMode
         => string.Equals(SettingsService.Current.StorageMode, "SqlServer", StringComparison.OrdinalIgnoreCase);
 
+    public bool IsRealtimeSyncActive => RealtimeSyncService.IsListening;
+
     public string StorageModeSummary
         => IsSqlServerMode
-            ? $"🗄️ SQL: {SettingsService.Current.SqlDatabaseName}"
+            ? (IsRealtimeSyncActive
+                ? $"🗄️ SQL: {SettingsService.Current.SqlDatabaseName} ⚡"
+                : $"🗄️ SQL: {SettingsService.Current.SqlDatabaseName}")
             : "💾 Local JSON";
 
     public CohortWorkspace Workspace { get; private set; }
@@ -117,7 +127,7 @@ public sealed class AppShellController : INotifyPropertyChanged
     {
         if (!IsInspectMode) return true;
         var suffix = string.IsNullOrWhiteSpace(actionName) ? string.Empty : $" ({actionName})";
-        StatusText = $"🔒 Đang ở Chế độ Dò (Chỉ xem){suffix} — Giữ nút tròn 3 giây ở thanh bên trái để mở khóa chỉnh sửa.";
+        StatusText = $"🔒 Đang ở Chế độ Dò (Chỉ xem){suffix} — Giữ nút tròn 2 giây ở thanh bên trái để mở khóa chỉnh sửa.";
         return false;
     }
 
@@ -129,6 +139,14 @@ public sealed class AppShellController : INotifyPropertyChanged
     {
         SettingsService = settingsService;
         StorageService = storageService;
+
+        if (!SettingsService.Current.SqlUseWindowsAuth &&
+            !string.IsNullOrWhiteSpace(SettingsService.Current.SqlEncryptedPassword))
+        {
+            var restored = SqlSecretProtector.Unprotect(SettingsService.Current.SqlEncryptedPassword);
+            if (!string.IsNullOrEmpty(restored))
+                SqlStorageService.RuntimeSqlPassword = restored;
+        }
 
         var customPath = SettingsService.Current.LastWorkspacePath;
         Workspace = StorageService.Load(!string.IsNullOrWhiteSpace(customPath) ? customPath : null);
@@ -142,7 +160,111 @@ public sealed class AppShellController : INotifyPropertyChanged
 
         _selectedClass = Workspace.Classes.FirstOrDefault();
         _selectedSubject = _selectedClass?.Subjects.FirstOrDefault();
+
+        RealtimeSyncService.RemoteChangeDetected += OnRemoteSqlChangeDetected;
+        RealtimeSyncService.ListenerStatusChanged += _ => DispatchToUi(() =>
+        {
+            OnPropertyChanged(nameof(IsRealtimeSyncActive));
+            OnPropertyChanged(nameof(StorageModeSummary));
+        });
     }
+
+    private void DispatchToUi(Action action)
+    {
+        if (UiDispatcher is not null)
+            UiDispatcher(action);
+        else
+            action();
+    }
+
+    private void OnRemoteSqlChangeDetected(SqlRemoteChangeSignal signal)
+    {
+        _ = ApplyRemoteSqlUpdateAsync(signal);
+    }
+
+    private async Task ApplyRemoteSqlUpdateAsync(SqlRemoteChangeSignal signal)
+    {
+        if (!IsSqlServerMode) return;
+        await _sqlSyncLock.WaitAsync();
+        try
+        {
+            var prevClassId = _selectedClass?.Id;
+            var prevSubjectId = _selectedSubject?.Id;
+
+            var sqlWs = await SqlStorageService.LoadWorkspaceAsync(SettingsService.Current);
+            var sqlCohortMap = await SqlStorageService.LoadCohortYearMapAsync(SettingsService.Current);
+
+            DispatchToUi(() =>
+            {
+                if (sqlCohortMap.Count > 0)
+                {
+                    foreach (var kv in sqlCohortMap)
+                        SettingsService.Current.CohortAcademicYearMap[kv.Key] = kv.Value;
+                    SettingsService.Save();
+                }
+
+                Workspace = sqlWs;
+                if (!string.IsNullOrWhiteSpace(prevClassId))
+                    _selectedClass = Workspace.Classes.FirstOrDefault(c => string.Equals(c.Id, prevClassId, StringComparison.OrdinalIgnoreCase))
+                                     ?? Workspace.Classes.FirstOrDefault();
+                else
+                    _selectedClass = Workspace.Classes.FirstOrDefault();
+
+                if (_selectedClass is not null && !string.IsNullOrWhiteSpace(prevSubjectId))
+                    _selectedSubject = _selectedClass.Subjects.FirstOrDefault(s => string.Equals(s.Id, prevSubjectId, StringComparison.OrdinalIgnoreCase))
+                                       ?? _selectedClass.Subjects.FirstOrDefault();
+                else
+                    _selectedSubject = _selectedClass?.Subjects.FirstOrDefault();
+
+                SnapshotSyncedState();
+                SaveLocalCacheOnly();
+                NotifyWorkspaceMutated();
+
+                var machine = string.IsNullOrWhiteSpace(signal.MachineName) ? "máy khác" : signal.MachineName;
+                StatusText = $"⚡ Đã tự động cập nhật dữ liệu mới từ {machine} ({signal.Summary}) lúc {DateTime.Now:HH:mm:ss}.";
+            });
+        }
+        catch (Exception ex)
+        {
+            DispatchToUi(() =>
+                StatusText = $"⚠️ Có thay đổi mới trên SQL Server nhưng tạm chưa tải được: {ex.Message}");
+        }
+        finally
+        {
+            _sqlSyncLock.Release();
+        }
+    }
+
+    public async Task<string> StartOrRestartRealtimeSyncAsync()
+    {
+        if (!IsSqlServerMode)
+        {
+            RealtimeSyncService.Stop();
+            DispatchToUi(() =>
+            {
+                OnPropertyChanged(nameof(IsRealtimeSyncActive));
+                OnPropertyChanged(nameof(StorageModeSummary));
+            });
+            return "Đang dùng Local JSON (không cần lắng nghe SQL Service Broker).";
+        }
+
+        if (!SettingsService.Current.SqlUseWindowsAuth && string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword))
+        {
+            RealtimeSyncService.Stop();
+            return "Chưa có mật khẩu SQL Login trong phiên chạy để bật đồng bộ tức thì.";
+        }
+
+        var connStr = SqlStorageService.BuildConnectionString(SettingsService.Current);
+        await RealtimeSyncService.StartAsync(connStr, SqlStorageService.ClientInstanceId);
+        DispatchToUi(() =>
+        {
+            OnPropertyChanged(nameof(IsRealtimeSyncActive));
+            OnPropertyChanged(nameof(StorageModeSummary));
+        });
+        return RealtimeSyncService.LastStatusMessage;
+    }
+
+    public void ShutdownRealtimeSync() => RealtimeSyncService.Dispose();
 
     public void SaveWorkspace(bool allClassesDirty = false)
     {
@@ -331,6 +453,7 @@ public sealed class AppShellController : INotifyPropertyChanged
             var msg = $"Đã đẩy thành công {Workspace.Classes.Count} lớp ({Workspace.Classes.Sum(c => c.Students.Count)} HV) lên SQL Server [{SettingsService.Current.SqlDatabaseName}].";
             ClearBusy(msg);
             OnPropertyChanged(nameof(StorageModeSummary));
+            _ = StartOrRestartRealtimeSyncAsync();
             return (true, msg);
         }
         catch (Exception ex)
@@ -364,6 +487,7 @@ public sealed class AppShellController : INotifyPropertyChanged
             var msg = $"Đã tải {Workspace.Classes.Count} lớp ({Workspace.Classes.Sum(c => c.Students.Count)} HV) từ SQL Server [{SettingsService.Current.SqlDatabaseName}].";
             ClearBusy(msg);
             OnPropertyChanged(nameof(StorageModeSummary));
+            _ = StartOrRestartRealtimeSyncAsync();
             return (true, msg);
         }
         catch (Exception ex)
@@ -462,6 +586,8 @@ public sealed class AppShellController : INotifyPropertyChanged
                 NotifyWorkspaceMutated();
                 StatusText = $"Đã tải dữ liệu từ SQL Server [{SettingsService.Current.SqlDatabaseName}] ({Workspace.Classes.Count} lớp).";
             }
+
+            _ = StartOrRestartRealtimeSyncAsync();
         }
         catch (Exception ex)
         {

@@ -237,7 +237,16 @@ public partial class SettingsPage : UserControl
         cfg.SqlUsername = candidate.SqlUsername;
         cfg.SqlTrustServerCertificate = candidate.SqlTrustServerCertificate;
 
-        _shell.SqlStorageService.RuntimeSqlPassword = cfg.SqlUseWindowsAuth ? null : SqlPasswordBox.Password;
+        if (cfg.SqlUseWindowsAuth)
+        {
+            _shell.SqlStorageService.RuntimeSqlPassword = null;
+            cfg.SqlEncryptedPassword = string.Empty;
+        }
+        else
+        {
+            _shell.SqlStorageService.RuntimeSqlPassword = SqlPasswordBox.Password;
+            cfg.SqlEncryptedPassword = SqlSecretProtector.Protect(SqlPasswordBox.Password);
+        }
         _shell.SettingsService.Save();
         _shell.RefreshStorageModeSummary();
     }
@@ -274,17 +283,18 @@ public partial class SettingsPage : UserControl
         }
     }
 
-    private void OnSaveSqlSettingsClick(object sender, RoutedEventArgs e)
+    private async void OnSaveSqlSettingsClick(object sender, RoutedEventArgs e)
     {
         if (!_shell.GuardEditMode("lưu cấu hình SQL Server")) return;
         CommitSqlInputsToSettings();
         var cfg = _shell.SettingsService.Current;
+        var rtStatus = await _shell.StartOrRestartRealtimeSyncAsync();
         SqlStatusText.Text = _shell.IsSqlServerMode
-            ? $"Đã lưu cấu hình SQL Server ({cfg.SqlServerInstance} / {cfg.SqlDatabaseName})."
+            ? $"Đã lưu cấu hình SQL Server ({cfg.SqlServerInstance} / {cfg.SqlDatabaseName}). {rtStatus}"
             : "Đã chuyển sang chế độ lưu cục bộ (Local JSON).";
         _shell.StatusText = SqlStatusText.Text;
         MessageBox.Show(
-            $"{SqlStatusText.Text}\n(Lưu ý: mật khẩu SQL Login chỉ giữ trên RAM trong phiên chạy, không lưu vào settings.json.)",
+            $"{SqlStatusText.Text}\n(Tài khoản và mật khẩu SQL Login đã được mã hóa AES-256 và lưu tự động cho các lần mở sau.)",
             "Lưu cấu hình SQL Server",
             MessageBoxButton.OK,
             MessageBoxImage.Information);

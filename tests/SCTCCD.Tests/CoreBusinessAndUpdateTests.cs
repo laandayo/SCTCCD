@@ -592,10 +592,11 @@ public class CoreBusinessAndUpdateTests
         Assert.Contains("sctccd_admin", sqlConnStr);
         Assert.Contains("SuperSecretRuntimeOnly!123", sqlConnStr);
 
-        // Kiểm tra lưu settings.json không bao giờ chứa mật khẩu plaintext
+        // Kiểm tra lưu settings.json không bao giờ chứa mật khẩu plaintext (chỉ lưu dạng mã hóa AES-256)
         var tempSettingsPath = Path.Combine(Path.GetTempPath(), $"sctccd_settings_{Guid.NewGuid():N}.json");
         try
         {
+            sqlAuthCfg.SqlEncryptedPassword = SqlSecretProtector.Protect(svc.RuntimeSqlPassword);
             var settingsSvc = new AppSettingsService(tempSettingsPath);
             settingsSvc.Save(sqlAuthCfg);
 
@@ -603,7 +604,7 @@ public class CoreBusinessAndUpdateTests
             Assert.Contains("192.168.1.50,1433", writtenJson);
             Assert.Contains("sctccd_admin", writtenJson);
             Assert.DoesNotContain("SuperSecretRuntimeOnly!123", writtenJson);
-            Assert.DoesNotContain("Password", writtenJson, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("SqlEncryptedPassword", writtenJson);
         }
         finally
         {
@@ -1491,6 +1492,174 @@ public class CoreBusinessAndUpdateTests
         Assert.True(opts.IsLandscape);
         Assert.True(opts.IsColumnVisible(3));
         Assert.Equal(2.1, opts.GetColumnWeight(2, "Hộ khẩu thường trú"));
+    }
+
+    [Fact]
+    public void SqlRealtimeSync_FiltersSelfEchoAndStaleVersionsAndSchemaHasBrokerSignal()
+    {
+        // Self-echo từ chính PC A -> bỏ qua
+        Assert.False(SqlRealtimeSyncService.ShouldProcessRemoteSignal(
+            previousVersion: 5,
+            incomingVersion: 6,
+            incomingClientId: "PC-A_12345678",
+            localClientId: "PC-A_12345678"));
+
+        // Phiên bản cũ hoặc trùng -> bỏ qua
+        Assert.False(SqlRealtimeSyncService.ShouldProcessRemoteSignal(
+            previousVersion: 5,
+            incomingVersion: 5,
+            incomingClientId: "PC-B_87654321",
+            localClientId: "PC-A_12345678"));
+        Assert.False(SqlRealtimeSyncService.ShouldProcessRemoteSignal(
+            previousVersion: 5,
+            incomingVersion: 4,
+            incomingClientId: "PC-B_87654321",
+            localClientId: "PC-A_12345678"));
+
+        // Thay đổi thật từ PC B có version mới -> xử lý & cập nhật ngay
+        Assert.True(SqlRealtimeSyncService.ShouldProcessRemoteSignal(
+            previousVersion: 5,
+            incomingVersion: 6,
+            incomingClientId: "PC-B_87654321",
+            localClientId: "PC-A_12345678"));
+
+        // Mỗi instance có ClientInstanceId khác nhau & không rỗng
+        var s1 = new SqlServerStorageService();
+        var s2 = new SqlServerStorageService();
+        Assert.False(string.IsNullOrWhiteSpace(s1.ClientInstanceId));
+        Assert.NotEqual(s1.ClientInstanceId, s2.ClientInstanceId);
+
+        // Script khởi tạo SSMS 2022 phải có bảng tín hiệu & bật Service Broker
+        var script = SqlServerStorageService.GetInitScriptContent();
+        Assert.Contains("dbo.WorkspaceChangeSignal", script);
+        Assert.Contains("ENABLE_BROKER", script);
+    }
+
+    [Fact]
+    public void SqlSecretProtector_EncryptsRoundTripsAndAutoRestoresOnStartup()
+    {
+        const string secret = "MatKhauSql!@#2026";
+        var enc1 = SqlSecretProtector.Protect(secret);
+        var enc2 = SqlSecretProtector.Protect(secret);
+
+        Assert.False(string.IsNullOrWhiteSpace(enc1));
+        Assert.NotEqual(secret, enc1);
+        Assert.NotEqual(enc1, enc2); // Random IV mỗi lần mã hóa
+        Assert.Equal(secret, SqlSecretProtector.Unprotect(enc1));
+        Assert.Equal(secret, SqlSecretProtector.Unprotect(enc2));
+        Assert.Equal(string.Empty, SqlSecretProtector.Unprotect("invalid-base64!!!"));
+        Assert.Equal(string.Empty, SqlSecretProtector.Protect(string.Empty));
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_sqlpwd_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var settingsPath = Path.Combine(tempDir, "settings.json");
+            var wsPath = Path.Combine(tempDir, "ws.json");
+
+            var settingsSvc = new AppSettingsService(settingsPath);
+            settingsSvc.Current.StorageMode = "SqlServer";
+            settingsSvc.Current.SqlUseWindowsAuth = false;
+            settingsSvc.Current.SqlUsername = "sa";
+            settingsSvc.Current.SqlEncryptedPassword = enc1;
+            settingsSvc.Save();
+
+            // Mở lại phiên mới: mật khẩu phải được tự động khôi phục mà không cần nhập lại
+            var reloadedSettings = new AppSettingsService(settingsPath);
+            reloadedSettings.Load();
+            var shell = new AppShellController(reloadedSettings, new WorkspaceStorageService(wsPath));
+            Assert.Equal(secret, shell.SqlStorageService.RuntimeSqlPassword);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExportCombinedClassRetakeSummary_GroupsAllSubjectsIntoSingle4ColSheet()
+    {
+        var sc = new SchoolClass
+        {
+            Name = "Trung cấp Kế toán doanh nghiệp A",
+            ClassCode = "TCKTDNAK29",
+            CohortLabel = "Khóa 29",
+            AcademicYears = "2025 - 2027"
+        };
+        var s1 = new StudentProfile { StudentCode = "SV01", FirstName = "Hồ Văn", LastName = "Dương", BirthDate = "12/07/2004" };
+        var s2 = new StudentProfile { StudentCode = "SV02", FirstName = "Nguyễn Thị", LastName = "Lan", BirthDate = "05/03/2005" };
+        var s3 = new StudentProfile { StudentCode = "SV03", FirstName = "Trần Minh", LastName = "An", BirthDate = "20/11/2005" };
+        sc.Students.AddRange([s1, s2, s3]);
+
+        var sub1 = new SubjectModule { Name = "Tin học", Semester = "Học kỳ 2 (Năm thứ 1)", Credits = 2 };
+        var sub2 = new SubjectModule { Name = "Cơ sở dữ liệu", Semester = "Học kỳ 2 (Năm thứ 1)", Credits = 4 };
+        sub1.Grades.Add(new StudentSubjectGrade { StudentCode = "SV01", TestAverage = 4.0 });
+        sub1.Grades.Add(new StudentSubjectGrade { StudentCode = "SV02", TestAverage = 6.0, Exam1 = 3.5, Summary1 = 4.5 });
+        sub2.Grades.Add(new StudentSubjectGrade { StudentCode = "SV03", TestAverage = 4.5 });
+        sc.Subjects.AddRange([sub1, sub2]);
+
+        var standalonePath = Path.Combine(Path.GetTempPath(), $"sctccd_comb_rt_{Guid.NewGuid():N}.xlsx");
+        var multiPath = Path.Combine(Path.GetTempPath(), $"sctccd_multi_comb_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            var groups = new List<(SubjectModule, List<StudentProfile>)>
+            {
+                (sub1, [s1, s2]),
+                (sub2, [s3])
+            };
+            BuiltInReportEngine.ExportCombinedClassRetakeSummaryWorkbook(sc, groups, standalonePath);
+
+            using (var wb = new XLWorkbook(standalonePath))
+            {
+                Assert.Single(wb.Worksheets);
+                var ws = wb.Worksheet(1);
+                Assert.StartsWith("DANH SÁCH SINH VIÊN THI LẠI (", ws.Cell(2, 1).GetString());
+                Assert.Equal("TRUNG CẤP KẾ TOÁN DOANH NGHIỆP A (KHÓA 29)", ws.Cell(3, 1).GetString());
+
+                // Môn 1 header + 2 học viên
+                Assert.Equal("TIN HỌC (2 TC)", ws.Cell(5, 1).GetString());
+                Assert.Equal(1, (int)ws.Cell(6, 1).GetDouble());
+                Assert.Equal("Hồ Văn", ws.Cell(6, 2).GetString());
+                Assert.Equal("Dương", ws.Cell(6, 3).GetString());
+                Assert.Equal("12/07/2004", ws.Cell(6, 4).GetString());
+                Assert.Equal(2, (int)ws.Cell(7, 1).GetDouble());
+                Assert.Equal("Lan", ws.Cell(7, 3).GetString());
+
+                // Môn 2 header + 1 học viên
+                Assert.Equal("CƠ SỞ DỮ LIỆU (4 TC)", ws.Cell(8, 1).GetString());
+                Assert.Equal(1, (int)ws.Cell(9, 1).GetDouble());
+                Assert.Equal("An", ws.Cell(9, 3).GetString());
+            }
+
+            // Xuất kèm trong file Tổng hợp kỳ với tùy chọn bỏ tích s2
+            var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                GradeCalculator.BuildRetakeCandidateKey(sub1.Id, s2.StudentCode)
+            };
+            BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(
+                sc,
+                ["Học kỳ 2 (Năm thứ 1)"],
+                new AppSettings(),
+                multiPath,
+                includeCombinedRetakeSummarySheet: true,
+                excludedRetakeKeys: excluded);
+
+            using (var mwb = new XLWorkbook(multiPath))
+            {
+                Assert.Equal(2, mwb.Worksheets.Count);
+                Assert.Equal("Kỳ 2", mwb.Worksheet(1).Name);
+                var th = mwb.Worksheet("TH_ThiLai");
+                Assert.Equal("TIN HỌC (2 TC)", th.Cell(5, 1).GetString());
+                Assert.Equal("Dương", th.Cell(6, 3).GetString());
+                Assert.Equal("CƠ SỞ DỮ LIỆU (4 TC)", th.Cell(7, 1).GetString());
+                Assert.Equal("An", th.Cell(8, 3).GetString());
+            }
+        }
+        finally
+        {
+            if (File.Exists(standalonePath)) File.Delete(standalonePath);
+            if (File.Exists(multiPath)) File.Delete(multiPath);
+        }
     }
 
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler

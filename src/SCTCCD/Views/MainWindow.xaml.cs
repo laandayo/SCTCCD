@@ -15,7 +15,7 @@ namespace SCTCCD.Views;
 
 public partial class MainWindow : Window
 {
-    private const double HoldDurationSeconds = 3.0;
+    private const double HoldDurationSeconds = 2.0;
     private const string LockIconPathData = "M 7,11 L 7,7 A 5,5 0 0 1 17,7 L 17,11 M 5,11 L 19,11 A 2,2 0 0 1 21,13 L 21,20 A 2,2 0 0 1 19,22 L 5,22 A 2,2 0 0 1 3,20 L 3,13 A 2,2 0 0 1 5,11 Z";
     private const string EditIconPathData = "M 12,20 L 21,20 M 16.5,3.5 A 2.12,2.12 0 0 1 19.5,6.5 L 7,19 L 3,20 L 4,16 Z";
 
@@ -41,6 +41,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _shell = shell;
+        _shell.UiDispatcher = action => Dispatcher.InvokeAsync(action);
         DataContext = _shell;
 
         Title = AppMetadata.WindowTitle;
@@ -85,6 +86,7 @@ public partial class MainWindow : Window
         UpdateInspectModeVisuals();
         RefreshGlobalClassCombo();
         Loaded += OnMainWindowLoaded;
+        Closed += (_, _) => _shell.ShutdownRealtimeSync();
     }
 
     private async void OnMainWindowLoaded(object sender, RoutedEventArgs e)
@@ -350,11 +352,11 @@ public partial class MainWindow : Window
     {
         bool inspect = _shell.IsInspectMode;
         InspectHoldIcon.Data = Geometry.Parse(inspect ? LockIconPathData : EditIconPathData);
-        InspectModeLabel.Text = inspect ? "Chế độ Dò (Giữ 3s)" : "Chế độ Sửa (Giữ 3s)";
+        InspectModeLabel.Text = inspect ? "Chế độ Dò (Giữ 2s)" : "Chế độ Sửa (Giữ 2s)";
         InspectModeBanner.Visibility = inspect ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    // === Hold 3 giây để bật / tắt Chế độ Dò ===
+    // === Hold 2 giây để bật / tắt Chế độ Dò ===
     private void OnInspectHoldMouseDown(object sender, MouseButtonEventArgs e)
     {
         _isHoldingInspectBtn = true;

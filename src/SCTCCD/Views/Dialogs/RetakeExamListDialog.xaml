@@ -127,6 +127,11 @@
                         Style="{StaticResource PrimaryButtonStyle}"
                         Margin="0,0,8,0"
                         Click="OnExportExcelClick" />
+                <Button x:Name="ExportCombinedSummaryBtn"
+                        Content="📋 Xuất Gộp Mọi Môn (1 Sheet)"
+                        Margin="0,0,8,0"
+                        ToolTip="Xuất danh sách học viên thi lại của mọi môn đã tích vào chung 1 Sheet (STT | Họ | Tên | Ngày sinh) nhóm theo từng môn kèm số tín chỉ"
+                        Click="OnExportCombinedSummaryClick" />
                 <Button x:Name="PrintBtn"
                         Content="🖨️ In Thẳng (A4)"
                         Margin="0,0,8,0"

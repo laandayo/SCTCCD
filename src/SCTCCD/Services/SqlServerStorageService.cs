@@ -94,6 +94,11 @@ public sealed class SqlServerStorageService
     /// </summary>
     public string? RuntimeSqlPassword { get; set; }
 
+    /// <summary>
+    /// Định danh duy nhất cho phiên chạy hiện tại để phân biệt thay đổi từ máy khác với chính máy này.
+    /// </summary>
+    public string ClientInstanceId { get; } = $"{Environment.MachineName}_{Guid.NewGuid().ToString("N")[..8]}";
+
     public string BuildConnectionString(AppSettings cfg, string? runtimePassword = null)
     {
         var server = string.IsNullOrWhiteSpace(cfg.SqlServerInstance) ? @".\SQLEXPRESS" : cfg.SqlServerInstance.Trim();
@@ -141,11 +146,16 @@ public sealed class SqlServerStorageService
             var classCountObj = await countCmd.ExecuteScalarAsync(ct);
             int classCount = Convert.ToInt32(classCountObj ?? 0);
 
+            var rt = await ReadRealtimeSupportAsync(conn, ct);
+            var rtHint = rt.BrokerEnabled && rt.SignalTableExists
+                ? " Đồng bộ tức thì (Service Broker): Sẵn sàng ⚡."
+                : " (Lưu ý: để bật đồng bộ đẩy tức thì giữa các PC, hãy chạy lại script SCTCCD_Init_SSMS2022.sql bằng F5 trong SSMS 2022.)";
+
             return new SqlConnectionCheckResult(
                 Success: true,
                 SchemaReady: true,
                 ServerVersion: conn.ServerVersion,
-                Message: $"Kết nối thành công tới [{cfg.SqlDatabaseName}] trên SQL Server {conn.ServerVersion}. Hiện có {classCount} lớp học trong CSDL.");
+                Message: $"Kết nối thành công tới [{cfg.SqlDatabaseName}] trên SQL Server {conn.ServerVersion}. Hiện có {classCount} lớp học trong CSDL.{rtHint}");
         }
         catch (Exception ex)
         {
@@ -530,6 +540,7 @@ public sealed class SqlServerStorageService
 
             await WriteSyncLogAsync(conn, tx, "PUSH_WORKSPACE",
                 $"Đã đồng bộ toàn bộ {workspace.Classes.Count} lớp, {workspace.Classes.Sum(c => c.Students.Count)} HV, {workspace.Classes.Sum(c => c.Subjects.Count)} môn, {workspace.SubjectCatalog.Count} danh mục môn, {workspace.CustomTemplates.Count} mẫu tùy biến.",
+                ClientInstanceId,
                 ct);
 
             await tx.CommitAsync(ct);
@@ -610,6 +621,7 @@ public sealed class SqlServerStorageService
             var actionType = forceOverwrite ? "FORCE_SYNC_CLASS" : "SYNC_CLASS";
             await WriteSyncLogAsync(conn, tx, actionType,
                 $"Đồng bộ lớp '{sc.Name}' ({sc.Students.Count} HV, {sc.Subjects.Count} môn, RowVersion={newVersion}).",
+                ClientInstanceId,
                 ct);
 
             await tx.CommitAsync(ct);
@@ -662,6 +674,7 @@ public sealed class SqlServerStorageService
 
             await WriteSyncLogAsync(conn, tx, "SYNC_TEMPLATES",
                 $"Đã đồng bộ {templates.Count} mẫu Excel tùy biến lên SQL Server.",
+                ClientInstanceId,
                 ct);
             await tx.CommitAsync(ct);
         }
@@ -704,6 +717,7 @@ public sealed class SqlServerStorageService
 
             await WriteSyncLogAsync(conn, tx, "SYNC_CATALOG",
                 $"Đã đồng bộ {catalog.Count} môn trong Danh mục Môn học lên SQL Server.",
+                ClientInstanceId,
                 ct);
             await tx.CommitAsync(ct);
         }
@@ -772,6 +786,7 @@ public sealed class SqlServerStorageService
 
             await WriteSyncLogAsync(conn, tx, "BULK_UPDATE_COHORT",
                 $"Đã cập nhật hàng loạt Khóa & Niên khóa cho {affected} lớp học và {cohortMap.Count} quy tắc Khóa.",
+                ClientInstanceId,
                 ct);
             await tx.CommitAsync(ct);
             return affected;
@@ -1508,20 +1523,92 @@ public sealed class SqlServerStorageService
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    private static async Task WriteSyncLogAsync(SqlConnection conn, SqlTransaction tx, string actionType, string summary, CancellationToken ct)
+    public async Task<(bool BrokerEnabled, bool SignalTableExists, long CurrentVersion)> CheckRealtimeSupportAsync(
+        AppSettings cfg,
+        string? runtimePassword = null,
+        CancellationToken ct = default)
     {
-        if (await TableExistsAsync(conn, tx, "dbo.AppSyncLogs", ct) == false) return;
+        var connStr = BuildConnectionString(cfg, runtimePassword);
+        await using var conn = new SqlConnection(connStr);
+        await conn.OpenAsync(ct);
+        return await ReadRealtimeSupportAsync(conn, ct);
+    }
 
-        const string sql = """
-            INSERT INTO dbo.AppSyncLogs (MachineName, UserName, ActionType, Summary)
-            VALUES (@MachineName, @UserName, @ActionType, @Summary)
-            """;
-        await using var cmd = new SqlCommand(sql, conn, tx);
-        AddStr(cmd, "@MachineName", Environment.MachineName);
-        AddStr(cmd, "@UserName", Environment.UserName);
-        AddStr(cmd, "@ActionType", actionType);
-        AddStr(cmd, "@Summary", summary);
-        await cmd.ExecuteNonQueryAsync(ct);
+    private static async Task<(bool BrokerEnabled, bool SignalTableExists, long CurrentVersion)> ReadRealtimeSupportAsync(
+        SqlConnection conn,
+        CancellationToken ct)
+    {
+        bool brokerEnabled = false;
+        await using (var brokerCmd = new SqlCommand(
+            "SELECT ISNULL(CAST(is_broker_enabled AS INT), 0) FROM sys.databases WHERE database_id = DB_ID()", conn))
+        {
+            brokerEnabled = Convert.ToInt32(await brokerCmd.ExecuteScalarAsync(ct) ?? 0) == 1;
+        }
+
+        bool tableExists = false;
+        await using (var tblCmd = new SqlCommand(
+            "SELECT CASE WHEN OBJECT_ID(N'dbo.WorkspaceChangeSignal', N'U') IS NULL THEN 0 ELSE 1 END", conn))
+        {
+            tableExists = Convert.ToInt32(await tblCmd.ExecuteScalarAsync(ct) ?? 0) == 1;
+        }
+
+        long version = 0;
+        if (tableExists)
+        {
+            await using var verCmd = new SqlCommand(
+                "SELECT ISNULL(MAX(ChangeVersion), 0) FROM dbo.WorkspaceChangeSignal WHERE Id = 1", conn);
+            version = Convert.ToInt64(await verCmd.ExecuteScalarAsync(ct) ?? 0);
+        }
+
+        return (brokerEnabled, tableExists, version);
+    }
+
+    private static async Task WriteSyncLogAsync(
+        SqlConnection conn,
+        SqlTransaction tx,
+        string actionType,
+        string summary,
+        string clientInstanceId,
+        CancellationToken ct)
+    {
+        if (await TableExistsAsync(conn, tx, "dbo.AppSyncLogs", ct))
+        {
+            const string logSql = """
+                INSERT INTO dbo.AppSyncLogs (MachineName, UserName, ActionType, Summary)
+                VALUES (@MachineName, @UserName, @ActionType, @Summary)
+                """;
+            await using var cmd = new SqlCommand(logSql, conn, tx);
+            AddStr(cmd, "@MachineName", Environment.MachineName);
+            AddStr(cmd, "@UserName", Environment.UserName);
+            AddStr(cmd, "@ActionType", actionType);
+            AddStr(cmd, "@Summary", summary);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
+        // Bắn tín hiệu tức thì (cùng transaction) để SqlDependency trên các PC khác tự nhận cập nhật ngay lập tức
+        if (await TableExistsAsync(conn, tx, "dbo.WorkspaceChangeSignal", ct))
+        {
+            var shortSummary = summary.Length > 290 ? summary[..290] : summary;
+            const string signalSql = """
+                UPDATE dbo.WorkspaceChangeSignal
+                SET ChangeVersion = ChangeVersion + 1,
+                    LastChangedBy = @ClientId,
+                    LastChangedMachine = @MachineName,
+                    LastChangedSummary = @Summary,
+                    LastChangedUtc = SYSUTCDATETIME()
+                WHERE Id = 1;
+                IF @@ROWCOUNT = 0
+                BEGIN
+                    INSERT INTO dbo.WorkspaceChangeSignal (Id, ChangeVersion, LastChangedBy, LastChangedMachine, LastChangedSummary, LastChangedUtc)
+                    VALUES (1, 1, @ClientId, @MachineName, @Summary, SYSUTCDATETIME());
+                END
+                """;
+            await using var sigCmd = new SqlCommand(signalSql, conn, tx);
+            AddStr(sigCmd, "@ClientId", clientInstanceId);
+            AddStr(sigCmd, "@MachineName", Environment.MachineName);
+            AddStr(sigCmd, "@Summary", shortSummary);
+            await sigCmd.ExecuteNonQueryAsync(ct);
+        }
     }
 
     private static async Task<bool> TableExistsAsync(SqlConnection conn, SqlTransaction tx, string tableName, CancellationToken ct)

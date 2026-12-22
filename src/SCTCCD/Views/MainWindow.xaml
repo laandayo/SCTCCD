@@ -104,7 +104,7 @@
                                      Checked="OnNavChecked" />
                     </StackPanel>
 
-                    <!-- Chân trang Sidebar: Nút tròn Hold 3s chuyển Chế độ Dò / Chỉnh sửa + Phiên bản -->
+                    <!-- Chân trang Sidebar: Nút tròn Hold 2s chuyển Chế độ Dò / Chỉnh sửa + Phiên bản -->
                     <Border Grid.Row="2"
                             BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="0,1,0,0"
@@ -116,7 +116,7 @@
                                   Cursor="Hand"
                                   Background="Transparent"
                                   HorizontalAlignment="Center"
-                                  ToolTip="Nhấn và giữ 3 giây để chuyển đổi giữa Chế độ Dò (Chỉ xem, xanh lá) và Chế độ Chỉnh sửa"
+                                  ToolTip="Nhấn và giữ 2 giây để chuyển đổi giữa Chế độ Dò (Chỉ xem, xanh lá) và Chế độ Chỉnh sửa"
                                   PreviewMouseLeftButtonDown="OnInspectHoldMouseDown"
                                   PreviewMouseLeftButtonUp="OnInspectHoldMouseUp"
                                   MouseLeave="OnInspectHoldMouseLeave"
@@ -126,7 +126,7 @@
                                          Fill="{DynamicResource SurfaceBrush}"
                                          Stroke="{DynamicResource BorderStrongBrush}"
                                          StrokeThickness="2" />
-                                <!-- Vòng tròn tiến trình giữ 3 giây -->
+                                <!-- Vòng tròn tiến trình giữ 2 giây -->
                                 <Path x:Name="InspectHoldProgressRing"
                                       Stroke="{DynamicResource AccentBrush}"
                                       StrokeThickness="3.5"
@@ -148,7 +148,7 @@
                             </Grid>
 
                             <TextBlock x:Name="InspectModeLabel"
-                                       Text="Chế độ Dò (Giữ 3s)"
+                                       Text="Chế độ Dò (Giữ 2s)"
                                        FontSize="11"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource AccentBrush}"
@@ -282,7 +282,7 @@
                                         CornerRadius="5"
                                         Padding="7,2"
                                         Margin="0,0,8,0"
-                                        ToolTip="Giữ nút tròn 3 giây ở góc dưới thanh trái để mở khóa chỉnh sửa">
+                                        ToolTip="Giữ nút tròn 2 giây ở góc dưới thanh trái để mở khóa chỉnh sửa">
                                     <TextBlock Text="CHẾ ĐỘ DÒ (CHỈ XEM)"
                                                FontSize="10.5"
                                                FontWeight="Bold"

@@ -107,6 +107,7 @@ public partial class RetakeExamListDialog : Window
             ScopePanel.Visibility = Visibility.Collapsed;
             ExamMetaPanel.Visibility = Visibility.Collapsed;
             ExportExcelBtn.Visibility = Visibility.Collapsed;
+            ExportCombinedSummaryBtn.Visibility = Visibility.Collapsed;
             PrintBtn.Visibility = Visibility.Collapsed;
             ApplySelectionBtn.Visibility = Visibility.Visible;
             Title = "Xem trước & Bỏ tích Học viên Thi lại (Lần 2)";
@@ -258,6 +259,47 @@ public partial class RetakeExamListDialog : Window
         catch (Exception ex)
         {
             MessageBox.Show(this, $"Lỗi xuất Danh sách Thi lại: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnExportCombinedSummaryClick(object sender, RoutedEventArgs e)
+    {
+        var groups = BuildSelectedGroups();
+        if (groups.Count == 0)
+        {
+            MessageBox.Show(this, "Vui lòng tích chọn ít nhất 1 học viên để xuất Danh sách Thi lại gộp mọi môn.", "Chưa chọn học viên", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var shortCode = !string.IsNullOrWhiteSpace(_schoolClass.ClassCode)
+            ? _schoolClass.ClassCode
+            : ExcelImportService.BuildClassAcronym(_schoolClass.Name);
+
+        var dlg = new SaveFileDialog
+        {
+            Title = "Xuất Danh sách học viên thi lại gộp mọi môn trong lớp (1 Sheet)",
+            Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+            FileName = $"DS_ThiLai_TongHop_{shortCode}_{DateTime.Now:yyyyMMdd}.xlsx"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        try
+        {
+            BuiltInReportEngine.ExportCombinedClassRetakeSummaryWorkbook(
+                _schoolClass,
+                groups,
+                dlg.FileName);
+            ExportedFilePath = dlg.FileName;
+            MessageBox.Show(
+                this,
+                $"Đã xuất thành công Danh sách Thi lại gộp {groups.Count} môn ({SelectedCount} lượt HV) vào 1 Sheet:\n\n{dlg.FileName}",
+                "Xuất Excel hoàn tất",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Lỗi xuất Danh sách Thi lại gộp: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

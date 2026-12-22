@@ -92,6 +92,11 @@
                             Padding="9,4"
                             Click="OnPreviewRetakeCandidatesClick" />
                 </WrapPanel>
+                <CheckBox x:Name="IncludeCombinedRetakeSummaryCheck"
+                          Content="Xuất kèm 1 Sheet 'TH_ThiLai' gộp học viên thi lại của mọi môn trong lớp (Mẫu 4 cột: STT | Họ | Tên | Ngày sinh)"
+                          FontWeight="SemiBold"
+                          IsChecked="False"
+                          Margin="0,0,0,6" />
                 <TextBlock x:Name="RetakeHintText"
                            Text="💡 Gợi ý: Khi bật tùy chọn tô nền vàng nhạt, các học viên nghỉ học từ kỳ nào vẫn hiển thị trong danh sách từ kỳ đó trở đi với nền vàng nhạt để dễ đối chiếu (hoặc bỏ tích để loại hẳn khỏi file Excel)."
                            FontSize="11.5"

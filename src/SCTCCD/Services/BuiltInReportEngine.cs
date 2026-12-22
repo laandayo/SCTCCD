@@ -222,9 +222,10 @@ public static class BuiltInReportEngine
         bool includeCourseTotalTkSheet = false,
         bool highlightFlaggedDroppedInsteadOfHiding = false,
         bool includeRetakeExamSheets = false,
-        ISet<string>? excludedRetakeKeys = null)
+        ISet<string>? excludedRetakeKeys = null,
+        bool includeCombinedRetakeSummarySheet = false)
     {
-        if (semesters.Count == 0 && !includeCourseTotalTkSheet && !includeRetakeExamSheets)
+        if (semesters.Count == 0 && !includeCourseTotalTkSheet && !includeRetakeExamSheets && !includeCombinedRetakeSummarySheet)
             throw new InvalidOperationException("Vui lòng chọn ít nhất 1 học kỳ, Sheet TK hoặc Danh sách Thi lại để xuất bảng tổng hợp.");
 
         using var wb = new XLWorkbook();
@@ -249,6 +250,27 @@ public static class BuiltInReportEngine
             WriteCourseTotalTkSheet(wb, tkTab, schoolClass, selectedSubjects, settings, highlightFlaggedDroppedInsteadOfHiding);
         }
 
+        if (includeCombinedRetakeSummarySheet)
+        {
+            var combinedGroups = new List<(SubjectModule Subject, List<StudentProfile> Students)>();
+            foreach (var sub in selectedSubjects)
+            {
+                var students = GradeCalculator.BuildRetakeCandidatesForSubject(schoolClass, sub, excludedRetakeKeys)
+                    .Where(c => c.IsIncluded)
+                    .Select(c => c.Student)
+                    .ToList();
+                if (students.Count > 0)
+                    combinedGroups.Add((sub, students));
+            }
+            if (combinedGroups.Count > 0)
+            {
+                var semTitle = semesters.Count == 1
+                    ? SemesterCatalog.GetOfficialHeaderTitle(semesters[0]).ToUpperInvariant()
+                    : null;
+                WriteCombinedClassRetakeSummarySheet(wb, "TH_ThiLai", schoolClass, combinedGroups, semTitle);
+            }
+        }
+
         if (includeRetakeExamSheets)
         {
             foreach (var sub in selectedSubjects)
@@ -265,6 +287,127 @@ public static class BuiltInReportEngine
             }
         }
 
+        wb.SaveAs(outputPath);
+    }
+
+    /// <summary>
+    /// Xuất 1 Sheet gộp danh sách học viên thi lại của mọi môn trong lớp (Mẫu 4 cột: STT | Họ đệm | Tên | Ngày sinh, nhóm theo từng môn kèm tín chỉ).
+    /// </summary>
+    public static void WriteCombinedClassRetakeSummarySheet(
+        XLWorkbook wb,
+        string sheetName,
+        SchoolClass sc,
+        IReadOnlyList<(SubjectModule Subject, List<StudentProfile> Students)> groups,
+        string? semesterLabel = null)
+    {
+        var safeName = ExcelImportService.MakeUniqueExcelSheetName(wb, sheetName);
+        var ws = wb.Worksheets.Add(safeName);
+        ws.Style.Font.FontName = "Times New Roman";
+        ws.Style.Font.FontSize = 11;
+
+        var activeGroups = groups.Where(g => g.Students.Count > 0).ToList();
+
+        string semDisplay;
+        if (!string.IsNullOrWhiteSpace(semesterLabel))
+        {
+            semDisplay = semesterLabel.Trim().ToUpperInvariant();
+        }
+        else
+        {
+            var distinctSemNums = activeGroups
+                .Select(g => SemesterCatalog.GetSemesterNumber(g.Subject.Semester))
+                .Where(n => n > 0)
+                .Distinct()
+                .ToList();
+            if (distinctSemNums.Count == 1)
+            {
+                var firstSem = activeGroups.First(g => SemesterCatalog.GetSemesterNumber(g.Subject.Semester) == distinctSemNums[0]).Subject.Semester;
+                semDisplay = SemesterCatalog.GetOfficialHeaderTitle(firstSem).ToUpperInvariant();
+            }
+            else
+            {
+                semDisplay = "TẤT CẢ CÁC KỲ";
+            }
+        }
+
+        string classDisplay;
+        if (!string.IsNullOrWhiteSpace(sc.CohortLabel) && !sc.Name.Contains(sc.CohortLabel, StringComparison.OrdinalIgnoreCase))
+            classDisplay = $"{sc.Name.ToUpperInvariant()} ({sc.CohortLabel.ToUpperInvariant()})";
+        else if (!string.IsNullOrWhiteSpace(sc.AcademicYears))
+            classDisplay = $"{sc.Name.ToUpperInvariant()} ({sc.AcademicYears})";
+        else
+            classDisplay = sc.Name.ToUpperInvariant();
+
+        // Dòng 2: Tiêu đề
+        ws.Cell(2, 1).Value = $"DANH SÁCH SINH VIÊN THI LẠI ({semDisplay})";
+        ws.Cell(2, 1).Style.Font.Bold = true;
+        ws.Cell(2, 1).Style.Font.FontSize = 13;
+        ws.Range(2, 1, 2, 4).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        ws.Row(2).Height = 24;
+
+        // Dòng 3: Tên lớp (Khóa)
+        ws.Cell(3, 1).Value = classDisplay;
+        ws.Cell(3, 1).Style.Font.Bold = true;
+        ws.Cell(3, 1).Style.Font.FontSize = 12;
+        ws.Range(3, 1, 3, 4).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        ws.Row(3).Height = 22;
+
+        // Dòng 5+: Nhóm theo từng môn học kèm số tín chỉ
+        int rowIdx = 5;
+        foreach (var (sub, students) in activeGroups)
+        {
+            var subHeaderRange = ws.Range(rowIdx, 1, rowIdx, 4);
+            subHeaderRange.Merge();
+            ws.Cell(rowIdx, 1).Value = $"{sub.Name.ToUpperInvariant()} ({sub.Credits:0.#} TC)";
+            ws.Cell(rowIdx, 1).Style.Font.Bold = true;
+            subHeaderRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#F1F5F9");
+            subHeaderRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+            subHeaderRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            subHeaderRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            ws.Row(rowIdx).Height = 22;
+            rowIdx++;
+
+            int tt = 1;
+            foreach (var st in students)
+            {
+                ws.Cell(rowIdx, 1).Value = tt++;
+                ws.Cell(rowIdx, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                ws.Cell(rowIdx, 2).Value = st.FirstName;
+                ws.Cell(rowIdx, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+                ws.Cell(rowIdx, 3).Value = st.LastName;
+                ws.Cell(rowIdx, 3).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+                ws.Cell(rowIdx, 4).Value = st.BirthDate;
+                ws.Cell(rowIdx, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+                var rowRange = ws.Range(rowIdx, 1, rowIdx, 4);
+                rowRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                rowRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+                ws.Row(rowIdx).Height = 21;
+                rowIdx++;
+            }
+        }
+
+        ws.Column(1).Width = 6;
+        ws.Column(2).Width = 22;
+        ws.Column(3).Width = 12;
+        ws.Column(4).Width = 14;
+
+        ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+        ws.PageSetup.PageOrientation = XLPageOrientation.Portrait;
+        ws.PageSetup.FitToPages(1, 0);
+    }
+
+    public static void ExportCombinedClassRetakeSummaryWorkbook(
+        SchoolClass sc,
+        IReadOnlyList<(SubjectModule Subject, List<StudentProfile> Students)> groups,
+        string outputPath,
+        string? semesterLabel = null)
+    {
+        if (groups.Count == 0 || groups.All(g => g.Students.Count == 0))
+            throw new InvalidOperationException("Không có học viên nào được tích chọn trong Danh sách Thi lại.");
+
+        using var wb = new XLWorkbook();
+        WriteCombinedClassRetakeSummarySheet(wb, "DS_ThiLai_Lop", sc, groups, semesterLabel);
         wb.SaveAs(outputPath);
     }
 
