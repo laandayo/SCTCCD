@@ -1645,11 +1645,19 @@ public class CoreBusinessAndUpdateTests
                 Assert.Equal(1, (int)ws.Cell(9, 1).GetDouble());
                 Assert.Equal("An", ws.Cell(9, 3).GetString());
 
+                // Khối chữ ký cuối trang trên Sheet Kỳ 2 (dòng 10, 11, và dòng 15 sau 3 dòng trống)
+                Assert.Equal("KT. TRƯỞNG PHÒNG ĐÀO TẠO", ws.Cell(10, 4).GetString());
+                Assert.Equal("PHÓ TRƯỞNG PHÒNG", ws.Cell(11, 4).GetString());
+                Assert.Equal("Hoàng Bích Thủy", ws.Cell(15, 4).GetString());
+
                 // Sheet Kỳ 3
                 var ws3 = wb.Worksheet("Kỳ 3");
                 Assert.Equal("Lập trình Web (3)", ws3.Cell(5, 1).GetString());
                 Assert.Equal(1, (int)ws3.Cell(6, 1).GetDouble());
                 Assert.Equal("An", ws3.Cell(6, 3).GetString());
+                Assert.Equal("KT. TRƯỞNG PHÒNG ĐÀO TẠO", ws3.Cell(7, 4).GetString());
+                Assert.Equal("PHÓ TRƯỞNG PHÒNG", ws3.Cell(8, 4).GetString());
+                Assert.Equal("Hoàng Bích Thủy", ws3.Cell(12, 4).GetString());
             }
 
             // Xuất kèm trong file Tổng hợp kỳ với tùy chọn bỏ tích s1 ở môn Tin học

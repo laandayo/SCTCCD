@@ -288,7 +288,8 @@ public partial class RetakeExamListDialog : Window
             BuiltInReportEngine.ExportCombinedClassRetakeSummaryWorkbook(
                 _schoolClass,
                 groups,
-                dlg.FileName);
+                dlg.FileName,
+                settings: _settings);
             ExportedFilePath = dlg.FileName;
 
             var semTabs = groups

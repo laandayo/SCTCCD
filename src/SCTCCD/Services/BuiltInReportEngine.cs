@@ -267,7 +267,7 @@ public static class BuiltInReportEngine
                 var semTitle = semesters.Count == 1
                     ? SemesterCatalog.GetOfficialHeaderTitle(semesters[0]).ToUpperInvariant()
                     : null;
-                WriteCombinedClassRetakeSummarySheet(wb, "TH_ThiLai", schoolClass, combinedGroups, semTitle);
+                WriteCombinedClassRetakeSummarySheet(wb, "TH_ThiLai", schoolClass, combinedGroups, semTitle, settings);
             }
         }
 
@@ -298,7 +298,8 @@ public static class BuiltInReportEngine
         string sheetName,
         SchoolClass sc,
         IReadOnlyList<(SubjectModule Subject, List<StudentProfile> Students)> groups,
-        string? semesterLabel = null)
+        string? semesterLabel = null,
+        AppSettings? settings = null)
     {
         var safeName = ExcelImportService.MakeUniqueExcelSheetName(wb, sheetName);
         var ws = wb.Worksheets.Add(safeName);
@@ -435,6 +436,42 @@ public static class BuiltInReportEngine
             }
         }
 
+        // Khối chữ ký cuối trang đúng mẫu ảnh: KT. TRƯỞNG PHÒNG ĐÀO TẠO / PHÓ TRƯỞNG PHÒNG / Họ tên người ký
+        var sigLine1Range = ws.Range(rowIdx, 4, rowIdx, 5);
+        sigLine1Range.Merge();
+        ws.Cell(rowIdx, 4).Value = "KT. TRƯỞNG PHÒNG ĐÀO TẠO";
+        ws.Cell(rowIdx, 4).Style.Font.Bold = true;
+        ws.Cell(rowIdx, 4).Style.Font.FontSize = 12;
+        sigLine1Range.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        sigLine1Range.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        ws.Row(rowIdx).Height = 20;
+
+        var sigLine2Range = ws.Range(rowIdx + 1, 4, rowIdx + 1, 5);
+        sigLine2Range.Merge();
+        ws.Cell(rowIdx + 1, 4).Value = "PHÓ TRƯỞNG PHÒNG";
+        ws.Cell(rowIdx + 1, 4).Style.Font.Bold = true;
+        ws.Cell(rowIdx + 1, 4).Style.Font.FontSize = 12;
+        sigLine2Range.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        sigLine2Range.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        ws.Row(rowIdx + 1).Height = 20;
+
+        // Chừa 3 dòng trống cho chữ ký tay
+        ws.Row(rowIdx + 2).Height = 18;
+        ws.Row(rowIdx + 3).Height = 18;
+        ws.Row(rowIdx + 4).Height = 18;
+
+        var signerName = !string.IsNullOrWhiteSpace(settings?.TrainingHeadName)
+            ? settings.TrainingHeadName.Trim()
+            : "Hoàng Bích Thủy";
+        var sigNameRange = ws.Range(rowIdx + 5, 4, rowIdx + 5, 5);
+        sigNameRange.Merge();
+        ws.Cell(rowIdx + 5, 4).Value = signerName;
+        ws.Cell(rowIdx + 5, 4).Style.Font.Bold = true;
+        ws.Cell(rowIdx + 5, 4).Style.Font.FontSize = 12;
+        sigNameRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        sigNameRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        ws.Row(rowIdx + 5).Height = 22;
+
         // Độ rộng 5 cột rộng rãi (~81 ký tự) để tiêu đề không bao giờ bị cắt
         ws.Column(1).Width = 8;
         ws.Column(2).Width = 22;
@@ -455,7 +492,8 @@ public static class BuiltInReportEngine
         SchoolClass sc,
         IReadOnlyList<(SubjectModule Subject, List<StudentProfile> Students)> groups,
         string outputPath,
-        string? semesterLabel = null)
+        string? semesterLabel = null,
+        AppSettings? settings = null)
     {
         var activeGroups = groups.Where(g => g.Students.Count > 0).ToList();
         if (activeGroups.Count == 0)
@@ -486,7 +524,7 @@ public static class BuiltInReportEngine
                 ? semesterLabel
                 : (!string.IsNullOrWhiteSpace(firstSem) ? SemesterCatalog.GetOfficialHeaderTitle(firstSem).ToUpperInvariant() : tabName.ToUpperInvariant());
 
-            WriteCombinedClassRetakeSummarySheet(wb, tabName, sc, items, semHeader);
+            WriteCombinedClassRetakeSummarySheet(wb, tabName, sc, items, semHeader, settings);
         }
 
         wb.SaveAs(outputPath);
