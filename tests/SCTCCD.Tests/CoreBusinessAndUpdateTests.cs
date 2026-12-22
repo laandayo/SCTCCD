@@ -1623,11 +1623,16 @@ public class CoreBusinessAndUpdateTests
                 Assert.Equal("Kỳ 3", wb.Worksheet(2).Name);
 
                 var ws = wb.Worksheet("Kỳ 2");
-                Assert.StartsWith("DANH SÁCH SINH VIÊN THI LẠI (", ws.Cell(2, 1).GetString());
-                Assert.Equal("TRUNG CẤP KẾ TOÁN DOANH NGHIỆP A (KHÓA 29)", ws.Cell(3, 1).GetString());
+                Assert.StartsWith("DANH SÁCH SINH VIÊN THI LẠI ", ws.Cell(2, 1).GetString());
+                Assert.True(ws.Cell(2, 1).Style.Alignment.WrapText);
+                Assert.Equal("LỚP TRUNG CẤP KẾ TOÁN DOANH NGHIỆP A (KHÓA 29)", ws.Cell(3, 1).GetString());
+                Assert.True(ws.Cell(3, 1).Style.Alignment.WrapText);
+                Assert.True(ws.Column(5).Width >= 18);
 
-                // Môn 1 header + 2 học viên
-                Assert.Equal("TIN HỌC (2 TC)", ws.Cell(5, 1).GetString());
+                // Môn 1 header + 2 học viên (đúng định dạng "Tên môn (TC)" in đậm nghiêng như Ảnh 2)
+                Assert.Equal("Tin học (2)", ws.Cell(5, 1).GetString());
+                Assert.True(ws.Cell(5, 1).Style.Font.Bold);
+                Assert.True(ws.Cell(5, 1).Style.Font.Italic);
                 Assert.Equal(1, (int)ws.Cell(6, 1).GetDouble());
                 Assert.Equal("Hồ Văn", ws.Cell(6, 2).GetString());
                 Assert.Equal("Dương", ws.Cell(6, 3).GetString());
@@ -1636,13 +1641,13 @@ public class CoreBusinessAndUpdateTests
                 Assert.Equal("Lan", ws.Cell(7, 3).GetString());
 
                 // Môn 2 header + 1 học viên
-                Assert.Equal("CƠ SỞ DỮ LIỆU (4 TC)", ws.Cell(8, 1).GetString());
+                Assert.Equal("Cơ sở dữ liệu (4)", ws.Cell(8, 1).GetString());
                 Assert.Equal(1, (int)ws.Cell(9, 1).GetDouble());
                 Assert.Equal("An", ws.Cell(9, 3).GetString());
 
                 // Sheet Kỳ 3
                 var ws3 = wb.Worksheet("Kỳ 3");
-                Assert.Equal("LẬP TRÌNH WEB (3 TC)", ws3.Cell(5, 1).GetString());
+                Assert.Equal("Lập trình Web (3)", ws3.Cell(5, 1).GetString());
                 Assert.Equal(1, (int)ws3.Cell(6, 1).GetDouble());
                 Assert.Equal("An", ws3.Cell(6, 3).GetString());
             }
@@ -1665,7 +1670,7 @@ public class CoreBusinessAndUpdateTests
                 Assert.Equal(2, mwb.Worksheets.Count);
                 Assert.Equal("Kỳ 2", mwb.Worksheet(1).Name);
                 var th = mwb.Worksheet("TH_ThiLai");
-                Assert.Equal("CƠ SỞ DỮ LIỆU (4 TC)", th.Cell(5, 1).GetString());
+                Assert.Equal("Cơ sở dữ liệu (4)", th.Cell(5, 1).GetString());
                 Assert.Equal("Lan", th.Cell(6, 3).GetString());
             }
         }

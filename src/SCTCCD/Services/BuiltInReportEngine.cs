@@ -291,7 +291,7 @@ public static class BuiltInReportEngine
     }
 
     /// <summary>
-    /// Xuất 1 Sheet gộp danh sách học viên thi lại của mọi môn trong lớp (Mẫu 4 cột: STT | Họ đệm | Tên | Ngày sinh, nhóm theo từng môn kèm tín chỉ).
+    /// Xuất 1 Sheet gộp danh sách học viên thi lại của mọi môn trong kỳ/lớp đúng chuẩn mẫu in Ảnh 2 (5 cột A..E, tiêu đề tự xuống dòng không cắt chữ, môn in đậm nghiêng, đường kẻ ngang chấm mờ).
     /// </summary>
     public static void WriteCombinedClassRetakeSummarySheet(
         XLWorkbook wb,
@@ -303,7 +303,7 @@ public static class BuiltInReportEngine
         var safeName = ExcelImportService.MakeUniqueExcelSheetName(wb, sheetName);
         var ws = wb.Worksheets.Add(safeName);
         ws.Style.Font.FontName = "Times New Roman";
-        ws.Style.Font.FontSize = 11;
+        ws.Style.Font.FontSize = 12;
 
         var activeGroups = groups.Where(g => g.Students.Count > 0).ToList();
 
@@ -329,71 +329,125 @@ public static class BuiltInReportEngine
                 semDisplay = "TẤT CẢ CÁC KỲ";
             }
         }
+        // Làm gọn ngoặc kép lồng nhau kiểu "HỌC KÌ 1 (NĂM THỨ NHẤT)" -> "HỌC KÌ 1 - NĂM THỨ NHẤT"
+        semDisplay = semDisplay.Replace("(", "- ").Replace(")", string.Empty).Replace("  ", " ").Trim();
+
+        var rawClassName = sc.Name.Trim();
+        string classBase = rawClassName.StartsWith("Lớp ", StringComparison.OrdinalIgnoreCase)
+            ? rawClassName.ToUpperInvariant()
+            : $"LỚP {rawClassName.ToUpperInvariant()}";
 
         string classDisplay;
-        if (!string.IsNullOrWhiteSpace(sc.CohortLabel) && !sc.Name.Contains(sc.CohortLabel, StringComparison.OrdinalIgnoreCase))
-            classDisplay = $"{sc.Name.ToUpperInvariant()} ({sc.CohortLabel.ToUpperInvariant()})";
-        else if (!string.IsNullOrWhiteSpace(sc.AcademicYears))
-            classDisplay = $"{sc.Name.ToUpperInvariant()} ({sc.AcademicYears})";
+        if (!string.IsNullOrWhiteSpace(sc.CohortLabel) && !rawClassName.Contains(sc.CohortLabel, StringComparison.OrdinalIgnoreCase))
+            classDisplay = $"{classBase} ({sc.CohortLabel.ToUpperInvariant()})";
         else
-            classDisplay = sc.Name.ToUpperInvariant();
+            classDisplay = classBase;
 
-        // Dòng 2: Tiêu đề
-        ws.Cell(2, 1).Value = $"DANH SÁCH SINH VIÊN THI LẠI ({semDisplay})";
+        // Dòng 2: Tiêu đề chính (A2:E2, căn giữa, tự xuống dòng không cắt chữ)
+        var titleText = $"DANH SÁCH SINH VIÊN THI LẠI {semDisplay}";
+        var titleRange = ws.Range(2, 1, 2, 5);
+        titleRange.Merge();
+        ws.Cell(2, 1).Value = titleText;
         ws.Cell(2, 1).Style.Font.Bold = true;
         ws.Cell(2, 1).Style.Font.FontSize = 13;
-        ws.Range(2, 1, 2, 4).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-        ws.Row(2).Height = 24;
+        titleRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        titleRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        titleRange.Style.Alignment.WrapText = true;
+        ws.Row(2).Height = titleText.Length > 55 ? 36 : 24;
 
-        // Dòng 3: Tên lớp (Khóa)
+        // Dòng 3: Tên lớp & Khóa (A3:E3, căn giữa, tự xuống dòng không cắt chữ)
+        var classRange = ws.Range(3, 1, 3, 5);
+        classRange.Merge();
         ws.Cell(3, 1).Value = classDisplay;
         ws.Cell(3, 1).Style.Font.Bold = true;
         ws.Cell(3, 1).Style.Font.FontSize = 12;
-        ws.Range(3, 1, 3, 4).Merge().Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-        ws.Row(3).Height = 22;
+        classRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        classRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        classRange.Style.Alignment.WrapText = true;
+        ws.Row(3).Height = classDisplay.Length > 55 ? 34 : 22;
 
-        // Dòng 5+: Nhóm theo từng môn học kèm số tín chỉ
+        // Dòng 5+: Nhóm từng môn học theo đúng bố cục Ảnh 2 (A..E)
         int rowIdx = 5;
         foreach (var (sub, students) in activeGroups)
         {
-            var subHeaderRange = ws.Range(rowIdx, 1, rowIdx, 4);
+            // Tiêu đề môn: In đậm + nghiêng, VD: "Tiếng Anh (4)"
+            var subHeaderRange = ws.Range(rowIdx, 1, rowIdx, 5);
             subHeaderRange.Merge();
-            ws.Cell(rowIdx, 1).Value = $"{sub.Name.ToUpperInvariant()} ({sub.Credits:0.#} TC)";
+            ws.Cell(rowIdx, 1).Value = $"{sub.Name.Trim()} ({sub.Credits:0.#})";
             ws.Cell(rowIdx, 1).Style.Font.Bold = true;
-            subHeaderRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#F1F5F9");
+            ws.Cell(rowIdx, 1).Style.Font.Italic = true;
+            ws.Cell(rowIdx, 1).Style.Font.FontSize = 12;
             subHeaderRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
             subHeaderRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-            subHeaderRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            subHeaderRange.Style.Alignment.WrapText = true;
+            subHeaderRange.Style.Border.TopBorder = XLBorderStyleValues.Thin;
+            subHeaderRange.Style.Border.BottomBorder = XLBorderStyleValues.Thin;
+            subHeaderRange.Style.Border.LeftBorder = XLBorderStyleValues.Thin;
+            subHeaderRange.Style.Border.RightBorder = XLBorderStyleValues.Thin;
             ws.Row(rowIdx).Height = 22;
             rowIdx++;
 
             int tt = 1;
-            foreach (var st in students)
+            for (int i = 0; i < students.Count; i++)
             {
-                ws.Cell(rowIdx, 1).Value = tt++;
-                ws.Cell(rowIdx, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                ws.Cell(rowIdx, 2).Value = st.FirstName;
-                ws.Cell(rowIdx, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-                ws.Cell(rowIdx, 3).Value = st.LastName;
-                ws.Cell(rowIdx, 3).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-                ws.Cell(rowIdx, 4).Value = st.BirthDate;
-                ws.Cell(rowIdx, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                var st = students[i];
+                bool isLastInSubject = i == students.Count - 1;
 
-                var rowRange = ws.Range(rowIdx, 1, rowIdx, 4);
-                rowRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                rowRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+                var cStt = ws.Cell(rowIdx, 1);
+                var cFirst = ws.Cell(rowIdx, 2);
+                var cLast = ws.Cell(rowIdx, 3);
+                var cDob = ws.Cell(rowIdx, 4);
+                var cNote = ws.Cell(rowIdx, 5);
+
+                cStt.Value = tt++;
+                cStt.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                cFirst.Value = st.FirstName;
+                cFirst.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+                cLast.Value = st.LastName;
+                cLast.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+                cDob.Value = st.BirthDate;
+                cDob.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                cNote.Value = string.Empty;
+
+                var rowRange = ws.Range(rowIdx, 1, rowIdx, 5);
+                rowRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+
+                // Viền dọc mảnh; KHÔNG kẻ giữa Họ đệm (B) và Tên (C) để tên liền mạch như Ảnh 2
+                cStt.Style.Border.LeftBorder = XLBorderStyleValues.Thin;
+                cStt.Style.Border.RightBorder = XLBorderStyleValues.Thin;
+                cFirst.Style.Border.LeftBorder = XLBorderStyleValues.Thin;
+                cFirst.Style.Border.RightBorder = XLBorderStyleValues.None;
+                cLast.Style.Border.LeftBorder = XLBorderStyleValues.None;
+                cLast.Style.Border.RightBorder = XLBorderStyleValues.Thin;
+                cDob.Style.Border.LeftBorder = XLBorderStyleValues.Thin;
+                cDob.Style.Border.RightBorder = XLBorderStyleValues.Thin;
+                cNote.Style.Border.LeftBorder = XLBorderStyleValues.Thin;
+                cNote.Style.Border.RightBorder = XLBorderStyleValues.Thin;
+
+                // Viền ngang chấm mờ giữa các dòng HV, nét liền ở dòng cuối môn
+                var bottomStyle = isLastInSubject ? XLBorderStyleValues.Thin : XLBorderStyleValues.Dotted;
+                rowRange.Style.Border.BottomBorder = bottomStyle;
+                if (i == 0)
+                    rowRange.Style.Border.TopBorder = XLBorderStyleValues.Thin;
+
                 ws.Row(rowIdx).Height = 21;
                 rowIdx++;
             }
         }
 
-        ws.Column(1).Width = 6;
+        // Độ rộng 5 cột rộng rãi (~81 ký tự) để tiêu đề không bao giờ bị cắt
+        ws.Column(1).Width = 8;
         ws.Column(2).Width = 22;
-        ws.Column(3).Width = 12;
-        ws.Column(4).Width = 14;
+        ws.Column(3).Width = 13;
+        ws.Column(4).Width = 18;
+        ws.Column(5).Width = 20;
 
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Portrait;
+        ws.PageSetup.Margins.Left = 0.4;
+        ws.PageSetup.Margins.Right = 0.4;
+        ws.PageSetup.Margins.Top = 0.5;
+        ws.PageSetup.Margins.Bottom = 0.5;
         ws.PageSetup.FitToPages(1, 0);
     }
 
