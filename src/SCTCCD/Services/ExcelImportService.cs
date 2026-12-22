@@ -24,6 +24,13 @@ public sealed record SubjectImportOverride(
     double? Credits = null,
     bool? ExcludeFromSummary = null);
 
+public sealed record FlatSemesterSubjectPreview(
+    string SubjectCode,
+    string SubjectName,
+    double? Credits,
+    int GradeRowCount,
+    string SemesterRaw);
+
 public sealed class ExcelImportService
 {
     static ExcelImportService()
@@ -130,6 +137,66 @@ public sealed class ExcelImportService
         }
     }
 
+    public static List<FlatSemesterSubjectPreview> PeekFlatSemesterSubjects(string filePath)
+    {
+        var list = new List<FlatSemesterSubjectPreview>();
+        try
+        {
+            var sheets = ReadAllSheetsAsGrid(filePath);
+            if (sheets.Count == 0) return list;
+
+            var byKey = new Dictionary<string, (string Code, string Name, double? Credits, int Count, string Sem)>(StringComparer.OrdinalIgnoreCase);
+            var order = new List<string>();
+
+            foreach (var (_, rows) in sheets)
+            {
+                int headerIdx = FindFlatSemesterMultiSubjectHeader(rows);
+                if (headerIdx < 0) continue;
+
+                var colMap = BuildColumnIndexMap(rows[headerIdx]);
+                for (int r = headerIdx + 1; r < rows.Count; r++)
+                {
+                    var row = rows[r];
+                    var stCode = GetCellAny(row, colMap, "Mã SV", "Mã số HS", "Mã số HS, SV", "MaSV");
+                    if (string.IsNullOrWhiteSpace(stCode)) continue;
+
+                    var sCode = GetCellAny(row, colMap, "Mã môn", "Mã MH", "Mã học phần", "MaMon");
+                    var sName = GetCellAny(row, colMap, "Tên môn", "Tên MH", "Tên môn học", "Tên học phần", "TenMon");
+                    if (string.IsNullOrWhiteSpace(sCode) && string.IsNullOrWhiteSpace(sName)) continue;
+
+                    var key = !string.IsNullOrWhiteSpace(sCode) ? sCode : sName;
+                    var credits = ParseNullableDouble(GetCellAny(row, colMap, "Số ĐVHT", "ĐVHT", "Số tín chỉ", "Tín chỉ", "Số TC", "DVHT"));
+                    var semRaw = GetCellAny(row, colMap, "Học kì", "Học kỳ", "HK", "HocKi", "HocKy");
+
+                    if (byKey.TryGetValue(key, out var existing))
+                    {
+                        var nextName = string.IsNullOrWhiteSpace(existing.Name) ? sName : existing.Name;
+                        var nextCr = existing.Credits is > 0 ? existing.Credits : (credits is > 0 ? credits : null);
+                        var nextSem = string.IsNullOrWhiteSpace(existing.Sem) ? semRaw : existing.Sem;
+                        byKey[key] = (existing.Code, nextName, nextCr, existing.Count + 1, nextSem);
+                    }
+                    else
+                    {
+                        byKey[key] = (sCode, !string.IsNullOrWhiteSpace(sName) ? sName : sCode, credits is > 0 ? credits : null, 1, semRaw);
+                        order.Add(key);
+                    }
+                }
+            }
+
+            foreach (var key in order)
+            {
+                var e = byKey[key];
+                list.Add(new FlatSemesterSubjectPreview(e.Code, e.Name, e.Credits, e.Count, e.Sem));
+            }
+        }
+        catch
+        {
+            // Bỏ qua lỗi đọc file khi xem trước
+        }
+
+        return list;
+    }
+
     public ImportSummaryResult ImportFiles(
         CohortWorkspace workspace,
         IEnumerable<string> filePaths,
@@ -140,7 +207,8 @@ public sealed class ExcelImportService
         IReadOnlyDictionary<string, SubjectImportOverride>? subjectMetadataOverrides = null,
         string? overrideCohortLabel = null,
         string? overrideAcademicYears = null,
-        IDictionary<string, string>? cohortYearMap = null)
+        IDictionary<string, string>? cohortYearMap = null,
+        IReadOnlyDictionary<string, SubjectImportOverride>? flatSubjectOverrides = null)
     {
         var expanded = ExpandPathsToExcelFiles(filePaths);
         var totalResult = new ImportSummaryResult();
@@ -183,7 +251,9 @@ public sealed class ExcelImportService
                         perSheetOverride,
                         overrideCohortLabel,
                         overrideAcademicYears,
-                        cohortYearMap);
+                        cohortYearMap,
+                        fullPath,
+                        flatSubjectOverrides);
                 }
 
                 if (singleResult.ImportedStudents == 0 && singleResult.UpdatedStudents == 0 && singleResult.ImportedGradeRecords == 0)
@@ -338,7 +408,9 @@ public sealed class ExcelImportService
         SubjectImportOverride? subjectMetaOverride,
         string? overrideCohortLabel = null,
         string? overrideAcademicYears = null,
-        IDictionary<string, string>? cohortYearMap = null)
+        IDictionary<string, string>? cohortYearMap = null,
+        string? sourceFullPath = null,
+        IReadOnlyDictionary<string, SubjectImportOverride>? flatSubjectOverrides = null)
     {
         if (rows.Count < 2) return;
 
@@ -355,7 +427,9 @@ public sealed class ExcelImportService
                 summary,
                 targetSemester,
                 forceTargetSemester,
-                cohortYearMap);
+                cohortYearMap,
+                sourceFullPath,
+                flatSubjectOverrides);
             return;
         }
 
@@ -437,7 +511,9 @@ public sealed class ExcelImportService
         ImportSummaryResult summary,
         string? targetSemester,
         bool forceTargetSemester,
-        IDictionary<string, string>? cohortYearMap = null)
+        IDictionary<string, string>? cohortYearMap = null,
+        string? sourceFullPath = null,
+        IReadOnlyDictionary<string, SubjectImportOverride>? flatSubjectOverrides = null)
     {
         var colMap = BuildColumnIndexMap(rows[headerIdx]);
         var fallbackSem = SemesterCatalog.NormalizeSemester(
@@ -488,7 +564,16 @@ public sealed class ExcelImportService
                 if (string.IsNullOrWhiteSpace(rawSubCode) && string.IsNullOrWhiteSpace(rawSubName))
                     continue;
 
-                var displayName = !string.IsNullOrWhiteSpace(rawSubName) ? rawSubName : rawSubCode;
+                var sourceSubjectKey = !string.IsNullOrWhiteSpace(rawSubCode) ? rawSubCode : rawSubName;
+                SubjectImportOverride? flatOv = null;
+                if (flatSubjectOverrides is not null && !string.IsNullOrWhiteSpace(sourceFullPath))
+                {
+                    flatSubjectOverrides.TryGetValue($"{sourceFullPath}|{sourceSubjectKey}", out flatOv);
+                }
+
+                var displayName = !string.IsNullOrWhiteSpace(flatOv?.SubjectName)
+                    ? flatOv.SubjectName.Trim()
+                    : (!string.IsNullOrWhiteSpace(rawSubName) ? rawSubName : rawSubCode);
                 var rawSem = GetCellAny(row, colMap, "Học kì", "Học kỳ", "HK", "HocKi", "HocKy");
                 string resolvedSem;
                 if (forceTargetSemester && !string.IsNullOrWhiteSpace(targetSemester))
@@ -514,13 +599,17 @@ public sealed class ExcelImportService
                 var rawCredits = GetCellAny(row, colMap, "Số ĐVHT", "ĐVHT", "Số tín chỉ", "Tín chỉ", "Số TC", "DVHT");
                 double? fileCredits = ParseNullableDouble(rawCredits);
 
-                // Tín chỉ từ file (Số ĐVHT) CHỈ áp dụng cho môn của riêng lớp này, TUYỆT ĐỐI KHÔNG sửa workspace.SubjectCatalog!
+                // Tín chỉ từ file (Số ĐVHT) hoặc người dùng sửa trực tiếp ở Bulk Import CHỈ áp dụng cho môn của riêng lớp này, TUYỆT ĐỐI KHÔNG sửa workspace.SubjectCatalog!
                 var catalogHit = SubjectCatalogService.MatchFromCatalog(workspace.SubjectCatalog, displayName, rawSubCode);
-                double? resolvedCredits = fileCredits is > 0
-                    ? fileCredits
-                    : (catalogHit?.Credits > 0 ? catalogHit.Credits : null);
-                bool? resolvedExclude = catalogHit is not null ? catalogHit.ExcludeFromSummary : null;
-                var resolvedCode = !string.IsNullOrWhiteSpace(rawSubCode) ? rawSubCode : (catalogHit?.SubjectCode ?? string.Empty);
+                double? resolvedCredits = flatOv?.Credits is > 0
+                    ? flatOv.Credits
+                    : (fileCredits is > 0
+                        ? fileCredits
+                        : (catalogHit?.Credits > 0 ? catalogHit.Credits : null));
+                bool? resolvedExclude = flatOv?.ExcludeFromSummary ?? (catalogHit is not null ? catalogHit.ExcludeFromSummary : null);
+                var resolvedCode = !string.IsNullOrWhiteSpace(flatOv?.SubjectCode)
+                    ? flatOv.SubjectCode.Trim()
+                    : (!string.IsNullOrWhiteSpace(rawSubCode) ? rawSubCode : (catalogHit?.SubjectCode ?? string.Empty));
 
                 var subject = GetOrCreateSubject(
                     schoolClass,

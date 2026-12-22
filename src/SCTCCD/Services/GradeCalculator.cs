@@ -180,11 +180,20 @@ public static class GradeCalculator
 
     public static bool NeedsRetake(StudentSubjectGrade? grade, StudentProfile? student = null)
     {
-        if (student is not null && student.IsWithdrawnOrDropped)
+        if (student is not null && (student.IsFlaggedDropped || student.IsWithdrawnOrDropped))
             return false;
 
         if (grade is null || grade.Exempted || grade.NotRegistered)
             return false;
+
+        if (!string.IsNullOrWhiteSpace(grade.Note) &&
+            (grade.Note.Contains("Bỏ học", StringComparison.OrdinalIgnoreCase) ||
+             grade.Note.Contains("Nghỉ học", StringComparison.OrdinalIgnoreCase) ||
+             grade.Note.Contains("Thôi học", StringComparison.OrdinalIgnoreCase) ||
+             grade.Note.Contains("Rút HS", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
 
         var finalScore = grade.EffectiveFinalScore;
         var examScore = grade.EffectiveExamScore;
@@ -225,7 +234,7 @@ public static class GradeCalculator
         var list = new List<RetakeCandidate>();
         foreach (var st in sc.Students)
         {
-            if (!st.IsEnrolledInSemester(sub.Semester) || st.IsWithdrawnOrDropped)
+            if (st.IsFlaggedDropped || st.IsWithdrawnOrDropped || !st.IsEnrolledInSemester(sub.Semester))
                 continue;
 
             var g = sub.Grades.FirstOrDefault(x => string.Equals(x.StudentCode, st.StudentCode, StringComparison.OrdinalIgnoreCase));

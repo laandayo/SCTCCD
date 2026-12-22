@@ -509,9 +509,18 @@ public sealed class StudentProfile : INotifyPropertyChanged
         string.IsNullOrWhiteSpace(DropoutFromSemester) &&
         (Status.Contains("Thôi học", StringComparison.OrdinalIgnoreCase) ||
          Status.Contains("Bỏ học", StringComparison.OrdinalIgnoreCase) ||
+         Status.Contains("Nghỉ học", StringComparison.OrdinalIgnoreCase) ||
+         Status.Contains("Nghỉ từ", StringComparison.OrdinalIgnoreCase) ||
          Status.Contains("Rút", StringComparison.OrdinalIgnoreCase) ||
+         Status.Contains("Xóa tên", StringComparison.OrdinalIgnoreCase) ||
+         Status.Contains("Bảo lưu", StringComparison.OrdinalIgnoreCase) ||
          Note.Contains("Rút HS", StringComparison.OrdinalIgnoreCase) ||
-         Note.Contains("Thôi học", StringComparison.OrdinalIgnoreCase));
+         Note.Contains("Thôi học", StringComparison.OrdinalIgnoreCase) ||
+         Note.Contains("Bỏ học", StringComparison.OrdinalIgnoreCase) ||
+         Note.Contains("Nghỉ học", StringComparison.OrdinalIgnoreCase) ||
+         Note.Contains("Nghỉ từ", StringComparison.OrdinalIgnoreCase) ||
+         Note.Contains("Xóa tên", StringComparison.OrdinalIgnoreCase) ||
+         Note.Contains("Bảo lưu", StringComparison.OrdinalIgnoreCase));
 
     public bool IsWithdrawnOrDropped =>
         !string.IsNullOrWhiteSpace(DropoutFromSemester) || IsGenerallyDroppedWithoutSemester;

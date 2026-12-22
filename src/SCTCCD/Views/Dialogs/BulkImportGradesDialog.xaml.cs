@@ -24,6 +24,9 @@ public sealed class QueuedImportFileItem : INotifyPropertyChanged
     public string FileName => Path.GetFileName(FullPath);
     public string SizeText { get; }
     public bool IsMultiSheet { get; }
+    public bool IsFlatSemesterEntry { get; }
+    public string SourceSubjectKey { get; } = string.Empty;
+    public bool HasFileCredits { get; }
 
     public int Index
     {
@@ -99,8 +102,64 @@ public sealed class QueuedImportFileItem : INotifyPropertyChanged
         ApplyCatalogMatch(catalog);
     }
 
+    public QueuedImportFileItem(
+        int index,
+        string fullPath,
+        FlatSemesterSubjectPreview preview,
+        IReadOnlyList<SubjectCatalogItem> catalog)
+    {
+        _index = index;
+        FullPath = fullPath;
+        IsMultiSheet = false;
+        IsFlatSemesterEntry = true;
+        SourceSubjectKey = !string.IsNullOrWhiteSpace(preview.SubjectCode) ? preview.SubjectCode : preview.SubjectName;
+        HasFileCredits = preview.Credits is > 0;
+        _targetSubjectCode = preview.SubjectCode;
+        _targetSubjectName = preview.SubjectName;
+        _targetCredits = preview.Credits is > 0 ? preview.Credits.Value : 3;
+
+        try
+        {
+            var len = new FileInfo(fullPath).Length;
+            SizeText = len >= 1024 * 1024
+                ? $"{len / (1024.0 * 1024.0):F2} MB"
+                : $"{Math.Max(1.0, len / 1024.0):F1} KB";
+        }
+        catch
+        {
+            SizeText = "-";
+        }
+
+        var hit = SubjectCatalogService.MatchFromCatalog(catalog, _targetSubjectName, _targetSubjectCode);
+        if (hit is not null)
+        {
+            if (string.IsNullOrWhiteSpace(_targetSubjectCode) && !string.IsNullOrWhiteSpace(hit.SubjectCode))
+                _targetSubjectCode = hit.SubjectCode;
+            if (!HasFileCredits && hit.Credits > 0)
+                _targetCredits = hit.Credits;
+            _excludeFromSummary = hit.ExcludeFromSummary;
+        }
+
+        var creditSource = HasFileCredits ? "ĐVHT từ file" : "ĐVHT mặc định/DM";
+        _statusDetail = $"📋 Bảng điểm kỳ • {preview.GradeRowCount} dòng ({creditSource}, không sửa Danh mục)";
+    }
+
     public void ApplyCatalogMatch(IReadOnlyList<SubjectCatalogItem> catalog)
     {
+        if (IsFlatSemesterEntry)
+        {
+            var catHit = SubjectCatalogService.MatchFromCatalog(catalog, _targetSubjectName, _targetSubjectCode);
+            if (catHit is not null)
+            {
+                if (string.IsNullOrWhiteSpace(TargetSubjectCode) && !string.IsNullOrWhiteSpace(catHit.SubjectCode))
+                    TargetSubjectCode = catHit.SubjectCode;
+                if (!HasFileCredits && catHit.Credits > 0)
+                    TargetCredits = catHit.Credits;
+                ExcludeFromSummary = catHit.ExcludeFromSummary;
+            }
+            return;
+        }
+
         if (IsMultiSheet)
         {
             StatusDetail = _targetSubjectName.StartsWith("(Bảng điểm kỳ:", StringComparison.OrdinalIgnoreCase)
@@ -178,7 +237,17 @@ public partial class BulkImportGradesDialog : Window
         foreach (var f in expanded)
         {
             var full = Path.GetFullPath(f);
-            if (existingSet.Add(full))
+            if (!existingSet.Add(full)) continue;
+
+            var flatSubjects = ExcelImportService.PeekFlatSemesterSubjects(full);
+            if (flatSubjects.Count > 0)
+            {
+                foreach (var sub in flatSubjects)
+                {
+                    _queue.Add(new QueuedImportFileItem(_queue.Count + 1, full, sub, _shell.Workspace.SubjectCatalog));
+                }
+            }
+            else
             {
                 _queue.Add(new QueuedImportFileItem(_queue.Count + 1, full, _shell.Workspace.SubjectCatalog));
             }
@@ -195,9 +264,17 @@ public partial class BulkImportGradesDialog : Window
 
     private void UpdateQueueCounter()
     {
-        QueueCounterText.Text = $"{_queue.Count} tệp";
+        int distinctFiles = _queue.Select(q => q.FullPath).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        bool hasFlat = _queue.Any(q => q.IsFlatSemesterEntry);
+        QueueCounterText.Text = hasFlat
+            ? $"{distinctFiles} tệp ({_queue.Count} môn)"
+            : $"{_queue.Count} tệp";
         if (_queue.Count > 0 && LatestSummary is null)
-            ProgressLabelText.Text = $"Sẵn sàng nạp {_queue.Count} tệp (kiểm tra nhanh Mã môn, Tên môn, Tín chỉ rồi bấm Nạp).";
+        {
+            ProgressLabelText.Text = hasFlat
+                ? $"Sẵn sàng nạp {distinctFiles} tệp ({_queue.Count} môn — có thể sửa trực tiếp Mã môn, Tên môn, Tín chỉ rồi bấm Nạp)."
+                : $"Sẵn sàng nạp {_queue.Count} tệp (kiểm tra nhanh Mã môn, Tên môn, Tín chỉ rồi bấm Nạp).";
+        }
     }
 
     private void OnPickFilesClick(object sender, RoutedEventArgs e)
@@ -318,8 +395,10 @@ public partial class BulkImportGradesDialog : Window
         ImportedSemester = targetSem;
 
         var fileList = _queue.ToList();
+        var distinctFiles = fileList.Select(f => Path.GetFullPath(f.FullPath)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
         var metaOverrides = fileList
-            .Where(f => !f.IsMultiSheet)
+            .Where(f => !f.IsMultiSheet && !f.IsFlatSemesterEntry)
             .ToDictionary(
                 f => Path.GetFullPath(f.FullPath),
                 f => new SubjectImportOverride(
@@ -329,13 +408,24 @@ public partial class BulkImportGradesDialog : Window
                     ExcludeFromSummary: f.ExcludeFromSummary),
                 StringComparer.OrdinalIgnoreCase);
 
-        _shell.SetBusy($"Đang nạp hàng loạt {fileList.Count} tệp Excel vào {targetSem}...", indeterminate: false, progress: 0);
+        var flatSubjectOverrides = fileList
+            .Where(f => f.IsFlatSemesterEntry)
+            .ToDictionary(
+                f => $"{Path.GetFullPath(f.FullPath)}|{f.SourceSubjectKey}",
+                f => new SubjectImportOverride(
+                    SubjectName: f.TargetSubjectName?.Trim(),
+                    SubjectCode: f.TargetSubjectCode?.Trim(),
+                    Credits: f.TargetCredits,
+                    ExcludeFromSummary: f.ExcludeFromSummary),
+                StringComparer.OrdinalIgnoreCase);
+
+        _shell.SetBusy($"Đang nạp hàng loạt {distinctFiles.Count} tệp Excel ({fileList.Count} dòng môn) vào {targetSem}...", indeterminate: false, progress: 0);
 
         var totalSummary = await Task.Run(() =>
         {
             return _shell.ImportService.ImportFiles(
                 _shell.Workspace,
-                fileList.Select(f => f.FullPath),
+                distinctFiles,
                 targetSem,
                 (doneCount, totalCount, path, singleRes) =>
                 {
@@ -346,8 +436,7 @@ public partial class BulkImportGradesDialog : Window
 
                     Dispatcher.Invoke(() =>
                     {
-                        var rowItem = fileList.FirstOrDefault(x => x.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase));
-                        if (rowItem is not null)
+                        foreach (var rowItem in fileList.Where(x => x.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase)))
                             rowItem.StatusDetail = msg;
 
                         BulkProgressBar.Value = pct;
@@ -356,19 +445,20 @@ public partial class BulkImportGradesDialog : Window
                     });
                 },
                 forceTargetSemester: forceSem,
-                subjectMetadataOverrides: metaOverrides);
+                subjectMetadataOverrides: metaOverrides,
+                flatSubjectOverrides: flatSubjectOverrides);
         });
 
         LatestSummary = totalSummary;
         _shell.SaveWorkspace(allClassesDirty: true);
-        _shell.ClearBusy($"Đã nạp hàng loạt {fileList.Count} tệp: +{totalSummary.ImportedSubjects} môn mới, {totalSummary.ImportedGradeRecords} bản ghi điểm.");
+        _shell.ClearBusy($"Đã nạp hàng loạt {distinctFiles.Count} tệp: +{totalSummary.ImportedSubjects} môn mới, {totalSummary.ImportedGradeRecords} bản ghi điểm.");
 
-        ProgressLabelText.Text = $"Hoàn tất nạp {fileList.Count} tệp! Môn học mới: +{totalSummary.ImportedSubjects} | Học viên mới: +{totalSummary.ImportedStudents} | Tổng dòng điểm: {totalSummary.ImportedGradeRecords}.";
+        ProgressLabelText.Text = $"Hoàn tất nạp {distinctFiles.Count} tệp! Môn học mới: +{totalSummary.ImportedSubjects} | Học viên mới: +{totalSummary.ImportedStudents} | Tổng dòng điểm: {totalSummary.ImportedGradeRecords}.";
         StartImportBtn.IsEnabled = true;
 
         MessageBox.Show(
             this,
-            $"Đã nạp hàng loạt hoàn tất {fileList.Count} tệp Excel!\n\n" +
+            $"Đã nạp hàng loạt hoàn tất {distinctFiles.Count} tệp Excel!\n\n" +
             $"• Môn học mới thêm vào lớp: +{totalSummary.ImportedSubjects} môn\n" +
             $"• Bản ghi điểm đã thu thập: {totalSummary.ImportedGradeRecords} dòng\n" +
             $"• Học viên mới / cập nhật: +{totalSummary.ImportedStudents} / {totalSummary.UpdatedStudents}",

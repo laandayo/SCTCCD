@@ -1699,6 +1699,89 @@ public class CoreBusinessAndUpdateTests
         }
     }
 
+    [Fact]
+    public void FlatSemesterPreviewAndRetakeDropoutExclusion_WorkCorrectly()
+    {
+        // 1. Kiểm tra PeekFlatSemesterSubjects trả đủ danh sách môn & tín chỉ + flatSubjectOverrides không sửa Danh mục
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sctccd_flat_peek_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            using (var wb = new XLWorkbook())
+            {
+                var ws = wb.Worksheets.Add("Sheet1");
+                string[] headers = ["Mã SV", "Họ đệm", "Tên", "Lớp học", "Mã môn", "Tên môn", "Số ĐVHT", "Học kì", "TBKT", "Thi lần 1", "TKM1"];
+                for (int c = 0; c < headers.Length; c++)
+                    ws.Cell(1, c + 1).Value = headers[c];
+
+                object[][] data =
+                [
+                    ["SV01", "Nguyễn", "An", "TCKTDNBK29", "CS-AV", "Ngoại ngữ", 4, 1, 7.0, 8.0, 7.6],
+                    ["SV02", "Trần", "Bình", "TCKTDNBK29", "CS-AV", "Ngoại ngữ", 4, 1, 6.0, 7.0, 6.6],
+                    ["SV01", "Nguyễn", "An", "TCKTDNBK29", "CS-PL", "Pháp luật", 1, 1, 8.0, 8.0, 8.0]
+                ];
+                for (int r = 0; r < data.Length; r++)
+                {
+                    for (int c = 0; c < data[r].Length; c++)
+                    {
+                        if (data[r][c] is int iv) ws.Cell(r + 2, c + 1).Value = iv;
+                        else if (data[r][c] is double dv) ws.Cell(r + 2, c + 1).Value = dv;
+                        else ws.Cell(r + 2, c + 1).Value = data[r][c].ToString()!;
+                    }
+                }
+                wb.SaveAs(tempFile);
+            }
+
+            var previews = ExcelImportService.PeekFlatSemesterSubjects(tempFile);
+            Assert.Equal(2, previews.Count);
+            Assert.Equal("CS-AV", previews[0].SubjectCode);
+            Assert.Equal("Ngoại ngữ", previews[0].SubjectName);
+            Assert.Equal(4, previews[0].Credits);
+            Assert.Equal(2, previews[0].GradeRowCount);
+            Assert.Equal("CS-PL", previews[1].SubjectCode);
+            Assert.Equal(1, previews[1].Credits);
+            Assert.Equal(1, previews[1].GradeRowCount);
+
+            var workspace = new CohortWorkspace();
+            workspace.SubjectCatalog.Add(new SubjectCatalogItem { SubjectCode = "CS-AV", Name = "Ngoại ngữ", Credits = 3 });
+            var full = Path.GetFullPath(tempFile);
+            var overrides = new Dictionary<string, SubjectImportOverride>(StringComparer.OrdinalIgnoreCase)
+            {
+                [$"{full}|CS-AV"] = new SubjectImportOverride("Ngoại ngữ (Sửa)", "CS-AV", Credits: 5)
+            };
+            new ExcelImportService().ImportFiles(workspace, [full], "Học kỳ 1 (Năm thứ 1)", flatSubjectOverrides: overrides);
+
+            var importedAv = workspace.Classes[0].Subjects.First(s => s.SubjectCode == "CS-AV");
+            Assert.Equal("Ngoại ngữ (Sửa)", importedAv.Name);
+            Assert.Equal(5, importedAv.Credits);
+            Assert.Equal(3, workspace.SubjectCatalog.First(c => c.SubjectCode == "CS-AV").Credits);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+
+        // 2. Kiểm tra loại trừ triệt để học viên bị flag nghỉ/bỏ học khỏi Danh sách Thi lại
+        var sc = new SchoolClass { Name = "TC Kế toán B khóa 29" };
+        var stActive = new StudentProfile { StudentCode = "SV1", FirstName = "A", LastName = "1" };
+        var stDropSem = new StudentProfile { StudentCode = "SV2", FirstName = "B", LastName = "2", DropoutFromSemester = "Kỳ 3" };
+        var stDropStatus = new StudentProfile { StudentCode = "SV3", FirstName = "C", LastName = "3", Status = "Nghỉ học" };
+        var stDropNote = new StudentProfile { StudentCode = "SV4", FirstName = "D", LastName = "4", Note = "Bỏ học giữa kỳ" };
+        var stDropGradeNote = new StudentProfile { StudentCode = "SV5", FirstName = "E", LastName = "5" };
+        sc.Students.AddRange([stActive, stDropSem, stDropStatus, stDropNote, stDropGradeNote]);
+
+        var sub = new SubjectModule { Name = "Kế toán máy", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 3 };
+        sub.Grades.Add(new StudentSubjectGrade { StudentCode = "SV1", TestAverage = 6.0, Exam1 = 0.0, Summary1 = 2.4 });
+        sub.Grades.Add(new StudentSubjectGrade { StudentCode = "SV2", TestAverage = 6.0, Exam1 = 0.0, Summary1 = 2.4 });
+        sub.Grades.Add(new StudentSubjectGrade { StudentCode = "SV3", TestAverage = 6.0, Exam1 = 0.0, Summary1 = 2.4 });
+        sub.Grades.Add(new StudentSubjectGrade { StudentCode = "SV4", TestAverage = 6.0, Exam1 = 0.0, Summary1 = 2.4 });
+        sub.Grades.Add(new StudentSubjectGrade { StudentCode = "SV5", TestAverage = 6.0, Exam1 = 0.0, Summary1 = 2.4, Note = "Nghỉ học" });
+        sc.Subjects.Add(sub);
+
+        var candidates = GradeCalculator.BuildRetakeCandidatesForSubject(sc, sub);
+        Assert.Single(candidates);
+        Assert.Equal("SV1", candidates[0].Student.StudentCode);
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
