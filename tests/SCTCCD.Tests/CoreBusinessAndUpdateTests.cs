@@ -1809,6 +1809,44 @@ public class CoreBusinessAndUpdateTests
         Assert.Equal("SV1", candidates[0].Student.StudentCode);
     }
 
+    [Fact]
+    public void NeedsRetake_UsesAbsentBothExamsOrEffectiveTkmBelowFiveExcludingDropouts()
+    {
+        var active = new StudentProfile { StudentCode = "SV1", FirstName = "Nguyễn", LastName = "A" };
+        var dropped = new StudentProfile { StudentCode = "SV2", FirstName = "Trần", LastName = "B", DropoutFromSemester = "Kỳ 2" };
+
+        // 1. Vắng cả L1 và L2 (null/null có TBKT hoặc 0/null) -> THI LẠI
+        var absentNull = new StudentSubjectGrade { StudentCode = "SV1", TestAverage = 7.0, Exam1 = null, Exam2 = null };
+        Assert.True(GradeCalculator.IsAbsentBothExams(absentNull));
+        Assert.True(GradeCalculator.NeedsRetake(absentNull, active));
+        Assert.Contains("Vắng thi L1 & L2", GradeCalculator.GetRetakeReason(absentNull));
+
+        var absentZero = new StudentSubjectGrade { StudentCode = "SV1", TestAverage = 6.0, Exam1 = 0, Exam2 = null, Summary1 = 2.4 };
+        Assert.True(GradeCalculator.IsAbsentBothExams(absentZero));
+        Assert.True(GradeCalculator.NeedsRetake(absentZero, active));
+
+        // 2. Dòng điểm hoàn toàn trống (môn mới tạo chưa nhập điểm) -> KHÔNG thi lại
+        var completelyBlank = new StudentSubjectGrade { StudentCode = "SV1" };
+        Assert.False(GradeCalculator.IsAbsentBothExams(completelyBlank));
+        Assert.False(GradeCalculator.NeedsRetake(completelyBlank, active));
+
+        // 3. Thi L1 = 4.5 nhưng TKM L1 = 5.9 >= 5 -> ĐẠT (KHÔNG thi lại!)
+        var lowExamButPassedTkm = new StudentSubjectGrade { StudentCode = "SV1", TestAverage = 8.0, Exam1 = 4.5, Summary1 = 5.9 };
+        Assert.False(GradeCalculator.NeedsRetake(lowExamButPassedTkm, active));
+
+        // 4. TKM L1 = 2.4 < 5, đã thi L2 và có TKM L2 = 5.7 >= 5 -> ĐẠT (dựa vào TKM L2!)
+        var passedOnRetake = new StudentSubjectGrade { StudentCode = "SV1", TestAverage = 6.0, Exam1 = 0, Summary1 = 2.4, Exam2 = 5.5, Summary2 = 5.7 };
+        Assert.False(GradeCalculator.NeedsRetake(passedOnRetake, active));
+
+        // 5. Đã thi L2 nhưng TKM L2 = 4.6 < 5 -> THI LẠI (lý do ghi TKM L2 < 5)
+        var failedOnRetake = new StudentSubjectGrade { StudentCode = "SV1", TestAverage = 5.0, Exam1 = 0, Summary1 = 2.0, Exam2 = 4.3, Summary2 = 4.6 };
+        Assert.True(GradeCalculator.NeedsRetake(failedOnRetake, active));
+        Assert.Contains("TKM L2 < 5", GradeCalculator.GetRetakeReason(failedOnRetake));
+
+        // 6. Học viên bị Flag bỏ học -> luôn LOẠI TRỪ dù vắng cả L1 và L2
+        Assert.False(GradeCalculator.NeedsRetake(absentZero, dropped));
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

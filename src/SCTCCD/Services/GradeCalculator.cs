@@ -178,6 +178,41 @@ public static class GradeCalculator
     public static bool IsLowTestAverage(StudentSubjectGrade? grade, double threshold = 5.0)
         => grade?.TestAverage.HasValue == true && grade.TestAverage.Value < threshold - 0.0001;
 
+    /// <summary>
+    /// Kiểm tra học viên vắng thi cả L1 và L2 (có dữ liệu môn học nhưng cả Thi 1, Thi 2, Thi 3 đều bỏ trống hoặc bằng 0).
+    /// </summary>
+    public static bool IsAbsentBothExams(StudentSubjectGrade? grade)
+    {
+        if (grade is null) return false;
+
+        bool hasAnyData = grade.HasComponentMarks ||
+                          grade.TestAverage.HasValue ||
+                          grade.Exam1.HasValue ||
+                          grade.Exam2.HasValue ||
+                          grade.Exam3.HasValue ||
+                          grade.Summary1.HasValue ||
+                          grade.Summary2.HasValue ||
+                          grade.Summary3.HasValue;
+        if (!hasAnyData)
+            return false;
+
+        bool hasExam1 = grade.Exam1.HasValue && grade.Exam1.Value > 0.0001;
+        bool hasExam2 = grade.Exam2.HasValue && grade.Exam2.Value > 0.0001;
+        bool hasExam3 = grade.Exam3.HasValue && grade.Exam3.Value > 0.0001;
+        return !hasExam1 && !hasExam2 && !hasExam3;
+    }
+
+    /// <summary>
+    /// Lấy điểm TKM dùng để xét thi lại: nếu có thi L3 dùng TKM L3, nếu có thi L2 dùng TKM L2, còn lại dùng TKM L1.
+    /// </summary>
+    public static double? GetEffectiveTkmForRetake(StudentSubjectGrade? grade)
+    {
+        if (grade is null) return null;
+        if (grade.Summary3.HasValue) return grade.Summary3;
+        if (grade.Summary2.HasValue) return grade.Summary2;
+        return grade.Summary1;
+    }
+
     public static bool NeedsRetake(StudentSubjectGrade? grade, StudentProfile? student = null)
     {
         if (student is not null && (student.IsFlaggedDropped || student.IsWithdrawnOrDropped))
@@ -195,16 +230,13 @@ public static class GradeCalculator
             return false;
         }
 
-        var finalScore = grade.EffectiveFinalScore;
-        var examScore = grade.EffectiveExamScore;
-
-        if (examScore.HasValue && examScore.Value < 5.0 - 0.0001)
+        // Điều kiện 1: Vắng thi cả L1 và L2
+        if (IsAbsentBothExams(grade))
             return true;
 
-        if (finalScore.HasValue && finalScore.Value < 5.0 - 0.0001)
-            return true;
-
-        if (IsLowTestAverage(grade) && !(grade.Summary2.HasValue && grade.Summary2.Value >= 5.0 - 0.0001))
+        // Điều kiện 2: Điểm TKM < 5 (nếu có thi L2 thì dựa vào TKM L2)
+        var tkm = GetEffectiveTkmForRetake(grade);
+        if (tkm.HasValue && tkm.Value < 5.0 - 0.0001)
             return true;
 
         return false;
@@ -214,12 +246,19 @@ public static class GradeCalculator
     {
         if (grade is null) return string.Empty;
         var reasons = new List<string>();
-        if (IsLowTestAverage(grade))
-            reasons.Add($"TBKT < 5 ({grade.TestAverage!.Value:0.#})");
-        if (grade.EffectiveExamScore.HasValue && grade.EffectiveExamScore.Value < 5.0 - 0.0001)
-            reasons.Add($"Thi < 5 ({grade.EffectiveExamScore.Value:0.#})");
-        if (grade.EffectiveFinalScore.HasValue && grade.EffectiveFinalScore.Value < 5.0 - 0.0001)
-            reasons.Add($"TKM < 5 ({grade.EffectiveFinalScore.Value:0.#})");
+        if (IsAbsentBothExams(grade))
+            reasons.Add("Vắng thi L1 & L2");
+
+        var tkm = GetEffectiveTkmForRetake(grade);
+        if (tkm.HasValue && tkm.Value < 5.0 - 0.0001)
+        {
+            if (grade.Summary3.HasValue)
+                reasons.Add($"TKM L3 < 5 ({tkm.Value:0.#})");
+            else if (grade.Summary2.HasValue)
+                reasons.Add($"TKM L2 < 5 ({tkm.Value:0.#})");
+            else
+                reasons.Add($"TKM L1 < 5 ({tkm.Value:0.#})");
+        }
         return string.Join(", ", reasons);
     }
 

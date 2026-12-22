@@ -29,7 +29,7 @@
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource AccentBrush}"
                        Margin="0,3,0,0" />
-            <TextBlock Text="Các học viên có điểm TBKT &lt; 5 (tô vàng), Thi &lt; 5 hoặc TKM &lt; 5 được tự động đưa vào danh sách và tích chọn sẵn. Bạn có thể bỏ tích những học viên không cần dự thi lại trước khi xuất Excel hoặc In."
+            <TextBlock Text="Tự động đưa vào danh sách các học viên: (1) Vắng thi cả L1 và L2, hoặc (2) Điểm TKM &lt; 5 (nếu có thi L2 thì xét theo TKM L2). Học viên bị Flag bỏ học được tự động loại trừ. Bạn có thể bỏ tích trước khi xuất Excel hoặc In."
                        FontSize="12"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource TextSecondaryBrush}"
