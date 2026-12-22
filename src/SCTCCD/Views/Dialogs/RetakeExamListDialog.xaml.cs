@@ -174,6 +174,13 @@ public partial class RetakeExamListDialog : Window
             : $"Đã chọn {checkedCount}/{total} lượt thi lại ({subjectCount} môn) • TBKT < 5: {lowTbktCount}";
     }
 
+    private void OnSelectOnlyLowTbktClick(object sender, RoutedEventArgs e)
+    {
+        foreach (var r in _rows)
+            r.IsIncluded = r.IsLowTestAverage;
+        UpdateSummary();
+    }
+
     private void OnSelectAllClick(object sender, RoutedEventArgs e)
     {
         foreach (var r in _rows) r.IsIncluded = true;

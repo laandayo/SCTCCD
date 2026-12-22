@@ -91,6 +91,25 @@ public sealed class ExcelImportService
             }
 
             var (sheetName, rows) = sheets[0];
+            int flatHeaderIdx = FindFlatSemesterMultiSubjectHeader(rows);
+            if (flatHeaderIdx >= 0)
+            {
+                var colMap = BuildColumnIndexMap(rows[flatHeaderIdx]);
+                var distinctSubjects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int r = flatHeaderIdx + 1; r < rows.Count; r++)
+                {
+                    var row = rows[r];
+                    var stCode = GetCellAny(row, colMap, "Mã SV", "Mã số HS", "Mã số HS, SV", "MaSV");
+                    if (string.IsNullOrWhiteSpace(stCode)) continue;
+                    var sCode = GetCellAny(row, colMap, "Mã môn", "Mã MH", "Mã học phần", "MaMon");
+                    var sName = GetCellAny(row, colMap, "Tên môn", "Tên MH", "Tên môn học", "Tên học phần", "TenMon");
+                    var key = !string.IsNullOrWhiteSpace(sCode) ? sCode : sName;
+                    if (!string.IsNullOrWhiteSpace(key))
+                        distinctSubjects.Add(key);
+                }
+                return ($"(Bảng điểm kỳ: {distinctSubjects.Count} môn — dùng Số ĐVHT của file)", string.Empty, true);
+            }
+
             var maxScan = Math.Min(15, rows.Count - 1);
             var banner = FindBannerLine(rows, maxScan, "BẢNG ĐIỂM MÔN");
             if (!string.IsNullOrWhiteSpace(banner))
@@ -323,6 +342,23 @@ public sealed class ExcelImportService
     {
         if (rows.Count < 2) return;
 
+        // 0. Kiểm tra mẫu Bảng điểm 1 kỳ gồm nhiều môn dạng phẳng (Ảnh 1: Mã SV | ... | Lớp học | Mã môn | Tên môn | Số ĐVHT | Niên học | Học kì | TBKT | Thi lần 1 | Thi lần 2 | TKM1 | TKM2 | TKM)
+        int flatSemHeaderIdx = FindFlatSemesterMultiSubjectHeader(rows);
+        if (flatSemHeaderIdx >= 0)
+        {
+            ImportFlatSemesterMultiSubjectSheet(
+                workspace,
+                rows,
+                flatSemHeaderIdx,
+                fileName,
+                sheetName,
+                summary,
+                targetSemester,
+                forceTargetSemester,
+                cohortYearMap);
+            return;
+        }
+
         // 1. Kiểm tra Mẫu 2 (Danh sách điểm 1 môn chuẩn mới 30 cột: BẢNG ĐIỂM MÔN ... | Mã SV, Họ đệm, Tên, Ngày sinh, HS 11..HS 14, HS 21..HS 26, TBKT, Thi 1...)
         int newGradeHeaderIdx = FindRowIndex(rows, r =>
             r.Any(c => c.Equals("Mã SV", StringComparison.OrdinalIgnoreCase) || c.Contains("Mã số HS", StringComparison.OrdinalIgnoreCase)) &&
@@ -371,6 +407,161 @@ public sealed class ExcelImportService
         if (FindRowIndex(rows, r => r.Any(c => c.Contains("BẢNG TỔNG HỢP KẾT QUẢ HỌC TẬP", StringComparison.OrdinalIgnoreCase))) >= 0)
         {
             ImportSemesterSynthesisSheet(workspace, rows, sheetName, summary);
+        }
+    }
+
+    private static int FindFlatSemesterMultiSubjectHeader(List<List<string>> rows)
+    {
+        return FindRowIndex(rows, r =>
+            r.Any(c => c.Equals("Mã SV", StringComparison.OrdinalIgnoreCase) ||
+                       c.Contains("Mã số HS", StringComparison.OrdinalIgnoreCase) ||
+                       c.Equals("MaSV", StringComparison.OrdinalIgnoreCase)) &&
+            r.Any(c => c.Equals("Mã môn", StringComparison.OrdinalIgnoreCase) ||
+                       c.Equals("Tên môn", StringComparison.OrdinalIgnoreCase) ||
+                       c.Equals("Mã MH", StringComparison.OrdinalIgnoreCase) ||
+                       c.Equals("Tên MH", StringComparison.OrdinalIgnoreCase) ||
+                       c.Equals("Tên môn học", StringComparison.OrdinalIgnoreCase)) &&
+            r.Any(c => c.Equals("TBKT", StringComparison.OrdinalIgnoreCase) ||
+                       c.Equals("Thi lần 1", StringComparison.OrdinalIgnoreCase) ||
+                       c.Equals("Thi 1", StringComparison.OrdinalIgnoreCase) ||
+                       c.Equals("TKM1", StringComparison.OrdinalIgnoreCase) ||
+                       c.Equals("TKM", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static void ImportFlatSemesterMultiSubjectSheet(
+        CohortWorkspace workspace,
+        List<List<string>> rows,
+        int headerIdx,
+        string fallbackFileName,
+        string sheetName,
+        ImportSummaryResult summary,
+        string? targetSemester,
+        bool forceTargetSemester,
+        IDictionary<string, string>? cohortYearMap = null)
+    {
+        var colMap = BuildColumnIndexMap(rows[headerIdx]);
+        var fallbackSem = SemesterCatalog.NormalizeSemester(
+            string.IsNullOrWhiteSpace(targetSemester) ? SemesterCatalog.All[0].CanonicalName : targetSemester);
+
+        // Gom các dòng theo lớp (ClassKey) để dùng ResolveClassSmart chính xác và không tạo lớp trùng
+        var groupedByClass = new Dictionary<string, List<(string StudentCode, List<string> Row)>>(StringComparer.OrdinalIgnoreCase);
+        for (int r = headerIdx + 1; r < rows.Count; r++)
+        {
+            var row = rows[r];
+            var stCode = GetCellAny(row, colMap, "Mã SV", "Mã số HS", "Mã số HS, SV", "MaSV");
+            if (string.IsNullOrWhiteSpace(stCode)) continue;
+
+            var classLabel = GetCellAny(row, colMap, "Lớp học", "Lớp", "Nhóm học phần", "Lop");
+            var classKey = !string.IsNullOrWhiteSpace(classLabel) ? classLabel : fallbackFileName;
+            if (!groupedByClass.TryGetValue(classKey, out var bucket))
+            {
+                bucket = [];
+                groupedByClass[classKey] = bucket;
+            }
+            bucket.Add((stCode, row));
+        }
+
+        foreach (var (classKey, entries) in groupedByClass)
+        {
+            var stCodes = entries.Select(e => e.StudentCode).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var fallbackName = string.IsNullOrWhiteSpace(classKey) ? fallbackFileName : classKey;
+            var schoolClass = ResolveClassSmart(workspace, classKey, stCodes, fallbackName, cohortYearMap);
+
+            int classGradeCount = 0;
+            var touchedSubjects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var (stCode, row) in entries)
+            {
+                var firstName = GetCellAny(row, colMap, "Họ đệm", "Họ và tên đệm", "HoDem");
+                var lastName = GetCellAny(row, colMap, "Tên", "Ten");
+                var birthDate = GetCellAny(row, colMap, "Ngày sinh", "NgaySinh");
+                var gender = GetCellAny(row, colMap, "Giới tính", "Phái", "GioiTinh");
+
+                var student = UpsertStudentBasic(schoolClass, stCode, firstName, lastName, summary);
+                if (!string.IsNullOrWhiteSpace(birthDate) && string.IsNullOrWhiteSpace(student.BirthDate))
+                    student.BirthDate = StudentProfile.NormalizeBirthDate(birthDate);
+                if (!string.IsNullOrWhiteSpace(gender) && string.IsNullOrWhiteSpace(student.Gender))
+                    student.Gender = gender;
+
+                var rawSubCode = GetCellAny(row, colMap, "Mã môn", "Mã MH", "Mã học phần", "MaMon");
+                var rawSubName = GetCellAny(row, colMap, "Tên môn", "Tên MH", "Tên môn học", "Tên học phần", "TenMon");
+                if (string.IsNullOrWhiteSpace(rawSubCode) && string.IsNullOrWhiteSpace(rawSubName))
+                    continue;
+
+                var displayName = !string.IsNullOrWhiteSpace(rawSubName) ? rawSubName : rawSubCode;
+                var rawSem = GetCellAny(row, colMap, "Học kì", "Học kỳ", "HK", "HocKi", "HocKy");
+                string resolvedSem;
+                if (forceTargetSemester && !string.IsNullOrWhiteSpace(targetSemester))
+                {
+                    resolvedSem = SemesterCatalog.NormalizeSemester(targetSemester);
+                }
+                else if (!string.IsNullOrWhiteSpace(rawSem))
+                {
+                    var semNum = SemesterCatalog.GetSemesterNumber(rawSem);
+                    if (semNum >= 1 && semNum <= 6)
+                        resolvedSem = SemesterCatalog.NormalizeSemester($"Học kỳ {semNum}");
+                    else if (int.TryParse(rawSem.Trim(), out var parsedNum) && parsedNum >= 1 && parsedNum <= 6)
+                        resolvedSem = SemesterCatalog.NormalizeSemester($"Học kỳ {parsedNum}");
+                    else
+                        resolvedSem = SemesterCatalog.NormalizeSemester(rawSem);
+                }
+                else
+                {
+                    resolvedSem = fallbackSem;
+                }
+
+                var academicYear = GetCellAny(row, colMap, "Niên học", "Năm học", "NienHoc");
+                var rawCredits = GetCellAny(row, colMap, "Số ĐVHT", "ĐVHT", "Số tín chỉ", "Tín chỉ", "Số TC", "DVHT");
+                double? fileCredits = ParseNullableDouble(rawCredits);
+
+                // Tín chỉ từ file (Số ĐVHT) CHỈ áp dụng cho môn của riêng lớp này, TUYỆT ĐỐI KHÔNG sửa workspace.SubjectCatalog!
+                var catalogHit = SubjectCatalogService.MatchFromCatalog(workspace.SubjectCatalog, displayName, rawSubCode);
+                double? resolvedCredits = fileCredits is > 0
+                    ? fileCredits
+                    : (catalogHit?.Credits > 0 ? catalogHit.Credits : null);
+                bool? resolvedExclude = catalogHit is not null ? catalogHit.ExcludeFromSummary : null;
+                var resolvedCode = !string.IsNullOrWhiteSpace(rawSubCode) ? rawSubCode : (catalogHit?.SubjectCode ?? string.Empty);
+
+                var subject = GetOrCreateSubject(
+                    schoolClass,
+                    displayName,
+                    resolvedCode,
+                    resolvedSem,
+                    academicYear,
+                    out bool isNewSub,
+                    credits: resolvedCredits,
+                    excludeFromSummary: resolvedExclude);
+
+                if (isNewSub) summary.ImportedSubjects++;
+                touchedSubjects.Add(subject.Id);
+
+                var grade = GetOrCreateGrade(subject, student.StudentCode);
+                var tbkt = ParseNullableDouble(GetCellAny(row, colMap, "TBKT", "Điểm TBKT"));
+                var exam1 = ParseNullableDouble(GetCellAny(row, colMap, "Thi lần 1", "Thi 1", "Điểm thi L1"));
+                var exam2 = ParseNullableDouble(GetCellAny(row, colMap, "Thi lần 2", "Thi 2", "Điểm thi L2"));
+                var sum1 = ParseNullableDouble(GetCellAny(row, colMap, "TKM1", "Lần 1", "Đ.MH L1"));
+                var sum2 = ParseNullableDouble(GetCellAny(row, colMap, "TKM2", "Lần 2", "Đ.MH L2"));
+                var tkm = ParseNullableDouble(GetCellAny(row, colMap, "TKM", "Tổng kết", "Điểm TK"));
+
+                if (tbkt.HasValue) grade.TestAverage = tbkt;
+                if (exam1.HasValue) grade.Exam1 = exam1;
+                if (exam2.HasValue) grade.Exam2 = exam2;
+                if (sum1.HasValue) grade.Summary1 = sum1;
+                else if (tkm.HasValue && !exam2.HasValue) grade.Summary1 = tkm;
+                if (sum2.HasValue) grade.Summary2 = sum2;
+
+                if (!grade.Summary1.HasValue && (grade.TestAverage.HasValue || grade.Exam1.HasValue))
+                {
+                    GradeCalculator.RecalculateGrade(grade, subject, student);
+                }
+
+                classGradeCount++;
+                summary.ImportedGradeRecords++;
+            }
+
+            schoolClass.IsDirtyForSql = true;
+            schoolClass.LastModifiedUtc = DateTime.UtcNow;
+            summary.Messages.Add($"Đã nạp bảng điểm 1 kỳ ({touchedSubjects.Count} môn, {classGradeCount} lượt điểm, giữ nguyên Số ĐVHT từng môn) vào lớp '{schoolClass.Name}'.");
         }
     }
 

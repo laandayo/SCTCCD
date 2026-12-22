@@ -9,16 +9,26 @@ namespace SCTCCD.Services;
 
 public static class ReportPrintService
 {
-    public static FlowDocument CreatePrintableFlowDocument(GeneratedReportDocument doc, double pageWidth, double pageHeight)
+    public static FlowDocument CreatePrintableFlowDocument(
+        GeneratedReportDocument doc,
+        double pageWidth,
+        double pageHeight,
+        PrintLayoutOptions? options = null)
     {
+        var opts = options ?? PrintLayoutOptions.CreateDefault(doc);
+        double fontSize = Math.Clamp(opts.FontSize, 7.0, 16.0);
+        double padH = Math.Clamp(opts.MarginHorizontal, 8.0, 90.0);
+        double padV = Math.Clamp(opts.MarginVertical, 8.0, 90.0);
+        double cellPadV = Math.Clamp(opts.CellVerticalPadding, 0.5, 12.0);
+
         var flow = new FlowDocument
         {
             PageWidth = pageWidth,
             PageHeight = pageHeight,
-            PagePadding = new Thickness(34, 28, 34, 28),
+            PagePadding = new Thickness(padH, padV, padH, padV),
             ColumnWidth = double.PositiveInfinity,
             FontFamily = new FontFamily("Times New Roman"),
-            FontSize = doc.Table.Columns.Count > 12 ? 9.5 : 11,
+            FontSize = fontSize,
             Background = Brushes.White,
             Foreground = Brushes.Black
         };
@@ -81,13 +91,16 @@ public static class ReportPrintService
         };
 
         int colCount = doc.Table.Columns.Count;
-        for (int c = 0; c < colCount; c++)
+        var visibleCols = Enumerable.Range(0, colCount)
+            .Where(c => opts.IsColumnVisible(c))
+            .ToList();
+        if (visibleCols.Count == 0 && colCount > 0)
+            visibleCols.Add(0);
+
+        foreach (int c in visibleCols)
         {
             var colName = doc.Table.Columns[c].ColumnName;
-            double weight = 1.0;
-            if (colName is "TT" or "STT" or "SBD" or "GT") weight = 0.55;
-            else if (colName.Contains("Hộ khẩu", StringComparison.OrdinalIgnoreCase) || colName.Contains("Điều kiện", StringComparison.OrdinalIgnoreCase)) weight = 2.1;
-            else if (colName.Contains("Họ", StringComparison.OrdinalIgnoreCase) || colName.Contains("Mã", StringComparison.OrdinalIgnoreCase)) weight = 1.45;
+            double weight = opts.GetColumnWeight(c, colName);
             dataTable.Columns.Add(new TableColumn { Width = new GridLength(weight, GridUnitType.Star) });
         }
 
@@ -95,11 +108,11 @@ public static class ReportPrintService
 
         // Header Row
         var thRow = new TableRow { Background = new SolidColorBrush(Color.FromRgb(241, 245, 249)) };
-        for (int c = 0; c < colCount; c++)
+        foreach (int c in visibleCols)
         {
             var p = new Paragraph(new Run(doc.Table.Columns[c].ColumnName))
             {
-                Margin = new Thickness(3, 4, 3, 4),
+                Margin = new Thickness(3, Math.Max(2.0, cellPadV + 1.0), 3, Math.Max(2.0, cellPadV + 1.0)),
                 TextAlignment = TextAlignment.Center,
                 FontWeight = FontWeights.Bold
             };
@@ -115,13 +128,13 @@ public static class ReportPrintService
         foreach (DataRow dr in doc.Table.Rows)
         {
             var tr = new TableRow();
-            for (int c = 0; c < colCount; c++)
+            foreach (int c in visibleCols)
             {
                 var val = dr[c]?.ToString() ?? string.Empty;
                 var align = (c == 0 || double.TryParse(val, out _)) ? TextAlignment.Center : TextAlignment.Left;
                 var p = new Paragraph(new Run(val))
                 {
-                    Margin = new Thickness(3, 2.5, 3, 2.5),
+                    Margin = new Thickness(3, cellPadV, 3, cellPadV),
                     TextAlignment = align
                 };
                 tr.Cells.Add(new TableCell(p)
@@ -182,8 +195,14 @@ public static class ReportPrintService
         return flow;
     }
 
-    public static bool PrintReportInteractive(GeneratedReportDocument doc, string jobDescription)
+    public static bool PrintReportInteractive(
+        GeneratedReportDocument doc,
+        string jobDescription,
+        PrintLayoutOptions? options = null)
     {
+        var opts = options ?? PrintLayoutOptions.CreateDefault(doc);
+        bool isLandscape = opts.IsLandscape;
+
         var dlg = new PrintDialog();
         if (dlg.ShowDialog() != true)
             return false;
@@ -192,7 +211,7 @@ public static class ReportPrintService
         {
             if (dlg.PrintTicket is not null)
             {
-                dlg.PrintTicket.PageOrientation = doc.IsLandscape
+                dlg.PrintTicket.PageOrientation = isLandscape
                     ? PageOrientation.Landscape
                     : PageOrientation.Portrait;
             }
@@ -202,12 +221,12 @@ public static class ReportPrintService
             // Một số driver máy in ảo hạn chế gán trực tiếp PrintTicket
         }
 
-        double width = doc.IsLandscape ? Math.Max(dlg.PrintableAreaWidth, dlg.PrintableAreaHeight) : Math.Min(dlg.PrintableAreaWidth, dlg.PrintableAreaHeight);
-        double height = doc.IsLandscape ? Math.Min(dlg.PrintableAreaWidth, dlg.PrintableAreaHeight) : Math.Max(dlg.PrintableAreaWidth, dlg.PrintableAreaHeight);
-        if (width <= 0) width = doc.IsLandscape ? 1122 : 793;
-        if (height <= 0) height = doc.IsLandscape ? 793 : 1122;
+        double width = isLandscape ? Math.Max(dlg.PrintableAreaWidth, dlg.PrintableAreaHeight) : Math.Min(dlg.PrintableAreaWidth, dlg.PrintableAreaHeight);
+        double height = isLandscape ? Math.Min(dlg.PrintableAreaWidth, dlg.PrintableAreaHeight) : Math.Max(dlg.PrintableAreaWidth, dlg.PrintableAreaHeight);
+        if (width <= 0) width = isLandscape ? 1122 : 793;
+        if (height <= 0) height = isLandscape ? 793 : 1122;
 
-        var flow = CreatePrintableFlowDocument(doc, width, height);
+        var flow = CreatePrintableFlowDocument(doc, width, height, opts);
         IDocumentPaginatorSource idp = flow;
         dlg.PrintDocument(idp.DocumentPaginator, jobDescription);
         return true;

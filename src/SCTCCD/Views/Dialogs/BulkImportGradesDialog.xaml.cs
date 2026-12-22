@@ -103,7 +103,9 @@ public sealed class QueuedImportFileItem : INotifyPropertyChanged
     {
         if (IsMultiSheet)
         {
-            StatusDetail = "Workbook nhiều sheet (tự đối chiếu từng sheet theo Danh mục)";
+            StatusDetail = _targetSubjectName.StartsWith("(Bảng điểm kỳ:", StringComparison.OrdinalIgnoreCase)
+                ? "📋 Bảng điểm 1 kỳ nhiều môn (áp dụng Số ĐVHT của file cho riêng lớp này, không sửa Danh mục)"
+                : "Workbook nhiều sheet (tự đối chiếu từng sheet theo Danh mục)";
             return;
         }
 
@@ -316,14 +318,16 @@ public partial class BulkImportGradesDialog : Window
         ImportedSemester = targetSem;
 
         var fileList = _queue.ToList();
-        var metaOverrides = fileList.ToDictionary(
-            f => Path.GetFullPath(f.FullPath),
-            f => new SubjectImportOverride(
-                SubjectName: f.TargetSubjectName?.Trim(),
-                SubjectCode: f.TargetSubjectCode?.Trim(),
-                Credits: f.TargetCredits,
-                ExcludeFromSummary: f.ExcludeFromSummary),
-            StringComparer.OrdinalIgnoreCase);
+        var metaOverrides = fileList
+            .Where(f => !f.IsMultiSheet)
+            .ToDictionary(
+                f => Path.GetFullPath(f.FullPath),
+                f => new SubjectImportOverride(
+                    SubjectName: f.TargetSubjectName?.Trim(),
+                    SubjectCode: f.TargetSubjectCode?.Trim(),
+                    Credits: f.TargetCredits,
+                    ExcludeFromSummary: f.ExcludeFromSummary),
+                StringComparer.OrdinalIgnoreCase);
 
         _shell.SetBusy($"Đang nạp hàng loạt {fileList.Count} tệp Excel vào {targetSem}...", indeterminate: false, progress: 0);
 

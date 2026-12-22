@@ -1372,6 +1372,127 @@ public class CoreBusinessAndUpdateTests
         }
     }
 
+    [Fact]
+    public void FlatSemesterMultiSubjectImport_ImportsAllSubjectsUsesFileCreditsWithoutMutatingCatalog()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sctccd_flat_sem_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            using (var wb = new XLWorkbook())
+            {
+                var ws = wb.Worksheets.Add("Sheet1");
+                string[] headers =
+                [
+                    "Mã SV", "Họ đệm", "Tên", "Ngày sinh", "Giới tính", "Lớp học",
+                    "Mã môn", "Tên môn", "Nhóm học phần", "Số ĐVHT", "Niên học", "Học kì",
+                    "TBKT", "Thi lần 1", "Thi lần 2", "TKM1", "TKM2", "TKM"
+                ];
+                for (int c = 0; c < headers.Length; c++)
+                    ws.Cell(1, c + 1).Value = headers[c];
+
+                object?[][] rowsData =
+                [
+                    ["TC03K29B01", "Hồ Văn", "Chắn", "12/09/1995", "Nam", "TCKTDNBK29", "CS-AV", "Ngoại ngữ (Anh văn)", "TCKTDNBK29", 4, "2025-2026", 1, 6, 5.5, null, 5.7, null, 5.7],
+                    ["TC03K29B01", "Hồ Văn", "Chắn", "12/09/1995", "Nam", "TCKTDNBK29", "CS-GDTC", "Giáo dục thể chất", "TCKTDNBK29", 1, "2025-2026", 1, 8.4, 8, null, 8.2, null, 8.2],
+                    ["TC03K29B01", "Hồ Văn", "Chắn", "12/09/1995", "Nam", "TCKTDNBK29", "CS-PL", "Pháp luật", "TCKTDNBK29", 1, "2025-2026", 1, 7.7, 7.5, null, 7.6, null, 7.6],
+                    ["TC03K29B01", "Hồ Văn", "Chắn", "12/09/1995", "Nam", "TCKTDNBK29", "CS-TH", "Tin học", "TCKTDNBK29", 2, "2025-2026", 1, 6, 0, 5.5, 2.4, 5.7, 5.7],
+                    ["TC03K29B01", "Hồ Văn", "Chắn", "12/09/1995", "Nam", "TCKTDNBK29", "KT-LTTC1", "Lý thuyết tài chính", "TCKTDNBK29", 2, "2025-2026", 1, 7.8, 7, null, 7.3, null, 7.3],
+                    ["TC03K29B01", "Hồ Văn", "Chắn", "12/09/1995", "Nam", "TCKTDNBK29", "KT-MKTCB", "Marketing căn bản", "TCKTDNBK29", 2, "2025-2026", 1, 7.2, 7.5, null, 7.4, null, 7.4]
+                ];
+
+                for (int r = 0; r < rowsData.Length; r++)
+                {
+                    for (int c = 0; c < rowsData[r].Length; c++)
+                    {
+                        var val = rowsData[r][c];
+                        if (val is int iv) ws.Cell(r + 2, c + 1).Value = iv;
+                        else if (val is double dv) ws.Cell(r + 2, c + 1).Value = dv;
+                        else if (val is string sv) ws.Cell(r + 2, c + 1).Value = sv;
+                    }
+                }
+                wb.SaveAs(tempFile);
+            }
+
+            // Kiểm tra PeekSuggestedSubjectInfo nhận diện là bảng điểm 1 kỳ nhiều môn
+            var peek = ExcelImportService.PeekSuggestedSubjectInfo(tempFile);
+            Assert.True(peek.IsMultiSheet);
+            Assert.Contains("6 môn", peek.Name);
+
+            // Danh mục chung có CS-AV = 3 TC -> khi import file có Số ĐVHT = 4 thì lớp dùng 4, còn Danh mục vẫn giữ nguyên 3!
+            var workspace = new CohortWorkspace();
+            workspace.SubjectCatalog.Add(new SubjectCatalogItem
+            {
+                SubjectCode = "CS-AV",
+                Name = "Ngoại ngữ (Anh văn)",
+                Credits = 3
+            });
+
+            var importer = new ExcelImportService();
+            var summary = importer.ImportFiles(workspace, [tempFile], "Học kỳ 1 (Năm thứ 1)");
+
+            Assert.Single(workspace.Classes);
+            var sc = workspace.Classes[0];
+            Assert.Equal(6, sc.Subjects.Count);
+            Assert.Equal(6, summary.ImportedSubjects);
+            Assert.Equal(6, summary.ImportedGradeRecords);
+
+            // Kiểm tra Số ĐVHT áp dụng đúng cho từng môn của lớp
+            Assert.Equal(4, sc.Subjects.First(s => s.SubjectCode == "CS-AV").Credits);
+            Assert.Equal(1, sc.Subjects.First(s => s.SubjectCode == "CS-GDTC").Credits);
+            Assert.Equal(1, sc.Subjects.First(s => s.SubjectCode == "CS-PL").Credits);
+            Assert.Equal(2, sc.Subjects.First(s => s.SubjectCode == "CS-TH").Credits);
+            Assert.Equal(2, sc.Subjects.First(s => s.SubjectCode == "KT-LTTC1").Credits);
+            Assert.Equal(2, sc.Subjects.First(s => s.SubjectCode == "KT-MKTCB").Credits);
+
+            // Danh mục Môn học trong database KHÔNG bị thay đổi!
+            Assert.Equal(3, workspace.SubjectCatalog.First(c => c.SubjectCode == "CS-AV").Credits);
+
+            // Kiểm tra điểm thi lần 2 của môn Tin học (CS-TH)
+            var gTh = sc.Subjects.First(s => s.SubjectCode == "CS-TH").Grades.Single();
+            Assert.Equal(6.0, gTh.TestAverage);
+            Assert.Equal(0.0, gTh.Exam1);
+            Assert.Equal(5.5, gTh.Exam2);
+            Assert.Equal(2.4, gTh.Summary1);
+            Assert.Equal(5.7, gTh.Summary2);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void PrintLayoutOptions_SupportsDefaultsEqualizeAndReset()
+    {
+        var dt = new System.Data.DataTable();
+        dt.Columns.Add("TT");
+        dt.Columns.Add("Mã SV");
+        dt.Columns.Add("Hộ khẩu thường trú");
+        dt.Columns.Add("Ghi chú");
+
+        var doc = new GeneratedReportDocument { Table = dt, IsLandscape = true };
+        var opts = PrintLayoutOptions.CreateDefault(doc);
+
+        Assert.True(opts.IsLandscape);
+        Assert.Equal(0.55, opts.GetColumnWeight(0, "TT"));
+        Assert.Equal(1.45, opts.GetColumnWeight(1, "Mã SV"));
+        Assert.Equal(2.1, opts.GetColumnWeight(2, "Hộ khẩu thường trú"));
+        Assert.Equal(1.0, opts.GetColumnWeight(3, "Ghi chú"));
+
+        opts.EqualizeColumnWeights(4);
+        Assert.Equal(1.0, opts.GetColumnWeight(0, "TT"));
+        Assert.Equal(1.0, opts.GetColumnWeight(2, "Hộ khẩu thường trú"));
+
+        opts.IsLandscape = false;
+        opts.ColumnVisible[3] = false;
+        Assert.False(opts.IsColumnVisible(3));
+
+        opts.ResetToDefaults(doc);
+        Assert.True(opts.IsLandscape);
+        Assert.True(opts.IsColumnVisible(3));
+        Assert.Equal(2.1, opts.GetColumnWeight(2, "Hộ khẩu thường trú"));
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
