@@ -1591,28 +1591,38 @@ public class CoreBusinessAndUpdateTests
         var s3 = new StudentProfile { StudentCode = "SV03", FirstName = "Trần Minh", LastName = "An", BirthDate = "20/11/2005" };
         sc.Students.AddRange([s1, s2, s3]);
 
+        var subKy1NoRetake = new SubjectModule { Name = "Giáo dục công dân", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 2 };
         var sub1 = new SubjectModule { Name = "Tin học", Semester = "Học kỳ 2 (Năm thứ 1)", Credits = 2 };
         var sub2 = new SubjectModule { Name = "Cơ sở dữ liệu", Semester = "Học kỳ 2 (Năm thứ 1)", Credits = 4 };
+        var subKy3 = new SubjectModule { Name = "Lập trình Web", Semester = "Học kỳ 3 (HK1 - Năm thứ 2)", Credits = 3 };
+        subKy1NoRetake.Grades.Add(new StudentSubjectGrade { StudentCode = "SV01", TestAverage = 8.0, Exam1 = 8.0, Summary1 = 8.0 });
         sub1.Grades.Add(new StudentSubjectGrade { StudentCode = "SV01", TestAverage = 4.0 });
-        sub1.Grades.Add(new StudentSubjectGrade { StudentCode = "SV02", TestAverage = 6.0, Exam1 = 3.5, Summary1 = 4.5 });
-        sub2.Grades.Add(new StudentSubjectGrade { StudentCode = "SV03", TestAverage = 4.5 });
-        sc.Subjects.AddRange([sub1, sub2]);
+        sub2.Grades.Add(new StudentSubjectGrade { StudentCode = "SV02", TestAverage = 6.0, Exam1 = 3.5, Summary1 = 4.5 });
+        subKy3.Grades.Add(new StudentSubjectGrade { StudentCode = "SV03", TestAverage = 4.5 });
+        sc.Subjects.AddRange([subKy1NoRetake, sub1, sub2, subKy3]);
 
         var standalonePath = Path.Combine(Path.GetTempPath(), $"sctccd_comb_rt_{Guid.NewGuid():N}.xlsx");
         var multiPath = Path.Combine(Path.GetTempPath(), $"sctccd_multi_comb_{Guid.NewGuid():N}.xlsx");
         try
         {
+            // Kỳ 1 không có ai thi lại (List rỗng) -> KHÔNG tạo sheet "Kỳ 1", chỉ tạo "Kỳ 2" và "Kỳ 3"!
             var groups = new List<(SubjectModule, List<StudentProfile>)>
             {
+                (subKy1NoRetake, []),
                 (sub1, [s1, s2]),
-                (sub2, [s3])
+                (sub2, [s3]),
+                (subKy3, [s3])
             };
             BuiltInReportEngine.ExportCombinedClassRetakeSummaryWorkbook(sc, groups, standalonePath);
 
             using (var wb = new XLWorkbook(standalonePath))
             {
-                Assert.Single(wb.Worksheets);
-                var ws = wb.Worksheet(1);
+                Assert.Equal(2, wb.Worksheets.Count);
+                Assert.False(wb.Worksheets.Contains("Kỳ 1"));
+                Assert.Equal("Kỳ 2", wb.Worksheet(1).Name);
+                Assert.Equal("Kỳ 3", wb.Worksheet(2).Name);
+
+                var ws = wb.Worksheet("Kỳ 2");
                 Assert.StartsWith("DANH SÁCH SINH VIÊN THI LẠI (", ws.Cell(2, 1).GetString());
                 Assert.Equal("TRUNG CẤP KẾ TOÁN DOANH NGHIỆP A (KHÓA 29)", ws.Cell(3, 1).GetString());
 
@@ -1629,12 +1639,18 @@ public class CoreBusinessAndUpdateTests
                 Assert.Equal("CƠ SỞ DỮ LIỆU (4 TC)", ws.Cell(8, 1).GetString());
                 Assert.Equal(1, (int)ws.Cell(9, 1).GetDouble());
                 Assert.Equal("An", ws.Cell(9, 3).GetString());
+
+                // Sheet Kỳ 3
+                var ws3 = wb.Worksheet("Kỳ 3");
+                Assert.Equal("LẬP TRÌNH WEB (3 TC)", ws3.Cell(5, 1).GetString());
+                Assert.Equal(1, (int)ws3.Cell(6, 1).GetDouble());
+                Assert.Equal("An", ws3.Cell(6, 3).GetString());
             }
 
-            // Xuất kèm trong file Tổng hợp kỳ với tùy chọn bỏ tích s2
+            // Xuất kèm trong file Tổng hợp kỳ với tùy chọn bỏ tích s1 ở môn Tin học
             var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                GradeCalculator.BuildRetakeCandidateKey(sub1.Id, s2.StudentCode)
+                GradeCalculator.BuildRetakeCandidateKey(sub1.Id, s1.StudentCode)
             };
             BuiltInReportEngine.ExportMultiSemesterSynthesisWorkbook(
                 sc,
@@ -1649,10 +1665,8 @@ public class CoreBusinessAndUpdateTests
                 Assert.Equal(2, mwb.Worksheets.Count);
                 Assert.Equal("Kỳ 2", mwb.Worksheet(1).Name);
                 var th = mwb.Worksheet("TH_ThiLai");
-                Assert.Equal("TIN HỌC (2 TC)", th.Cell(5, 1).GetString());
-                Assert.Equal("Dương", th.Cell(6, 3).GetString());
-                Assert.Equal("CƠ SỞ DỮ LIỆU (4 TC)", th.Cell(7, 1).GetString());
-                Assert.Equal("An", th.Cell(8, 3).GetString());
+                Assert.Equal("CƠ SỞ DỮ LIỆU (4 TC)", th.Cell(5, 1).GetString());
+                Assert.Equal("Lan", th.Cell(6, 3).GetString());
             }
         }
         finally

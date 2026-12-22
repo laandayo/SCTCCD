@@ -403,11 +403,38 @@ public static class BuiltInReportEngine
         string outputPath,
         string? semesterLabel = null)
     {
-        if (groups.Count == 0 || groups.All(g => g.Students.Count == 0))
+        var activeGroups = groups.Where(g => g.Students.Count > 0).ToList();
+        if (activeGroups.Count == 0)
             throw new InvalidOperationException("Không có học viên nào được tích chọn trong Danh sách Thi lại.");
 
         using var wb = new XLWorkbook();
-        WriteCombinedClassRetakeSummarySheet(wb, "DS_ThiLai_Lop", sc, groups, semesterLabel);
+
+        // Nhóm theo từng học kỳ (chỉ tạo Sheet cho học kỳ CÓ học viên thi lại, tự động bỏ qua học kỳ trống)
+        var bySemester = activeGroups
+            .GroupBy(g =>
+            {
+                int n = SemesterCatalog.GetSemesterNumber(g.Subject.Semester);
+                return n > 0 ? $"#{n:D2}" : (string.IsNullOrWhiteSpace(g.Subject.Semester) ? "Khác" : g.Subject.Semester.Trim());
+            }, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(grp => grp.Key.StartsWith('#') ? 0 : 1)
+            .ThenBy(grp => grp.Key, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (var semGroup in bySemester)
+        {
+            var items = semGroup.ToList();
+            var firstSem = items[0].Subject.Semester;
+            var tabName = SemesterCatalog.GetShortTabName(firstSem);
+            if (string.IsNullOrWhiteSpace(tabName) || tabName.Equals("Toàn khóa", StringComparison.OrdinalIgnoreCase))
+                tabName = semGroup.Key.StartsWith('#') ? $"Kỳ {semGroup.Key[1..].TrimStart('0')}" : semGroup.Key;
+
+            var semHeader = !string.IsNullOrWhiteSpace(semesterLabel) && bySemester.Count == 1
+                ? semesterLabel
+                : (!string.IsNullOrWhiteSpace(firstSem) ? SemesterCatalog.GetOfficialHeaderTitle(firstSem).ToUpperInvariant() : tabName.ToUpperInvariant());
+
+            WriteCombinedClassRetakeSummarySheet(wb, tabName, sc, items, semHeader);
+        }
+
         wb.SaveAs(outputPath);
     }
 

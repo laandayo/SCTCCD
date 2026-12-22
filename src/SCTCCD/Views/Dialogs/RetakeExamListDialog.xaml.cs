@@ -290,9 +290,17 @@ public partial class RetakeExamListDialog : Window
                 groups,
                 dlg.FileName);
             ExportedFilePath = dlg.FileName;
+
+            var semTabs = groups
+                .Select(g => SemesterCatalog.GetShortTabName(g.Subject.Semester))
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(t => SemesterCatalog.GetSemesterNumber(t))
+                .ToList();
+
             MessageBox.Show(
                 this,
-                $"Đã xuất thành công Danh sách Thi lại gộp {groups.Count} môn ({SelectedCount} lượt HV) vào 1 Sheet:\n\n{dlg.FileName}",
+                $"Đã xuất thành công Danh sách Thi lại ({groups.Count} môn, {SelectedCount} lượt HV) thành {semTabs.Count} Sheet ({string.Join(", ", semTabs)}):\n\n{dlg.FileName}",
                 "Xuất Excel hoàn tất",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
