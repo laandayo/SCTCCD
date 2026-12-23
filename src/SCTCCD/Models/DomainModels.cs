@@ -316,6 +316,7 @@ public sealed class CohortWorkspace
     public List<SchoolClass> Classes { get; set; } = [];
     public List<CustomTemplateDefinition> CustomTemplates { get; set; } = [];
     public List<SubjectCatalogItem> SubjectCatalog { get; set; } = [];
+    public List<string> ExamRooms { get; set; } = [];
     public DateTime LastUpdatedUtc { get; set; } = DateTime.UtcNow;
 }
 

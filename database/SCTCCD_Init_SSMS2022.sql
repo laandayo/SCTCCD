@@ -356,6 +356,20 @@ END
 GO
 
 -- ============================================================================
+-- 6E. BẢNG DANH MỤC PHÒNG THI / ĐỊA ĐIỂM THI (DÙNG CHUNG ĐA MÁY)
+-- ============================================================================
+IF OBJECT_ID(N'dbo.ExamRooms', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ExamRooms
+    (
+        RoomName     NVARCHAR(150) NOT NULL CONSTRAINT PK_ExamRooms PRIMARY KEY,
+        SortOrder    INT           NOT NULL CONSTRAINT DF_ExamRooms_SortOrder DEFAULT 0,
+        UpdatedAtUtc DATETIME2     NOT NULL CONSTRAINT DF_ExamRooms_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+    );
+END
+GO
+
+-- ============================================================================
 -- 7. CÁC VIEW TRA CỨU NHANH TRONG SSMS 2022
 -- ============================================================================
 CREATE OR ALTER VIEW dbo.vw_ClassOverview

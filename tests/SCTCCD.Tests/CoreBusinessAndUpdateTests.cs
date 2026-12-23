@@ -1847,6 +1847,169 @@ public class CoreBusinessAndUpdateTests
         Assert.False(GradeCalculator.NeedsRetake(absentZero, dropped));
     }
 
+    [Fact]
+    public void ExamPaperExportService_ExportsCorrectSheets_FillsRequiredFields_AndLeavesExamDayCellsBlank()
+    {
+        var sc = new SchoolClass
+        {
+            Name = "TC Nghiệp vụ Nhà hàng A - Khóa 29",
+            ClassCode = "TCNVNHAK29",
+            CohortLabel = "Khóa 29",
+            AcademicYears = "2025 - 2027"
+        };
+        sc.Students.Add(new StudentProfile { StudentCode = "TC27K29A01", FirstName = "Y", LastName = "Biên", BirthDate = "10/09/2010" });
+        sc.Students.Add(new StudentProfile { StudentCode = "TC27K29A02", FirstName = "Cao Thị", LastName = "Là", BirthDate = "19/12/1994" });
+        sc.Students.Add(new StudentProfile { StudentCode = "TC27K29A03", FirstName = "Nguyễn", LastName = "Nghỉ", BirthDate = "01/01/2009", DropoutFromSemester = "Bỏ học từ Kỳ 1" });
+
+        var settings = new AppSettings
+        {
+            GoverningBody = "ỦY BAN NHÂN DÂN TỈNH QUẢNG TRỊ",
+            SchoolName = "TRƯỜNG CAO ĐẲNG KỸ THUẬT C - N NGHIỆP",
+            ProvinceName = "Quảng Trị",
+            TrainingHeadName = "Hoàng Bích Thủy"
+        };
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_exampaper_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            // 1. Viết -> đúng 2 sheet: DS LÝ THUYẾT, TỔNG KẾT LT
+            var writtenPath = Path.Combine(tempDir, "written.xlsx");
+            var writtenReq = new ExamPaperSubjectRequest
+            {
+                SubjectCode = "PL",
+                SubjectName = "Pháp luật",
+                Credits = 1,
+                Semester = "Học kỳ 2 (Năm thứ 1)",
+                ExamType = ExamPaperType.Written,
+                ExamDate = "Chiều 29/12/2026",
+                ExamRoom = "Phòng 4.03"
+            };
+            ExamPaperExportService.ExportSubjectExamPaperWorkbook(sc, writtenReq, settings, writtenPath);
+            using (var wb = new XLWorkbook(writtenPath))
+            {
+                Assert.Equal(["DS LÝ THUYẾT", "TỔNG KẾT LT"], wb.Worksheets.Select(w => w.Name).ToArray());
+
+                var ds = wb.Worksheet("DS LÝ THUYẾT");
+                Assert.Contains("Pháp luật", ds.Cell("B4").GetString());
+                Assert.Contains("Chiều 29/12/2026", ds.Cell("B6").GetString());
+                Assert.Contains("Phòng 4.03", ds.Cell("G6").GetString());
+                Assert.Equal("TC27K29A01", ds.Cell("C10").GetString());
+                Assert.Equal("TC27K29A02", ds.Cell("C11").GetString());
+                Assert.NotEqual("TC27K29A03", ds.Cell("C12").GetString()); // Đã loại HV bỏ học
+                Assert.True(string.IsNullOrEmpty(ds.Cell("G10").GetString())); // Số tờ giấy thi trống
+                Assert.True(string.IsNullOrEmpty(ds.Cell("H10").GetString())); // Ký tên trống
+                Assert.True(string.IsNullOrEmpty(ds.Cell("I10").GetString())); // Số phách trống
+
+                var tk = wb.Worksheet("TỔNG KẾT LT");
+                Assert.Contains("Pháp luật", tk.Cell("A7").GetString());
+                Assert.Contains("1", tk.Cell("A7").GetString());
+                Assert.Equal("Y", tk.Cell("B10").GetString());
+                Assert.True(string.IsNullOrEmpty(tk.Cell("E10").GetString())); // SBD trống
+                Assert.True(string.IsNullOrEmpty(tk.Cell("F10").GetString())); // Phách trống
+                Assert.True(string.IsNullOrEmpty(tk.Cell("G10").GetString())); // Điểm thi trống
+            }
+
+            // 2. Thực hành -> đúng 2 sheet: TỔNG KẾT THỰC HÀNH, DS THI THỰC HÀNH
+            var practicalPath = Path.Combine(tempDir, "practical.xlsx");
+            var practicalReq = new ExamPaperSubjectRequest
+            {
+                SubjectCode = "NVB2",
+                SubjectName = "Nghiệp vụ bàn 2",
+                Credits = 3,
+                Semester = "Học kỳ 1 (Năm thứ 1)",
+                ExamType = ExamPaperType.Practical,
+                ExamDate = "Chiều 28/12/2026",
+                ExamRoom = "Phòng TH"
+            };
+            ExamPaperExportService.ExportSubjectExamPaperWorkbook(sc, practicalReq, settings, practicalPath);
+            using (var wb = new XLWorkbook(practicalPath))
+            {
+                Assert.Equal(["TỔNG KẾT THỰC HÀNH", "DS THI THỰC HÀNH"], wb.Worksheets.Select(w => w.Name).ToArray());
+                var dsTh = wb.Worksheet("DS THI THỰC HÀNH");
+                Assert.Contains("Nghiệp vụ bàn 2", dsTh.Cell("B4").GetString());
+                Assert.Contains("Chiều 28/12/2026", dsTh.Cell("B6").GetString());
+                Assert.Contains("Phòng TH", dsTh.Cell("G6").GetString());
+                Assert.True(string.IsNullOrEmpty(dsTh.Cell("G9").GetString())); // Đề số trống
+                Assert.True(string.IsNullOrEmpty(dsTh.Cell("I9").GetString())); // Điểm Số trống
+                Assert.True(string.IsNullOrEmpty(dsTh.Cell("J9").GetString())); // Điểm Chữ trống
+            }
+
+            // 3. Tiếng Anh -> đúng 4 sheet: DS LÝ THUYẾT, TỔNG KẾT LT, PHIẾU TỔNG HỢP English, DS HS English
+            var englishPath = Path.Combine(tempDir, "english.xlsx");
+            var englishReq = new ExamPaperSubjectRequest
+            {
+                SubjectCode = "TA",
+                SubjectName = "Tiếng Anh chuyên ngành",
+                Credits = 4,
+                Semester = "Học kỳ 2 (Năm thứ 1)",
+                ExamType = ExamPaperType.English,
+                ExamDate = "Sáng 31/12/2026",
+                ExamRoom = "Phòng 4.03"
+            };
+            ExamPaperExportService.ExportSubjectExamPaperWorkbook(sc, englishReq, settings, englishPath);
+            using (var wb = new XLWorkbook(englishPath))
+            {
+                Assert.Equal(
+                    ["DS LÝ THUYẾT", "TỔNG KẾT LT", "PHIẾU TỔNG HỢP English", "DS HS English"],
+                    wb.Worksheets.Select(w => w.Name).ToArray());
+
+                var dsEn = wb.Worksheet("DS HS English");
+                Assert.Contains("Tiếng Anh chuyên ngành (phần Vấn đáp)", dsEn.Cell("B4").GetString());
+                Assert.Contains("Sáng 31/12/2026", dsEn.Cell("B6").GetString());
+                Assert.Contains("Phòng 4.03", dsEn.Cell("G6").GetString());
+                Assert.True(string.IsNullOrEmpty(dsEn.Cell("I10").GetString()));
+
+                var sumEn = wb.Worksheet("PHIẾU TỔNG HỢP English");
+                Assert.True(string.IsNullOrEmpty(sumEn.Cell("G11").GetString())); // Viết trống
+                Assert.True(string.IsNullOrEmpty(sumEn.Cell("H11").GetString())); // Vấn đáp trống
+                Assert.True(string.IsNullOrEmpty(sumEn.Cell("I11").GetString())); // Tổng trống
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExamPaperExportService_ExportsOneWorkbookPerSubject_InDirectory()
+    {
+        var sc = new SchoolClass { Name = "TC Điện A", ClassCode = "TCDAK29", AcademicYears = "2025 - 2027" };
+        sc.Students.Add(new StudentProfile { StudentCode = "SV01", FirstName = "Nguyễn", LastName = "An", BirthDate = "01/01/2008" });
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_exampaper_multi_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var requests = new List<ExamPaperSubjectRequest>
+            {
+                new() { SubjectName = "Vẽ kỹ thuật", Credits = 2, Semester = "Học kỳ 1 (Năm thứ 1)", ExamType = ExamPaperType.Written },
+                new() { SubjectName = "Tiếng Anh", Credits = 4, Semester = "Học kỳ 1 (Năm thứ 1)", ExamType = ExamPaperType.English }
+            };
+
+            var files = ExamPaperExportService.ExportMultipleExamPaperWorkbooks(sc, requests, new AppSettings(), tempDir);
+            Assert.Equal(2, files.Count);
+            Assert.All(files, f => Assert.True(File.Exists(f)));
+
+            using var wb1 = new XLWorkbook(files[0]);
+            Assert.Equal(2, wb1.Worksheets.Count);
+            using var wb2 = new XLWorkbook(files[1]);
+            Assert.Equal(4, wb2.Worksheets.Count);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void InitSqlScript_ContainsExamRoomsTable()
+    {
+        var script = SqlServerStorageService.GetInitScriptContent();
+        Assert.Contains("dbo.ExamRooms", script);
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

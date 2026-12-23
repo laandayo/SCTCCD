@@ -111,8 +111,14 @@
                             Margin="0,0,6,0"
                             Click="OnBulkUpdateCohortsClick" />
                     <Button Content="🖨️ In Biên Chế"
+                            Margin="0,0,6,0"
                             ToolTip="Xem trước và in danh sách biên chế lớp ra khổ A4"
                             Click="OnPrintRosterClick" />
+                    <Button x:Name="PrintExamPaperBtn"
+                            Content="📋 In Biên Bản Thi"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            ToolTip="Xuất hoặc in bộ biên bản thi (Lý thuyết / Thực hành / Tiếng Anh) cho các môn của lớp hoặc từ danh mục DB"
+                            Click="OnOpenExamPaperDialogClick" />
                 </WrapPanel>
             </WrapPanel>
         </Border>

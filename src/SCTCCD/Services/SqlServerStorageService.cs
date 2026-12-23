@@ -471,6 +471,24 @@ public sealed class SqlServerStorageService
             }
         }
 
+        // 7. Đọc Danh mục Phòng thi / Địa điểm thi
+        await using (var cmd = new SqlCommand("""
+            IF OBJECT_ID(N'dbo.ExamRooms', N'U') IS NOT NULL
+                SELECT RoomName FROM dbo.ExamRooms ORDER BY SortOrder, RoomName;
+            """, conn))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await r.ReadAsync(ct))
+            {
+                var roomName = GetStr(r, 0).Trim();
+                if (!string.IsNullOrWhiteSpace(roomName) &&
+                    !ws.ExamRooms.Any(x => x.Equals(roomName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    ws.ExamRooms.Add(roomName);
+                }
+            }
+        }
+
         return ws;
     }
 
@@ -492,6 +510,7 @@ public sealed class SqlServerStorageService
                 DELETE FROM dbo.SchoolClasses;
                 DELETE FROM dbo.CustomTemplates;
                 DELETE FROM dbo.SubjectCatalog;
+                DELETE FROM dbo.ExamRooms;
                 """;
             await using (var clearCmd = new SqlCommand(clearSql, conn, tx) { CommandTimeout = 60 })
             {
@@ -538,8 +557,10 @@ public sealed class SqlServerStorageService
                 await InsertSubjectCatalogItemAsync(conn, tx, cat, catIdx, ct);
             }
 
+            await InsertExamRoomsAsync(conn, tx, workspace.ExamRooms, ct);
+
             await WriteSyncLogAsync(conn, tx, "PUSH_WORKSPACE",
-                $"Đã đồng bộ toàn bộ {workspace.Classes.Count} lớp, {workspace.Classes.Sum(c => c.Students.Count)} HV, {workspace.Classes.Sum(c => c.Subjects.Count)} môn, {workspace.SubjectCatalog.Count} danh mục môn, {workspace.CustomTemplates.Count} mẫu tùy biến.",
+                $"Đã đồng bộ toàn bộ {workspace.Classes.Count} lớp, {workspace.Classes.Sum(c => c.Students.Count)} HV, {workspace.Classes.Sum(c => c.Subjects.Count)} môn, {workspace.SubjectCatalog.Count} danh mục môn, {workspace.ExamRooms.Count} phòng thi, {workspace.CustomTemplates.Count} mẫu tùy biến.",
                 ClientInstanceId,
                 ct);
 
@@ -725,6 +746,59 @@ public sealed class SqlServerStorageService
         {
             await tx.RollbackAsync(ct);
             throw;
+        }
+    }
+
+    public async Task SyncExamRoomsAsync(
+        IReadOnlyList<string> rooms,
+        AppSettings cfg,
+        string? runtimePassword = null,
+        CancellationToken ct = default)
+    {
+        var connStr = BuildConnectionString(cfg, runtimePassword);
+        await using var conn = new SqlConnection(connStr);
+        await conn.OpenAsync(ct);
+
+        await EnsureSchemaReadyAsync(conn, ct);
+
+        await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
+        try
+        {
+            await using (var delCmd = new SqlCommand("DELETE FROM dbo.ExamRooms", conn, tx))
+                await delCmd.ExecuteNonQueryAsync(ct);
+
+            await InsertExamRoomsAsync(conn, tx, rooms, ct);
+
+            await WriteSyncLogAsync(conn, tx, "SYNC_EXAM_ROOMS",
+                $"Đã đồng bộ {rooms.Count} phòng thi lên SQL Server.",
+                ClientInstanceId,
+                ct);
+            await tx.CommitAsync(ct);
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+    }
+
+    private static async Task InsertExamRoomsAsync(SqlConnection conn, SqlTransaction tx, IReadOnlyList<string> rooms, CancellationToken ct)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int sortOrder = 0;
+        foreach (var raw in rooms)
+        {
+            var name = raw?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(name) || !seen.Add(name)) continue;
+
+            const string sql = """
+                INSERT INTO dbo.ExamRooms (RoomName, SortOrder, UpdatedAtUtc)
+                VALUES (@RoomName, @SortOrder, SYSUTCDATETIME());
+                """;
+            await using var cmd = new SqlCommand(sql, conn, tx) { CommandTimeout = 15 };
+            AddStr(cmd, "@RoomName", name.Length > 150 ? name[..150] : name);
+            cmd.Parameters.AddWithValue("@SortOrder", sortOrder++);
+            await cmd.ExecuteNonQueryAsync(ct);
         }
     }
 
@@ -1234,6 +1308,15 @@ public sealed class SqlServerStorageService
                     CohortLabel   NVARCHAR(100) NOT NULL CONSTRAINT PK_CohortAcademicYears PRIMARY KEY,
                     AcademicYears NVARCHAR(100) NOT NULL,
                     UpdatedAtUtc  DATETIME2     NOT NULL CONSTRAINT DF_CohortAcademicYears_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+                );
+            END
+            IF OBJECT_ID(N'dbo.ExamRooms', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.ExamRooms
+                (
+                    RoomName     NVARCHAR(150) NOT NULL CONSTRAINT PK_ExamRooms PRIMARY KEY,
+                    SortOrder    INT           NOT NULL CONSTRAINT DF_ExamRooms_SortOrder DEFAULT 0,
+                    UpdatedAtUtc DATETIME2     NOT NULL CONSTRAINT DF_ExamRooms_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
                 );
             END
             """, conn);

@@ -325,4 +325,19 @@ public partial class StudentsProfilePage : UserControl
         var preview = new PrintPreviewWindow(doc) { Owner = Window.GetWindow(this) };
         preview.ShowDialog();
     }
+
+    private void OnOpenExamPaperDialogClick(object sender, RoutedEventArgs e)
+    {
+        if (_shell.SelectedClass is null)
+        {
+            MessageBox.Show("Vui lòng chọn một lớp học trước khi xuất/in Biên bản thi.", "Chưa chọn lớp", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dlg = new ExamPaperExportDialog(_shell, _shell.SelectedClass)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        dlg.ShowDialog();
+    }
 }

@@ -139,6 +139,7 @@ public sealed class AppShellController : INotifyPropertyChanged
     private HashSet<string> _syncedClassIds = new(StringComparer.OrdinalIgnoreCase);
     private int _syncedTemplateCount;
     private int _syncedCatalogCount;
+    private int _syncedExamRoomsCount;
 
     public AppShellController(AppSettingsService settingsService, WorkspaceStorageService storageService)
     {
@@ -336,6 +337,60 @@ public sealed class AppShellController : INotifyPropertyChanged
         }
     }
 
+    public bool AddExamRoom(string roomName)
+    {
+        var clean = roomName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(clean)) return false;
+        if (Workspace.ExamRooms.Any(x => x.Equals(clean, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        Workspace.ExamRooms.Add(clean);
+        Workspace.ExamRooms.Sort(StringComparer.OrdinalIgnoreCase);
+        SaveLocalCacheOnly();
+        StatusText = $"Đã thêm phòng thi '{clean}' vào danh mục.";
+        if (IsSqlServerMode && (SettingsService.Current.SqlUseWindowsAuth || !string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword)))
+        {
+            _ = SyncExamRoomsBackgroundAsync();
+        }
+        return true;
+    }
+
+    public bool DeleteExamRoom(string roomName)
+    {
+        var clean = roomName?.Trim() ?? string.Empty;
+        int removed = Workspace.ExamRooms.RemoveAll(x => x.Equals(clean, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0) return false;
+
+        SaveLocalCacheOnly();
+        StatusText = $"Đã xóa phòng thi '{clean}' khỏi danh mục.";
+        if (IsSqlServerMode && (SettingsService.Current.SqlUseWindowsAuth || !string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword)))
+        {
+            _ = SyncExamRoomsBackgroundAsync();
+        }
+        return true;
+    }
+
+    private async Task SyncExamRoomsBackgroundAsync()
+    {
+        await _sqlSyncLock.WaitAsync();
+        try
+        {
+            await SqlStorageService.SyncExamRoomsAsync(Workspace.ExamRooms, SettingsService.Current);
+            _syncedExamRoomsCount = Workspace.ExamRooms.Count;
+            DispatchToUi(() =>
+                StatusText = $"Đã đồng bộ danh mục Phòng thi ({Workspace.ExamRooms.Count} phòng) lên SQL Server.");
+        }
+        catch (Exception ex)
+        {
+            DispatchToUi(() =>
+                StatusText = $"Đã lưu Phòng thi cục bộ (chưa đồng bộ SQL: {ex.Message}).");
+        }
+        finally
+        {
+            _sqlSyncLock.Release();
+        }
+    }
+
     private void SaveLocalCacheOnly()
     {
         var customPath = SettingsService.Current.LastWorkspacePath;
@@ -422,6 +477,13 @@ public sealed class AppShellController : INotifyPropertyChanged
                 {
                     await SqlStorageService.SyncSubjectCatalogAsync(Workspace.SubjectCatalog, SettingsService.Current);
                     _syncedCatalogCount = Workspace.SubjectCatalog.Count;
+                    syncedAnything = true;
+                }
+
+                if (Workspace.ExamRooms.Count != _syncedExamRoomsCount)
+                {
+                    await SqlStorageService.SyncExamRoomsAsync(Workspace.ExamRooms, SettingsService.Current);
+                    _syncedExamRoomsCount = Workspace.ExamRooms.Count;
                     syncedAnything = true;
                 }
 
@@ -548,6 +610,7 @@ public sealed class AppShellController : INotifyPropertyChanged
         _syncedClassIds = Workspace.Classes.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _syncedTemplateCount = Workspace.CustomTemplates.Count;
         _syncedCatalogCount = Workspace.SubjectCatalog.Count;
+        _syncedExamRoomsCount = Workspace.ExamRooms.Count;
     }
 
     public async Task<(int UpdatedLocal, int UpdatedSql, string Message)> BulkUpdateCohortYearsAsync(
