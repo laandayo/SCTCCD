@@ -249,10 +249,16 @@
                   Grid.Row="2"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
-                  SelectionUnit="FullRow">
+                  SelectionUnit="FullRow"
+                  BeginningEdit="OnGradesGridBeginningEdit">
             <DataGrid.RowStyle>
                 <Style TargetType="DataGridRow">
                     <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource SuccessSubtleBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding IsFlaggedForCurrentSemester}" Value="True">
                             <Setter Property="Background" Value="{DynamicResource DangerSubtleBrush}" />
                             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
@@ -263,12 +269,8 @@
             </DataGrid.RowStyle>
             <DataGrid.ContextMenu>
                 <ContextMenu>
-                    <MenuItem Header="📝 Xem trước / Xuất / In Danh sách Thi lại (Lần 2)" FontWeight="SemiBold" Click="OnOpenRetakeExamListClick" />
-                    <MenuItem Header="📑 Xuất Bảng tổng hợp kết quả học tập Đa Kỳ (Kỳ 1, Kỳ 2, Kỳ 3...)" Click="OnExportMultiSemesterSummaryClick" />
-                    <MenuItem x:Name="CtxBulkImport" Header="📥 Bulk Import hàng loạt nhiều file / thư mục điểm các môn" Click="OnOpenBulkImportDialogClick" />
-                    <MenuItem Header="📚 Xuất Danh sách điểm nhiều môn (A, B, C...) ra 1 file Excel nhiều Sheet" Click="OnExportMultiSubjectsClick" />
-                    <MenuItem Header="📊 Xuất Danh sách điểm môn này (Mẫu chuẩn 30 cột)" Click="OnExportSingleSubjectGradeClick" />
-                    <MenuItem Header="📄 Xuất Biểu mẫu Điểm tổng kết chính thức của môn này" Click="OnExportFinalGradeExcelClick" />
+                    <MenuItem x:Name="CtxToggleLockRow" Header="🔒 Khóa / Mở khóa dòng điểm đang chọn (Chống sửa &amp; chống ghi đè khi Import)" FontWeight="SemiBold" Click="OnToggleLockSelectedRowClick" />
+                    <Separator />
                     <MenuItem x:Name="CtxAutoSbd" Header="🔢 Đánh Số báo danh (SBD) tự động cho HV đủ điều kiện" Click="OnAutoNumberSbdClick" />
                     <MenuItem x:Name="CtxPasteExam" Header="📋 Dán cột điểm Thi 1 từ Clipboard (Excel)" Click="OnPasteExamScoresFromClipboardClick" />
                     <MenuItem x:Name="CtxToggleDropFlag" Header="🚩 Bật / Tắt Flag nghỉ học từ Học kỳ này (Bôi màu &amp; ẩn khi xuất)" Click="OnMarkStudentDroppedFromCurrentSemesterClick" />

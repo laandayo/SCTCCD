@@ -49,75 +49,86 @@ public sealed class StudentGradeRowViewModel : INotifyPropertyChanged
     public string ExamNumber
     {
         get => _grade.ExamNumber?.ToString() ?? string.Empty;
-        set { _grade.ExamNumber = int.TryParse(value, out var n) ? n : null; NotifyAll(); }
+        set { if (_grade.IsLocked) return; _grade.ExamNumber = int.TryParse(value, out var n) ? n : null; NotifyAll(); }
     }
 
     public string PaperSheets
     {
         get => _grade.PaperSheets;
-        set { _grade.PaperSheets = value?.Trim() ?? string.Empty; NotifyAll(); }
+        set { if (_grade.IsLocked) return; _grade.PaperSheets = value?.Trim() ?? string.Empty; NotifyAll(); }
     }
 
     public string SealCode
     {
         get => _grade.SealCode;
-        set { _grade.SealCode = value?.Trim() ?? string.Empty; NotifyAll(); }
+        set { if (_grade.IsLocked) return; _grade.SealCode = value?.Trim() ?? string.Empty; NotifyAll(); }
     }
 
     public string QuestionCode
     {
         get => _grade.QuestionCode;
-        set { _grade.QuestionCode = value?.Trim() ?? string.Empty; NotifyAll(); }
+        set { if (_grade.IsLocked) return; _grade.QuestionCode = value?.Trim() ?? string.Empty; NotifyAll(); }
     }
 
-    public string Mark11 { get => Fmt(_grade.Mark11); set { _grade.Mark11 = ParseScore(value); Recalc(); } }
-    public string Mark12 { get => Fmt(_grade.Mark12); set { _grade.Mark12 = ParseScore(value); Recalc(); } }
-    public string Mark13 { get => Fmt(_grade.Mark13); set { _grade.Mark13 = ParseScore(value); Recalc(); } }
-    public string Mark14 { get => Fmt(_grade.Mark14); set { _grade.Mark14 = ParseScore(value); Recalc(); } }
+    public string Mark11 { get => Fmt(_grade.Mark11); set { if (_grade.IsLocked) return; _grade.Mark11 = ParseScore(value); Recalc(); } }
+    public string Mark12 { get => Fmt(_grade.Mark12); set { if (_grade.IsLocked) return; _grade.Mark12 = ParseScore(value); Recalc(); } }
+    public string Mark13 { get => Fmt(_grade.Mark13); set { if (_grade.IsLocked) return; _grade.Mark13 = ParseScore(value); Recalc(); } }
+    public string Mark14 { get => Fmt(_grade.Mark14); set { if (_grade.IsLocked) return; _grade.Mark14 = ParseScore(value); Recalc(); } }
 
-    public string Mark21 { get => Fmt(_grade.Mark21); set { _grade.Mark21 = ParseScore(value); Recalc(); } }
-    public string Mark22 { get => Fmt(_grade.Mark22); set { _grade.Mark22 = ParseScore(value); Recalc(); } }
-    public string Mark23 { get => Fmt(_grade.Mark23); set { _grade.Mark23 = ParseScore(value); Recalc(); } }
-    public string Mark24 { get => Fmt(_grade.Mark24); set { _grade.Mark24 = ParseScore(value); Recalc(); } }
-    public string Mark25 { get => Fmt(_grade.Mark25); set { _grade.Mark25 = ParseScore(value); Recalc(); } }
-    public string Mark26 { get => Fmt(_grade.Mark26); set { _grade.Mark26 = ParseScore(value); Recalc(); } }
+    public string Mark21 { get => Fmt(_grade.Mark21); set { if (_grade.IsLocked) return; _grade.Mark21 = ParseScore(value); Recalc(); } }
+    public string Mark22 { get => Fmt(_grade.Mark22); set { if (_grade.IsLocked) return; _grade.Mark22 = ParseScore(value); Recalc(); } }
+    public string Mark23 { get => Fmt(_grade.Mark23); set { if (_grade.IsLocked) return; _grade.Mark23 = ParseScore(value); Recalc(); } }
+    public string Mark24 { get => Fmt(_grade.Mark24); set { if (_grade.IsLocked) return; _grade.Mark24 = ParseScore(value); Recalc(); } }
+    public string Mark25 { get => Fmt(_grade.Mark25); set { if (_grade.IsLocked) return; _grade.Mark25 = ParseScore(value); Recalc(); } }
+    public string Mark26 { get => Fmt(_grade.Mark26); set { if (_grade.IsLocked) return; _grade.Mark26 = ParseScore(value); Recalc(); } }
 
     public string TestAverage
     {
         get => Fmt(_grade.TestAverage);
-        set { _grade.TestAverage = ParseScore(value); Recalc(); }
+        set { if (_grade.IsLocked) return; _grade.TestAverage = ParseScore(value); Recalc(); }
     }
 
     public string AbsencePercent
     {
         get => _grade.AbsencePercent > 0 ? _grade.AbsencePercent.ToString("0.#", CultureInfo.InvariantCulture) : string.Empty;
-        set { _grade.AbsencePercent = ParseScore(value, 100) ?? 0; NotifyAll(); }
+        set { if (_grade.IsLocked) return; _grade.AbsencePercent = ParseScore(value, 100) ?? 0; NotifyAll(); }
     }
 
-    public string WrittenScore { get => Fmt(_grade.WrittenScore); set { _grade.WrittenScore = ParseScore(value); Recalc(); } }
-    public string OralScore { get => Fmt(_grade.OralScore); set { _grade.OralScore = ParseScore(value); Recalc(); } }
-    public string SupervisorScore { get => Fmt(_grade.SupervisorScore); set { _grade.SupervisorScore = ParseScore(value); Recalc(); } }
-    public string EnterpriseScore { get => Fmt(_grade.EnterpriseScore); set { _grade.EnterpriseScore = ParseScore(value); Recalc(); } }
+    public string WrittenScore { get => Fmt(_grade.WrittenScore); set { if (_grade.IsLocked) return; _grade.WrittenScore = ParseScore(value); Recalc(); } }
+    public string OralScore { get => Fmt(_grade.OralScore); set { if (_grade.IsLocked) return; _grade.OralScore = ParseScore(value); Recalc(); } }
+    public string SupervisorScore { get => Fmt(_grade.SupervisorScore); set { if (_grade.IsLocked) return; _grade.SupervisorScore = ParseScore(value); Recalc(); } }
+    public string EnterpriseScore { get => Fmt(_grade.EnterpriseScore); set { if (_grade.IsLocked) return; _grade.EnterpriseScore = ParseScore(value); Recalc(); } }
 
-    public string Exam1 { get => Fmt(_grade.Exam1); set { _grade.Exam1 = ParseScore(value); Recalc(); } }
-    public string Exam2 { get => Fmt(_grade.Exam2); set { _grade.Exam2 = ParseScore(value); Recalc(); } }
+    public string Exam1 { get => Fmt(_grade.Exam1); set { if (_grade.IsLocked) return; _grade.Exam1 = ParseScore(value); Recalc(); } }
+    public string Exam2 { get => Fmt(_grade.Exam2); set { if (_grade.IsLocked) return; _grade.Exam2 = ParseScore(value); Recalc(); } }
 
     public string Summary1
     {
         get => Fmt(_grade.Summary1);
-        set { _grade.Summary1 = ParseScore(value); NotifyAll(); }
+        set { if (_grade.IsLocked) return; _grade.Summary1 = ParseScore(value); NotifyAll(); }
     }
 
     public string Summary2
     {
         get => Fmt(_grade.Summary2);
-        set { _grade.Summary2 = ParseScore(value); NotifyAll(); }
+        set { if (_grade.IsLocked) return; _grade.Summary2 = ParseScore(value); NotifyAll(); }
     }
 
     public string Note
     {
         get => string.IsNullOrWhiteSpace(_grade.Note) ? _student.Note : _grade.Note;
-        set { _grade.Note = value?.Trim() ?? string.Empty; NotifyAll(); }
+        set { if (_grade.IsLocked) return; _grade.Note = value?.Trim() ?? string.Empty; NotifyAll(); }
+    }
+
+    public bool IsLocked
+    {
+        get => _grade.IsLocked;
+        set
+        {
+            if (_grade.IsLocked == value) return;
+            _grade.IsLocked = value;
+            NotifyAll();
+        }
     }
 
     public string EligibilityLabel =>
@@ -151,22 +162,27 @@ public sealed class StudentGradeRowViewModel : INotifyPropertyChanged
     {
         get
         {
+            var parts = new List<string>();
+            if (_grade.IsLocked)
+                parts.Add("🔒 Đã khóa");
             if (IsFlaggedForCurrentSemester)
-                return $"🚩 Nghỉ từ {_student.DropoutFromSemester}";
-            if (!string.IsNullOrWhiteSpace(_student.DropoutFromSemester))
-                return $"⚠️ Nghỉ từ {_student.DropoutFromSemester}";
-            return string.Empty;
+                parts.Add($"🚩 Nghỉ từ {_student.DropoutFromSemester}");
+            else if (!string.IsNullOrWhiteSpace(_student.DropoutFromSemester))
+                parts.Add($"⚠️ Nghỉ từ {_student.DropoutFromSemester}");
+            return string.Join(" | ", parts);
         }
     }
 
     public void Recalc()
     {
+        if (_grade.IsLocked) return;
         GradeCalculator.RecalculateGrade(_grade, _subject, _student);
         NotifyAll();
     }
 
     public void ClearAllScores()
     {
+        if (_grade.IsLocked) return;
         _grade.Mark11 = _grade.Mark12 = _grade.Mark13 = _grade.Mark14 = null;
         _grade.Mark21 = _grade.Mark22 = _grade.Mark23 = _grade.Mark24 = _grade.Mark25 = _grade.Mark26 = null;
         _grade.TestAverage = null;
@@ -239,11 +255,38 @@ public partial class GradeEntryPage : UserControl
         SubSemesterCombo.IsEnabled = edit;
         SubExamModeCombo.IsEnabled = edit;
         ExcludeFromSummaryCheck.IsEnabled = edit;
-        CtxBulkImport.IsEnabled = edit;
+        CtxToggleLockRow.IsEnabled = edit;
         CtxAutoSbd.IsEnabled = edit;
         CtxPasteExam.IsEnabled = edit;
         CtxToggleDropFlag.IsEnabled = edit;
         CtxClearRow.IsEnabled = edit;
+    }
+
+    private void OnGradesGridBeginningEdit(object sender, DataGridBeginningEditEventArgs e)
+    {
+        if (e.Row.Item is StudentGradeRowViewModel row && row.IsLocked)
+        {
+            e.Cancel = true;
+            _shell.StatusText = $"🔒 Dòng điểm của '{row.FirstName} {row.LastName}' đang bị khóa. Chuột phải chọn Mở khóa để chỉnh sửa.";
+        }
+    }
+
+    private void OnToggleLockSelectedRowClick(object sender, RoutedEventArgs e)
+    {
+        if (!_shell.GuardEditMode("khóa/mở khóa dòng điểm")) return;
+        var targets = GradesGrid.SelectedItems.OfType<StudentGradeRowViewModel>().ToList();
+        if (targets.Count == 0 && GradesGrid.SelectedItem is StudentGradeRowViewModel single)
+            targets.Add(single);
+        if (targets.Count == 0) return;
+
+        bool newLockState = targets.Any(t => !t.IsLocked);
+        foreach (var t in targets)
+            t.IsLocked = newLockState;
+
+        _shell.SaveWorkspace();
+        _shell.StatusText = newLockState
+            ? $"🔒 Đã khóa {targets.Count} dòng điểm (tô xanh lá — sẽ giữ nguyên kể cả khi Bulk Import lại)."
+            : $"🔓 Đã mở khóa {targets.Count} dòng điểm.";
     }
 
     private void OnOpenRetakeExamListClick(object sender, RoutedEventArgs e)
@@ -683,6 +726,7 @@ public partial class GradeEntryPage : UserControl
         var cfg = _shell.SettingsService.Current;
         foreach (var r in _rows)
         {
+            if (r.IsLocked) continue;
             if (!r.IsFlaggedForCurrentSemester &&
                 !r.RawStudent.IsWithdrawnOrDropped &&
                 (r.RawGrade.TestAverage is null || GradeCalculator.IsEligibleForExam(r.RawGrade, r.RawStudent, cfg.MinEligibleTestAverage, cfg.MaxAllowedAbsencePercent)))
@@ -699,7 +743,11 @@ public partial class GradeEntryPage : UserControl
 
     private void OnRecalculateAllClick(object sender, RoutedEventArgs e)
     {
-        foreach (var r in _rows) r.Recalc();
+        foreach (var r in _rows)
+        {
+            if (r.IsLocked) continue;
+            r.Recalc();
+        }
         _shell.SaveWorkspace();
     }
 
@@ -752,13 +800,18 @@ public partial class GradeEntryPage : UserControl
 
         int startIdx = GradesGrid.SelectedIndex >= 0 ? GradesGrid.SelectedIndex : 0;
         int count = 0;
+        int skippedLocked = 0;
         for (int i = 0; i < lines.Length && startIdx + i < _rows.Count; i++)
         {
+            var row = _rows[startIdx + i];
+            if (row.IsLocked) { skippedLocked++; continue; }
             var firstCell = lines[i].Split('\t')[0].Trim();
-            _rows[startIdx + i].Exam1 = firstCell;
+            row.Exam1 = firstCell;
             count++;
         }
-        _shell.StatusText = $"Đã dán {count} điểm thi L1 từ Clipboard và tính lại tổng kết môn.";
+        _shell.StatusText = skippedLocked > 0
+            ? $"Đã dán {count} điểm thi L1 từ Clipboard (bỏ qua {skippedLocked} dòng đã khóa)."
+            : $"Đã dán {count} điểm thi L1 từ Clipboard và tính lại tổng kết môn.";
     }
 
     private void OnClearSelectedRowGradeClick(object sender, RoutedEventArgs e)
@@ -766,6 +819,11 @@ public partial class GradeEntryPage : UserControl
         if (!_shell.GuardEditMode("xóa trắng điểm")) return;
         if (GradesGrid.SelectedItem is StudentGradeRowViewModel row)
         {
+            if (row.IsLocked)
+            {
+                _shell.StatusText = $"🔒 Không thể xóa trắng vì dòng điểm của '{row.FirstName} {row.LastName}' đang bị khóa.";
+                return;
+            }
             row.ClearAllScores();
             _shell.SaveWorkspace();
         }

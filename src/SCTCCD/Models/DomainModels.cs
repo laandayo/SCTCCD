@@ -690,6 +690,12 @@ public sealed class StudentSubjectGrade
 
     public string Note { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Khi bật khóa (true), dòng điểm sẽ được tô xanh lá (tông Chế độ Dò), chặn chỉnh sửa trực tiếp
+    /// và tự động bỏ qua khi Import / Bulk Import lại bảng điểm.
+    /// </summary>
+    public bool IsLocked { get; set; }
+
     public IEnumerable<double> GetRegularMarks()
     {
         if (Mark11.HasValue) yield return Mark11.Value;

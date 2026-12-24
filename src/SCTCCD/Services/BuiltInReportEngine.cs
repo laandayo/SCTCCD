@@ -43,6 +43,12 @@ public sealed class GeneratedReportDocument
     public string SignDateText { get; init; } = string.Empty;
     public List<SignatureBlock> Signatures { get; init; } = [];
     public bool IsLandscape { get; init; }
+
+    // Thuộc tính tùy chọn để bản in A4 "In Biên Bản Thi" trình bày giống hệt file Excel xuất ra
+    public string? ExamPaperSheetKind { get; init; }
+    public List<(string Left, string Right)> InfoPairs { get; init; } = [];
+    public List<string> SecondarySignatureRow { get; init; } = [];
+    public string? RightAlignedFinalSignature { get; init; }
 }
 
 public static class BuiltInReportEngine

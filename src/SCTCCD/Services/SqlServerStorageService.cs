@@ -350,7 +350,7 @@ public sealed class SqlServerStorageService
                    TestAverage, AbsencePercent, EligibilityOverride, ExamNumber, PaperSheets,
                    SealCode, QuestionCode, WrittenScore, OralScore, SupervisorScore, EnterpriseScore,
                    Exam1, Exam2, Exam3, Summary1, Summary2, Summary3, StudyGroup, AttemptCount,
-                   NotRegistered, TransferredGrade, Exempted, CreatedDate, CreatedBy, ModifiedDate, ModifiedBy, Note
+                   NotRegistered, TransferredGrade, Exempted, CreatedDate, CreatedBy, ModifiedDate, ModifiedBy, Note, IsLocked
             FROM dbo.StudentGrades
             """, conn))
         await using (var r = await cmd.ExecuteReaderAsync(ct))
@@ -404,7 +404,8 @@ public sealed class SqlServerStorageService
                     CreatedBy = GetStr(r, 40),
                     ModifiedDate = GetStr(r, 41),
                     ModifiedBy = GetStr(r, 42),
-                    Note = GetStr(r, 43)
+                    Note = GetStr(r, 43),
+                    IsLocked = GetBool(r, 44, false)
                 });
             }
         }
@@ -1389,6 +1390,8 @@ public sealed class SqlServerStorageService
                 ALTER TABLE dbo.SchoolClasses ADD RowVersion ROWVERSION NOT NULL;
             IF COL_LENGTH(N'dbo.Subjects', N'ExcludeFromSummary') IS NULL
                 ALTER TABLE dbo.Subjects ADD ExcludeFromSummary BIT NOT NULL CONSTRAINT DF_Subjects_ExcludeFromSummary DEFAULT 0;
+            IF COL_LENGTH(N'dbo.StudentGrades', N'IsLocked') IS NULL
+                ALTER TABLE dbo.StudentGrades ADD IsLocked BIT NOT NULL CONSTRAINT DF_StudentGrades_IsLocked DEFAULT 0;
             IF OBJECT_ID(N'dbo.SubjectCatalog', N'U') IS NULL
             BEGIN
                 CREATE TABLE dbo.SubjectCatalog
@@ -1622,7 +1625,7 @@ public sealed class SqlServerStorageService
                 TestAverage, AbsencePercent, EligibilityOverride, ExamNumber, PaperSheets,
                 SealCode, QuestionCode, WrittenScore, OralScore, SupervisorScore, EnterpriseScore,
                 Exam1, Exam2, Exam3, Summary1, Summary2, Summary3, StudyGroup, AttemptCount,
-                NotRegistered, TransferredGrade, Exempted, CreatedDate, CreatedBy, ModifiedDate, ModifiedBy, Note
+                NotRegistered, TransferredGrade, Exempted, CreatedDate, CreatedBy, ModifiedDate, ModifiedBy, Note, IsLocked
             )
             VALUES
             (
@@ -1631,7 +1634,7 @@ public sealed class SqlServerStorageService
                 @TestAverage, @AbsencePercent, @EligibilityOverride, @ExamNumber, @PaperSheets,
                 @SealCode, @QuestionCode, @WrittenScore, @OralScore, @SupervisorScore, @EnterpriseScore,
                 @Exam1, @Exam2, @Exam3, @Summary1, @Summary2, @Summary3, @StudyGroup, @AttemptCount,
-                @NotRegistered, @TransferredGrade, @Exempted, @CreatedDate, @CreatedBy, @ModifiedDate, @ModifiedBy, @Note
+                @NotRegistered, @TransferredGrade, @Exempted, @CreatedDate, @CreatedBy, @ModifiedDate, @ModifiedBy, @Note, @IsLocked
             )
             """;
         await using var cmd = new SqlCommand(sql, conn, tx) { CommandTimeout = 30 };
@@ -1679,6 +1682,7 @@ public sealed class SqlServerStorageService
         AddStr(cmd, "@ModifiedDate", g.ModifiedDate);
         AddStr(cmd, "@ModifiedBy", g.ModifiedBy);
         AddStr(cmd, "@Note", g.Note);
+        cmd.Parameters.AddWithValue("@IsLocked", g.IsLocked);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 

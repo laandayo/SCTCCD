@@ -625,6 +625,7 @@ public sealed class ExcelImportService
                 touchedSubjects.Add(subject.Id);
 
                 var grade = GetOrCreateGrade(subject, student.StudentCode);
+                if (grade.IsLocked) continue; // Giữ nguyên điểm dòng đã khóa khi Bulk Import
                 var tbkt = ParseNullableDouble(GetCellAny(row, colMap, "TBKT", "Điểm TBKT"));
                 var exam1 = ParseNullableDouble(GetCellAny(row, colMap, "Thi lần 1", "Thi 1", "Điểm thi L1"));
                 var exam2 = ParseNullableDouble(GetCellAny(row, colMap, "Thi lần 2", "Thi 2", "Điểm thi L2"));
@@ -735,6 +736,7 @@ public sealed class ExcelImportService
                 student.BirthDate = StudentProfile.NormalizeBirthDate(dob);
 
             var grade = GetOrCreateGrade(subject, student.StudentCode);
+            if (grade.IsLocked) continue; // Giữ nguyên điểm dòng đã khóa khi Import
             // Bỏ qua nhập các cột điểm thành phần HS 11..HS 14 và HS 21..HS 26 theo yêu cầu, chỉ lấy TBKT và các cột điểm thi/tổng kết
             grade.TestAverage = ParseNullableDouble(GetCellAny(row, colMap, "TBKT"));
             grade.Exam1 = ParseNullableDouble(GetCellAny(row, colMap, "Thi 1", "Thi1"));
@@ -979,6 +981,7 @@ public sealed class ExcelImportService
 
             var student = UpsertStudentBasic(schoolClass, code, firstName, lastName, summary);
             var grade = GetOrCreateGrade(subject, student.StudentCode);
+            if (grade.IsLocked) continue; // Giữ nguyên điểm dòng đã khóa khi Import
 
             // Bỏ qua các cột Mark11..Mark211 (HS 11..HS 26), giữ nguyên TestAverage và điểm thi/tổng kết
             grade.TestAverage = ParseNullableDouble(GetCell(row, colMap, "TestAverage"));
@@ -1029,6 +1032,7 @@ public sealed class ExcelImportService
 
             var student = UpsertStudentBasic(schoolClass, code, GetCellAt(row, 2), GetCellAt(row, 3), summary);
             var grade = GetOrCreateGrade(subject, student.StudentCode);
+            if (grade.IsLocked) continue; // Giữ nguyên điểm dòng đã khóa khi Import
 
             // Bỏ qua các cột điểm thành phần HS 11..26 (cột 4..17), chỉ nạp trực tiếp TBKT & điểm thi
             grade.TestAverage = ParseNullableDouble(GetCellAt(row, 18));
@@ -1270,6 +1274,7 @@ public sealed class ExcelImportService
             foreach (var (col, sub) in subjectCols)
             {
                 var grade = GetOrCreateGrade(sub, student.StudentCode);
+                if (grade.IsLocked) continue; // Giữ nguyên điểm dòng đã khóa khi Import
                 grade.TestAverage = ParseNullableDouble(GetCellAt(row, col)) ?? grade.TestAverage;
                 grade.Exam1 = ParseNullableDouble(GetCellAt(row, col + 1)) ?? grade.Exam1;
                 grade.Exam2 = ParseNullableDouble(GetCellAt(row, col + 2)) ?? grade.Exam2;

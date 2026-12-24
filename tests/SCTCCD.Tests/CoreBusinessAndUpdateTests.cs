@@ -2017,6 +2017,123 @@ public class CoreBusinessAndUpdateTests
         var script = SqlServerStorageService.GetInitScriptContent();
         Assert.Contains("dbo.ExamRooms", script);
         Assert.Contains("dbo.ExamPaperSchedules", script);
+        Assert.Contains("IsLocked", script);
+    }
+
+    [Fact]
+    public void ExamPaperExportService_BuildPrintableDocuments_MatchesExcelStructure()
+    {
+        var sc = new SchoolClass { Name = "TC Du lịch A", ClassCode = "TCDLA29", AcademicYears = "2025 - 2027" };
+        sc.Students.Add(new StudentProfile { StudentCode = "SV01", FirstName = "Lê", LastName = "Minh", BirthDate = "01/02/2008" });
+
+        var req = new ExamPaperSubjectRequest
+        {
+            SubjectName = "Tiếng Anh",
+            Semester = "Học kỳ 2 (Năm thứ 1)",
+            ExamType = ExamPaperType.English,
+            ExamDate = "Sáng 24/12/2026",
+            ExamRoom = "Phòng 4.03"
+        };
+
+        var docs = ExamPaperExportService.BuildPrintableDocuments(sc, req, new AppSettings());
+        Assert.Equal(4, docs.Count);
+
+        var dsLt = docs.First(d => d.SheetName == ExamPaperExportService.SheetDsLyThuyet).Document;
+        Assert.Equal(ExamPaperExportService.SheetDsLyThuyet, dsLt.ExamPaperSheetKind);
+        Assert.Equal(3, dsLt.InfoPairs.Count);
+        Assert.Contains("Sáng 24/12/2026", dsLt.InfoPairs[2].Left);
+        Assert.Contains("Phòng 4.03", dsLt.InfoPairs[2].Right);
+
+        var dsEn = docs.First(d => d.SheetName == ExamPaperExportService.SheetDsHsEnglish).Document;
+        Assert.Equal(2, dsEn.SecondarySignatureRow.Count);
+        Assert.Equal("TRƯỞNG KHOA", dsEn.RightAlignedFinalSignature);
+        Assert.Contains("(phần Vấn đáp)", dsEn.InfoPairs[0].Left);
+    }
+
+    [Fact]
+    public void ExcelImport_SkipsLockedGradeRows_DuringBulkImport()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sctccd_locked_import_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            using (var wb = new XLWorkbook())
+            {
+                var ws = wb.Worksheets.Add("BangDiem");
+                string[] headers =
+                [
+                    "Mã SV", "Họ đệm", "Tên", "Ngày sinh", "Giới tính", "Lớp học",
+                    "Mã môn", "Tên môn", "Nhóm học phần", "Số ĐVHT", "Niên học", "Học kì",
+                    "TBKT", "Thi lần 1", "Thi lần 2", "TKM1", "TKM2", "TKM"
+                ];
+                for (int c = 0; c < headers.Length; c++)
+                    ws.Cell(1, c + 1).Value = headers[c];
+
+                // Dòng 2: HV đã khóa -> không được ghi đè!
+                ws.Cell(2, 1).Value = "SV_LOCK";
+                ws.Cell(2, 2).Value = "Nguyễn";
+                ws.Cell(2, 3).Value = "Khóa";
+                ws.Cell(2, 4).Value = "01/01/2008";
+                ws.Cell(2, 5).Value = "Nam";
+                ws.Cell(2, 6).Value = "TC_TEST_K29";
+                ws.Cell(2, 7).Value = "MH01";
+                ws.Cell(2, 8).Value = "Pháp luật";
+                ws.Cell(2, 10).Value = 2;
+                ws.Cell(2, 12).Value = 1;
+                ws.Cell(2, 13).Value = 2.0; // Điểm mới rất thấp trong file import
+                ws.Cell(2, 14).Value = 1.5;
+                ws.Cell(2, 16).Value = 1.7;
+
+                // Dòng 3: HV không khóa -> được cập nhật bình thường
+                ws.Cell(3, 1).Value = "SV_OPEN";
+                ws.Cell(3, 2).Value = "Trần";
+                ws.Cell(3, 3).Value = "Mở";
+                ws.Cell(3, 4).Value = "02/02/2008";
+                ws.Cell(3, 5).Value = "Nữ";
+                ws.Cell(3, 6).Value = "TC_TEST_K29";
+                ws.Cell(3, 7).Value = "MH01";
+                ws.Cell(3, 8).Value = "Pháp luật";
+                ws.Cell(3, 10).Value = 2;
+                ws.Cell(3, 12).Value = 1;
+                ws.Cell(3, 13).Value = 8.0;
+                ws.Cell(3, 14).Value = 7.5;
+                ws.Cell(3, 16).Value = 7.7;
+
+                wb.SaveAs(tempFile);
+            }
+
+            var wsData = new CohortWorkspace();
+            var cls = new SchoolClass { Name = "TC_TEST_K29", ClassCode = "TC_TEST_K29" };
+            var sub = new SubjectModule { SubjectCode = "MH01", Name = "Pháp luật", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 2 };
+            sub.Grades.Add(new StudentSubjectGrade
+            {
+                StudentCode = "SV_LOCK",
+                TestAverage = 8.5,
+                Exam1 = 9.0,
+                Summary1 = 8.8,
+                IsLocked = true
+            });
+            cls.Students.Add(new StudentProfile { StudentCode = "SV_LOCK", FirstName = "Nguyễn", LastName = "Khóa" });
+            cls.Students.Add(new StudentProfile { StudentCode = "SV_OPEN", FirstName = "Trần", LastName = "Mở" });
+            cls.Subjects.Add(sub);
+            wsData.Classes.Add(cls);
+
+            new ExcelImportService().ImportFiles(wsData, [tempFile], "Học kỳ 1 (Năm thứ 1)");
+
+            var lockedGrade = sub.Grades.First(g => g.StudentCode == "SV_LOCK");
+            Assert.True(lockedGrade.IsLocked);
+            Assert.Equal(8.5, lockedGrade.TestAverage);
+            Assert.Equal(9.0, lockedGrade.Exam1);
+            Assert.Equal(8.8, lockedGrade.Summary1);
+
+            var openGrade = sub.Grades.First(g => g.StudentCode == "SV_OPEN");
+            Assert.False(openGrade.IsLocked);
+            Assert.Equal(8.0, openGrade.TestAverage);
+            Assert.Equal(7.5, openGrade.Exam1);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
     }
 
     [Fact]

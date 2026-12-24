@@ -185,11 +185,11 @@ public static class ExamPaperExportService
     {
         var students = GetEligibleStudents(sc, req.Semester);
         var semTitle = ResolveOfficialSemesterTitle(req.Semester);
-        var governing = string.IsNullOrWhiteSpace(settings.GoverningBody) ? "ỦY BAN NHÂN DÂN TỈNH QUẢNG TRỊ" : settings.GoverningBody.Trim();
-        var school = string.IsNullOrWhiteSpace(settings.SchoolName) ? "TRƯỜNG CAO ĐẲNG KỸ THUẬT C - N NGHIỆP" : settings.SchoolName.Trim();
+        var governing = string.IsNullOrWhiteSpace(settings.GoverningBody) ? "ỦY BAN NHÂN DÂN TỈNH QUẢNG TRỊ" : settings.GoverningBody.Trim().ToUpperInvariant();
+        var school = string.IsNullOrWhiteSpace(settings.SchoolName) ? "TRƯỜNG CAO ĐẲNG KỸ THUẬT C - N NGHIỆP" : settings.SchoolName.Trim().ToUpperInvariant();
         var province = string.IsNullOrWhiteSpace(settings.ProvinceName) ? "Quảng Trị" : settings.ProvinceName.Trim();
         var trainingHead = ResolvePersonName(settings.TrainingHeadName, "Hoàng Bích Thủy");
-        var examDateText = string.IsNullOrWhiteSpace(req.ExamDate) ? "…………………………" : req.ExamDate.Trim();
+        var examDateText = req.ExamDate?.Trim() ?? string.Empty;
         var examRoomText = req.ExamRoom?.Trim() ?? string.Empty;
         var signDate = $"{province}, ngày      tháng      năm {DateTime.Now.Year}";
 
@@ -222,11 +222,12 @@ public static class ExamPaperExportService
                         GoverningBody = governing,
                         SchoolName = school,
                         ReportTitle = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN",
-                        SubtitleLines =
+                        ExamPaperSheetKind = sheetName,
+                        InfoPairs =
                         [
-                            $"Tên MH/MĐ: {req.SubjectName}   |   {semTitle}",
-                            $"Lớp: {sc.Name}   |   Khóa học: {sc.AcademicYears}",
-                            $"Ngày thi KT: {examDateText}   |   Địa điểm: {examRoomText}"
+                            ($"Tên MH/MĐ: {req.SubjectName}", semTitle),
+                            ($"Lớp: {sc.Name}", $"Khóa học: {sc.AcademicYears}"),
+                            ($"Ngày thi KT: {examDateText}", $"Địa điểm: {examRoomText}")
                         ],
                         Table = dt,
                         FooterNotes =
@@ -240,8 +241,7 @@ public static class ExamPaperExportService
                         Signatures =
                         [
                             new("PHÒNG ĐÀO TẠO", "", trainingHead),
-                            new("CÁN BỘ COI THI 1", "", ""),
-                            new("CÁN BỘ COI THI 2", "", "")
+                            new("CÁN BỘ COI THI", "1|2", "")
                         ],
                         IsLandscape = false
                     }));
@@ -271,6 +271,7 @@ public static class ExamPaperExportService
                         GoverningBody = governing,
                         SchoolName = school,
                         ReportTitle = "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN",
+                        ExamPaperSheetKind = sheetName,
                         SubtitleLines =
                         [
                             $"Lớp: {sc.Name}",
@@ -319,6 +320,7 @@ public static class ExamPaperExportService
                         GoverningBody = governing,
                         SchoolName = school,
                         ReportTitle = "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN",
+                        ExamPaperSheetKind = sheetName,
                         SubtitleLines =
                         [
                             $"Lớp: {sc.Name}",
@@ -369,28 +371,28 @@ public static class ExamPaperExportService
                         GoverningBody = governing,
                         SchoolName = school,
                         ReportTitle = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN",
-                        SubtitleLines =
+                        ExamPaperSheetKind = sheetName,
+                        InfoPairs =
                         [
-                            $"Tên MH/MĐ: {req.SubjectName}   |   {semTitle}",
-                            $"Lớp: {sc.Name}   |   Khóa học: {sc.AcademicYears}",
-                            $"Ngày thi KT: {examDateText}   |   Địa điểm: {examRoomText}"
+                            ($"Tên MH/MĐ: {req.SubjectName}", semTitle),
+                            ($"Lớp: {sc.Name}", $"Khóa học: {sc.AcademicYears}"),
+                            ($"Ngày thi KT: {examDateText}", $"Địa điểm: {examRoomText}")
                         ],
                         Table = dt,
                         FooterNotes =
                         [
-                            "Ghi chú: Danh sách gồm ….. học sinh",
-                            "         Số dự thi là ..… học sinh",
-                            "         Số vắng dự thi là…… học sinh"
+                            "   Ghi chú:   Danh sách gồm ….. học sinh",
+                            "                    Số dự thi là ..… học sinh",
+                            "                    Số vắng dự thi là…… học sinh"
                         ],
                         SignDateText = signDate,
                         Signatures =
                         [
                             new("Cán bộ coi thi thứ 1", "", ""),
-                            new("Cán bộ coi thi thứ 2", "", ""),
-                            new("Cán bộ chấm thi thứ 1", "", ""),
-                            new("Cán bộ chấm thi thứ 2", "", ""),
-                            new("TRƯỞNG KHOA", "", "")
+                            new("Cán bộ coi thi thứ 2", "", "")
                         ],
+                        SecondarySignatureRow = ["Cán bộ chấm thi thứ 1", "Cán bộ chấm thi thứ 2"],
+                        RightAlignedFinalSignature = "TRƯỞNG KHOA",
                         IsLandscape = false
                     }));
                     break;
@@ -419,6 +421,7 @@ public static class ExamPaperExportService
                         GoverningBody = governing,
                         SchoolName = school,
                         ReportTitle = "PHIẾU TỔNG HỢP ĐIỂM THI",
+                        ExamPaperSheetKind = sheetName,
                         SubtitleLines =
                         [
                             $"MÔN {req.SubjectName.ToUpperInvariant()}",
@@ -462,28 +465,28 @@ public static class ExamPaperExportService
                         GoverningBody = governing,
                         SchoolName = school,
                         ReportTitle = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN",
-                        SubtitleLines =
+                        ExamPaperSheetKind = sheetName,
+                        InfoPairs =
                         [
-                            $"Tên MH/MĐ: {req.SubjectName} (phần Vấn đáp)   |   {semTitle}",
-                            $"Lớp: {sc.Name}   |   Khóa học: {sc.AcademicYears}",
-                            $"Ngày thi KT: {examDateText}   |   Địa điểm: {examRoomText}"
+                            ($"Tên MH/MĐ: {req.SubjectName} (phần Vấn đáp)", semTitle),
+                            ($"Lớp: {sc.Name}", $"Khóa học: {sc.AcademicYears}"),
+                            ($"Ngày thi KT: {examDateText}", $"Địa điểm: {examRoomText}")
                         ],
                         Table = dt,
                         FooterNotes =
                         [
-                            "Ghi chú: Danh sách gồm ….. học sinh",
-                            "         Số dự thi là ..… học sinh",
-                            "         Số vắng dự thi là…… học sinh"
+                            "   Ghi chú:   Danh sách gồm ….. học sinh",
+                            "                    Số dự thi là ..… học sinh",
+                            "                    Số vắng dự thi là…… học sinh"
                         ],
                         SignDateText = signDate,
                         Signatures =
                         [
                             new("Cán bộ coi thi thứ 1", "", ""),
-                            new("Cán bộ coi thi thứ 2", "", ""),
-                            new("Cán bộ chấm thi thứ 1", "", ""),
-                            new("Cán bộ chấm thi thứ 2", "", ""),
-                            new("TRƯỞNG KHOA", "", "")
+                            new("Cán bộ coi thi thứ 2", "", "")
                         ],
+                        SecondarySignatureRow = ["Cán bộ chấm thi thứ 1", "Cán bộ chấm thi thứ 2"],
+                        RightAlignedFinalSignature = "TRƯỞNG KHOA",
                         IsLandscape = false
                     }));
                     break;

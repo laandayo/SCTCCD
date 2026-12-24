@@ -222,6 +222,7 @@ BEGIN
         ModifiedDate        NVARCHAR(50)   NOT NULL CONSTRAINT DF_StudentGrades_ModifiedDate DEFAULT N'',
         ModifiedBy          NVARCHAR(100)  NOT NULL CONSTRAINT DF_StudentGrades_ModifiedBy DEFAULT N'',
         Note                NVARCHAR(500)  NOT NULL CONSTRAINT DF_StudentGrades_Note DEFAULT N'',
+        IsLocked            BIT            NOT NULL CONSTRAINT DF_StudentGrades_IsLocked DEFAULT 0,
 
         CONSTRAINT PK_StudentGrades PRIMARY KEY (SubjectId, StudentCode),
         CONSTRAINT FK_StudentGrades_Subjects FOREIGN KEY (SubjectId)
@@ -229,6 +230,11 @@ BEGIN
     );
 
     CREATE INDEX IX_StudentGrades_StudentCode ON dbo.StudentGrades (StudentCode);
+END
+ELSE IF COL_LENGTH(N'dbo.StudentGrades', N'IsLocked') IS NULL
+BEGIN
+    ALTER TABLE dbo.StudentGrades
+        ADD IsLocked BIT NOT NULL CONSTRAINT DF_StudentGrades_IsLocked DEFAULT 0;
 END
 GO
 
