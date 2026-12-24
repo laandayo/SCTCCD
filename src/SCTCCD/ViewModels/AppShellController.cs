@@ -140,6 +140,7 @@ public sealed class AppShellController : INotifyPropertyChanged
     private int _syncedTemplateCount;
     private int _syncedCatalogCount;
     private int _syncedExamRoomsCount;
+    private int _syncedExamSchedulesCount;
 
     public AppShellController(AppSettingsService settingsService, WorkspaceStorageService storageService)
     {
@@ -391,6 +392,38 @@ public sealed class AppShellController : INotifyPropertyChanged
         }
     }
 
+    public void SaveExamPaperSchedules()
+    {
+        SaveLocalCacheOnly();
+        StatusText = $"Đã lưu lịch In biên bản thi ({Workspace.ExamPaperSchedules.Count} môn).";
+        if (IsSqlServerMode && (SettingsService.Current.SqlUseWindowsAuth || !string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword)))
+        {
+            _ = SyncExamPaperSchedulesBackgroundAsync();
+        }
+    }
+
+    private async Task SyncExamPaperSchedulesBackgroundAsync()
+    {
+        await _sqlSyncLock.WaitAsync();
+        try
+        {
+            var snapshot = Workspace.ExamPaperSchedules.ToList();
+            await SqlStorageService.SyncExamPaperSchedulesAsync(snapshot, SettingsService.Current);
+            _syncedExamSchedulesCount = snapshot.Count;
+            DispatchToUi(() =>
+                StatusText = $"Đã lưu & đồng bộ lịch In biên bản thi ({snapshot.Count} môn) lên SQL Server.");
+        }
+        catch (Exception ex)
+        {
+            DispatchToUi(() =>
+                StatusText = $"Đã lưu lịch In biên bản thi cục bộ (chưa đồng bộ SQL: {ex.Message}).");
+        }
+        finally
+        {
+            _sqlSyncLock.Release();
+        }
+    }
+
     private void SaveLocalCacheOnly()
     {
         var customPath = SettingsService.Current.LastWorkspacePath;
@@ -484,6 +517,13 @@ public sealed class AppShellController : INotifyPropertyChanged
                 {
                     await SqlStorageService.SyncExamRoomsAsync(Workspace.ExamRooms, SettingsService.Current);
                     _syncedExamRoomsCount = Workspace.ExamRooms.Count;
+                    syncedAnything = true;
+                }
+
+                if (Workspace.ExamPaperSchedules.Count != _syncedExamSchedulesCount)
+                {
+                    await SqlStorageService.SyncExamPaperSchedulesAsync(Workspace.ExamPaperSchedules.ToList(), SettingsService.Current);
+                    _syncedExamSchedulesCount = Workspace.ExamPaperSchedules.Count;
                     syncedAnything = true;
                 }
 
@@ -611,6 +651,7 @@ public sealed class AppShellController : INotifyPropertyChanged
         _syncedTemplateCount = Workspace.CustomTemplates.Count;
         _syncedCatalogCount = Workspace.SubjectCatalog.Count;
         _syncedExamRoomsCount = Workspace.ExamRooms.Count;
+        _syncedExamSchedulesCount = Workspace.ExamPaperSchedules.Count;
     }
 
     public async Task<(int UpdatedLocal, int UpdatedSql, string Message)> BulkUpdateCohortYearsAsync(

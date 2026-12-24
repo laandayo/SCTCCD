@@ -317,7 +317,25 @@ public sealed class CohortWorkspace
     public List<CustomTemplateDefinition> CustomTemplates { get; set; } = [];
     public List<SubjectCatalogItem> SubjectCatalog { get; set; } = [];
     public List<string> ExamRooms { get; set; } = [];
+    public List<ExamPaperScheduleItem> ExamPaperSchedules { get; set; } = [];
     public DateTime LastUpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class ExamPaperScheduleItem
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string ClassId { get; set; } = string.Empty;
+    public string Semester { get; set; } = string.Empty;
+    public string SubjectCode { get; set; } = string.Empty;
+    public string SubjectName { get; set; } = string.Empty;
+    public double Credits { get; set; } = 3;
+    public string SourceLabel { get; set; } = "DB";
+    public int ExamType { get; set; } = 0;           // 0=Written, 1=Practical, 2=English
+    public string ExamSession { get; set; } = "Sáng"; // "Sáng" / "Chiều"
+    public string ExamDateIso { get; set; } = string.Empty; // "yyyy-MM-dd"
+    public string ExamRoom { get; set; } = string.Empty;
+    public bool IsSelected { get; set; } = true;
+    public long AddedOrder { get; set; }
 }
 
 public sealed class SubjectCatalogItem

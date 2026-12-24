@@ -191,7 +191,6 @@ public static class ExamPaperExportService
         var trainingHead = ResolvePersonName(settings.TrainingHeadName, "Hoàng Bích Thủy");
         var examDateText = string.IsNullOrWhiteSpace(req.ExamDate) ? "…………………………" : req.ExamDate.Trim();
         var examRoomText = req.ExamRoom?.Trim() ?? string.Empty;
-        var creditsText = FormatCredits(req.Credits);
         var signDate = $"{province}, ngày      tháng      năm {DateTime.Now.Year}";
 
         var result = new List<(string SheetName, GeneratedReportDocument Document)>();
@@ -264,7 +263,7 @@ public static class ExamPaperExportService
                     for (int i = 0; i < students.Count; i++)
                     {
                         var st = students[i];
-                        dt.Rows.Add(i + 1, st.FirstName, st.LastName, st.BirthDate, "", "", "", "", "", "");
+                        dt.Rows.Add(i + 1, st.FirstName, st.LastName, st.BirthDate, i + 1, "", "", "", "", "");
                     }
 
                     result.Add((sheetName, new GeneratedReportDocument
@@ -276,7 +275,7 @@ public static class ExamPaperExportService
                         [
                             $"Lớp: {sc.Name}",
                             $"{semTitle} - Khóa học {sc.AcademicYears}",
-                            $"Tên môn học/mô đun: {req.SubjectName} - Số tín chỉ: {creditsText}"
+                            $"Tên môn học/mô đun: {req.SubjectName} - Số tín chỉ: "
                         ],
                         Table = dt,
                         FooterNotes =
@@ -312,7 +311,7 @@ public static class ExamPaperExportService
                     for (int i = 0; i < students.Count; i++)
                     {
                         var st = students[i];
-                        dt.Rows.Add(i + 1, st.FirstName, st.LastName, st.BirthDate, "", "", "", "", "");
+                        dt.Rows.Add(i + 1, st.FirstName, st.LastName, st.BirthDate, i + 1, "", "", "", "");
                     }
 
                     result.Add((sheetName, new GeneratedReportDocument
@@ -324,7 +323,7 @@ public static class ExamPaperExportService
                         [
                             $"Lớp: {sc.Name}",
                             $"{semTitle} - Khóa học {sc.AcademicYears}",
-                            $"Tên môn học/mô đun: {req.SubjectName} - Số tín chỉ: {creditsText}"
+                            $"Tên môn học/mô đun: {req.SubjectName} - Số tín chỉ: "
                         ],
                         Table = dt,
                         FooterNotes =
@@ -602,7 +601,7 @@ public static class ExamPaperExportService
 
         ws.Range(5, 1, 5, 10).Merge().Value = $"Lớp: {sc.Name}";
         ws.Range(6, 1, 6, 10).Merge().Value = $"{semTitle} - Khóa học {sc.AcademicYears}";
-        ws.Range(7, 1, 7, 10).Merge().Value = $"Tên môn học/mô đun: {req.SubjectName} - Số tín chỉ: {FormatCredits(req.Credits)}";
+        ws.Range(7, 1, 7, 10).Merge().Value = $"Tên môn học/mô đun: {req.SubjectName} - Số tín chỉ: ";
         StyleCenteredSubtitle(ws.Range(5, 1, 5, 10), bold: true);
         StyleCenteredSubtitle(ws.Range(6, 1, 6, 10), italic: true);
         StyleCenteredSubtitle(ws.Range(7, 1, 7, 10), bold: true);
@@ -628,8 +627,9 @@ public static class ExamPaperExportService
             ws.Cell(r, 2).Value = st.FirstName;
             ws.Cell(r, 3).Value = st.LastName;
             ws.Cell(r, 4).Value = st.BirthDate;
-            // Cột E (SBD), F (Phách), G..J (các cột điểm & Ghi chú) để trống hoàn toàn
-            StyleStudentRow(ws, r, 10, nameStartCol: 2, nameEndCol: 3, centerCols: [1, 4]);
+            ws.Cell(r, 5).Value = i + 1;
+            // Cột F (Phách), G..J (các cột điểm & Ghi chú) để trống hoàn toàn
+            StyleStudentRow(ws, r, 10, nameStartCol: 2, nameEndCol: 3, centerCols: [1, 4, 5]);
             r++;
         }
 
@@ -685,7 +685,7 @@ public static class ExamPaperExportService
 
         ws.Range(4, 1, 4, 9).Merge().Value = $"Lớp: {sc.Name}";
         ws.Range(5, 1, 5, 9).Merge().Value = $"{semTitle} - Khóa học {sc.AcademicYears}";
-        ws.Range(6, 1, 6, 9).Merge().Value = $"Tên môn học/mô đun: {req.SubjectName} - Số tín chỉ: {FormatCredits(req.Credits)}";
+        ws.Range(6, 1, 6, 9).Merge().Value = $"Tên môn học/mô đun: {req.SubjectName} - Số tín chỉ: ";
         StyleCenteredSubtitle(ws.Range(4, 1, 4, 9), bold: true);
         StyleCenteredSubtitle(ws.Range(5, 1, 5, 9), italic: true);
         StyleCenteredSubtitle(ws.Range(6, 1, 6, 9), bold: true);
@@ -710,8 +710,9 @@ public static class ExamPaperExportService
             ws.Cell(r, 2).Value = st.FirstName;
             ws.Cell(r, 3).Value = st.LastName;
             ws.Cell(r, 4).Value = st.BirthDate;
-            // Cột E (SBD), F..I (các cột điểm & Ghi chú) để trống hoàn toàn
-            StyleStudentRow(ws, r, 9, nameStartCol: 2, nameEndCol: 3, centerCols: [1, 4]);
+            ws.Cell(r, 5).Value = i + 1;
+            // Cột F..I (các cột điểm & Ghi chú) để trống hoàn toàn
+            StyleStudentRow(ws, r, 9, nameStartCol: 2, nameEndCol: 3, centerCols: [1, 4, 5]);
             r++;
         }
 

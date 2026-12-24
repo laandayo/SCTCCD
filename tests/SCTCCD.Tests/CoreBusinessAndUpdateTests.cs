@@ -1903,9 +1903,10 @@ public class CoreBusinessAndUpdateTests
 
                 var tk = wb.Worksheet("TỔNG KẾT LT");
                 Assert.Contains("Pháp luật", tk.Cell("A7").GetString());
-                Assert.Contains("1", tk.Cell("A7").GetString());
+                Assert.Equal("Tên môn học/mô đun: Pháp luật - Số tín chỉ:", tk.Cell("A7").GetString().Trim()); // Để trống số tín chỉ
                 Assert.Equal("Y", tk.Cell("B10").GetString());
-                Assert.True(string.IsNullOrEmpty(tk.Cell("E10").GetString())); // SBD trống
+                Assert.Equal("1", tk.Cell("E10").GetString()); // SBD điền theo TT
+                Assert.Equal("2", tk.Cell("E11").GetString()); // SBD điền theo TT
                 Assert.True(string.IsNullOrEmpty(tk.Cell("F10").GetString())); // Phách trống
                 Assert.True(string.IsNullOrEmpty(tk.Cell("G10").GetString())); // Điểm thi trống
             }
@@ -1926,6 +1927,13 @@ public class CoreBusinessAndUpdateTests
             using (var wb = new XLWorkbook(practicalPath))
             {
                 Assert.Equal(["TỔNG KẾT THỰC HÀNH", "DS THI THỰC HÀNH"], wb.Worksheets.Select(w => w.Name).ToArray());
+
+                var tkTh = wb.Worksheet("TỔNG KẾT THỰC HÀNH");
+                Assert.Equal("Tên môn học/mô đun: Nghiệp vụ bàn 2 - Số tín chỉ:", tkTh.Cell("A6").GetString().Trim());
+                Assert.Equal("1", tkTh.Cell("E8").GetString());
+                Assert.Equal("2", tkTh.Cell("E9").GetString());
+                Assert.True(string.IsNullOrEmpty(tkTh.Cell("F8").GetString())); // Điểm thi trống
+
                 var dsTh = wb.Worksheet("DS THI THỰC HÀNH");
                 Assert.Contains("Nghiệp vụ bàn 2", dsTh.Cell("B4").GetString());
                 Assert.Contains("Chiều 28/12/2026", dsTh.Cell("B6").GetString());
@@ -2004,10 +2012,77 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
-    public void InitSqlScript_ContainsExamRoomsTable()
+    public void InitSqlScript_ContainsExamRoomsAndSchedulesTables()
     {
         var script = SqlServerStorageService.GetInitScriptContent();
         Assert.Contains("dbo.ExamRooms", script);
+        Assert.Contains("dbo.ExamPaperSchedules", script);
+    }
+
+    [Fact]
+    public void ExamPaperSchedules_PersistAcrossAppRestart_AndPreserveNewestFirstOrder()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_examsched_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var settingsPath = Path.Combine(tempDir, "settings.json");
+            var wsPath = Path.Combine(tempDir, "ws.json");
+
+            var settingsSvc = new AppSettingsService(settingsPath);
+            settingsSvc.Current.LastWorkspacePath = wsPath;
+            settingsSvc.Save();
+
+            var shell1 = new AppShellController(settingsSvc, new WorkspaceStorageService(wsPath));
+            var cls = new SchoolClass { Name = "TC Điện K29", ClassCode = "TCD29" };
+            shell1.Workspace.Classes.Add(cls);
+            shell1.Workspace.ExamPaperSchedules.Add(new ExamPaperScheduleItem
+            {
+                ClassId = cls.Id,
+                Semester = "Học kỳ 2 (Năm thứ 1)",
+                SubjectName = "Pháp luật",
+                Credits = 1,
+                ExamType = (int)ExamPaperType.Written,
+                ExamSession = "Sáng",
+                ExamDateIso = "2026-12-24",
+                ExamRoom = "Phòng 4.03",
+                AddedOrder = 100
+            });
+            shell1.Workspace.ExamPaperSchedules.Add(new ExamPaperScheduleItem
+            {
+                ClassId = cls.Id,
+                Semester = "Học kỳ 2 (Năm thứ 1)",
+                SubjectName = "Tiếng Anh",
+                Credits = 4,
+                ExamType = (int)ExamPaperType.English,
+                ExamSession = "Chiều",
+                ExamDateIso = "2026-12-25",
+                ExamRoom = "Phòng 2.01",
+                AddedOrder = 200
+            });
+            shell1.SaveExamPaperSchedules();
+
+            // Mở lại phiên mới: dữ liệu lịch thi vẫn nguyên vẹn và sort mới nhất lên đầu
+            var reloadedSettings = new AppSettingsService(settingsPath);
+            reloadedSettings.Load();
+            var shell2 = new AppShellController(reloadedSettings, new WorkspaceStorageService(wsPath));
+            var loaded = shell2.Workspace.ExamPaperSchedules
+                .Where(x => x.ClassId == cls.Id)
+                .OrderByDescending(x => x.AddedOrder)
+                .ToList();
+
+            Assert.Equal(2, loaded.Count);
+            Assert.Equal("Tiếng Anh", loaded[0].SubjectName);
+            Assert.Equal("Chiều", loaded[0].ExamSession);
+            Assert.Equal("2026-12-25", loaded[0].ExamDateIso);
+            Assert.Equal("Phòng 2.01", loaded[0].ExamRoom);
+            Assert.Equal("Pháp luật", loaded[1].SubjectName);
+            Assert.Equal("Sáng", loaded[1].ExamSession);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler

@@ -489,6 +489,36 @@ public sealed class SqlServerStorageService
             }
         }
 
+        // 8. Đọc Lịch In Biên Bản Thi đã lưu theo lớp & học kỳ
+        await using (var cmd = new SqlCommand("""
+            IF OBJECT_ID(N'dbo.ExamPaperSchedules', N'U') IS NOT NULL
+                SELECT Id, ClassId, Semester, SubjectCode, SubjectName, Credits, SourceLabel, ExamType, ExamSession, ExamDateIso, ExamRoom, IsSelected, AddedOrder
+                FROM dbo.ExamPaperSchedules
+                ORDER BY AddedOrder DESC;
+            """, conn))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await r.ReadAsync(ct))
+            {
+                ws.ExamPaperSchedules.Add(new ExamPaperScheduleItem
+                {
+                    Id = GetStr(r, 0),
+                    ClassId = GetStr(r, 1),
+                    Semester = GetStr(r, 2),
+                    SubjectCode = GetStr(r, 3),
+                    SubjectName = GetStr(r, 4),
+                    Credits = GetDouble(r, 5, 3),
+                    SourceLabel = GetStr(r, 6),
+                    ExamType = r.IsDBNull(7) ? 0 : Convert.ToInt32(r.GetValue(7)),
+                    ExamSession = string.IsNullOrWhiteSpace(GetStr(r, 8)) ? "Sáng" : GetStr(r, 8),
+                    ExamDateIso = GetStr(r, 9),
+                    ExamRoom = GetStr(r, 10),
+                    IsSelected = GetBool(r, 11, true),
+                    AddedOrder = r.IsDBNull(12) ? 0L : Convert.ToInt64(r.GetValue(12))
+                });
+            }
+        }
+
         return ws;
     }
 
@@ -511,6 +541,7 @@ public sealed class SqlServerStorageService
                 DELETE FROM dbo.CustomTemplates;
                 DELETE FROM dbo.SubjectCatalog;
                 DELETE FROM dbo.ExamRooms;
+                DELETE FROM dbo.ExamPaperSchedules;
                 """;
             await using (var clearCmd = new SqlCommand(clearSql, conn, tx) { CommandTimeout = 60 })
             {
@@ -558,9 +589,10 @@ public sealed class SqlServerStorageService
             }
 
             await InsertExamRoomsAsync(conn, tx, workspace.ExamRooms, ct);
+            await InsertExamPaperSchedulesAsync(conn, tx, workspace.ExamPaperSchedules, ct);
 
             await WriteSyncLogAsync(conn, tx, "PUSH_WORKSPACE",
-                $"Đã đồng bộ toàn bộ {workspace.Classes.Count} lớp, {workspace.Classes.Sum(c => c.Students.Count)} HV, {workspace.Classes.Sum(c => c.Subjects.Count)} môn, {workspace.SubjectCatalog.Count} danh mục môn, {workspace.ExamRooms.Count} phòng thi, {workspace.CustomTemplates.Count} mẫu tùy biến.",
+                $"Đã đồng bộ toàn bộ {workspace.Classes.Count} lớp, {workspace.Classes.Sum(c => c.Students.Count)} HV, {workspace.Classes.Sum(c => c.Subjects.Count)} môn, {workspace.SubjectCatalog.Count} danh mục môn, {workspace.ExamRooms.Count} phòng thi, {workspace.ExamPaperSchedules.Count} lịch biên bản thi, {workspace.CustomTemplates.Count} mẫu tùy biến.",
                 ClientInstanceId,
                 ct);
 
@@ -798,6 +830,78 @@ public sealed class SqlServerStorageService
             await using var cmd = new SqlCommand(sql, conn, tx) { CommandTimeout = 15 };
             AddStr(cmd, "@RoomName", name.Length > 150 ? name[..150] : name);
             cmd.Parameters.AddWithValue("@SortOrder", sortOrder++);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    public async Task SyncExamPaperSchedulesAsync(
+        IReadOnlyList<ExamPaperScheduleItem> schedules,
+        AppSettings cfg,
+        string? runtimePassword = null,
+        CancellationToken ct = default)
+    {
+        var connStr = BuildConnectionString(cfg, runtimePassword);
+        await using var conn = new SqlConnection(connStr);
+        await conn.OpenAsync(ct);
+
+        await EnsureSchemaReadyAsync(conn, ct);
+
+        await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
+        try
+        {
+            await using (var delCmd = new SqlCommand("DELETE FROM dbo.ExamPaperSchedules", conn, tx))
+                await delCmd.ExecuteNonQueryAsync(ct);
+
+            await InsertExamPaperSchedulesAsync(conn, tx, schedules, ct);
+
+            await WriteSyncLogAsync(conn, tx, "SYNC_EXAM_SCHEDULES",
+                $"Đã đồng bộ {schedules.Count} mục lịch in biên bản thi lên SQL Server.",
+                ClientInstanceId,
+                ct);
+            await tx.CommitAsync(ct);
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+    }
+
+    private static async Task InsertExamPaperSchedulesAsync(
+        SqlConnection conn,
+        SqlTransaction tx,
+        IReadOnlyList<ExamPaperScheduleItem> schedules,
+        CancellationToken ct)
+    {
+        var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in schedules)
+        {
+            if (string.IsNullOrWhiteSpace(item.Id) || !usedIds.Add(item.Id))
+            {
+                item.Id = Guid.NewGuid().ToString("N");
+                usedIds.Add(item.Id);
+            }
+
+            const string sql = """
+                INSERT INTO dbo.ExamPaperSchedules
+                    (Id, ClassId, Semester, SubjectCode, SubjectName, Credits, SourceLabel, ExamType, ExamSession, ExamDateIso, ExamRoom, IsSelected, AddedOrder, UpdatedAtUtc)
+                VALUES
+                    (@Id, @ClassId, @Semester, @SubjectCode, @SubjectName, @Credits, @SourceLabel, @ExamType, @ExamSession, @ExamDateIso, @ExamRoom, @IsSelected, @AddedOrder, SYSUTCDATETIME());
+                """;
+            await using var cmd = new SqlCommand(sql, conn, tx) { CommandTimeout = 20 };
+            AddStr(cmd, "@Id", item.Id);
+            AddStr(cmd, "@ClassId", item.ClassId);
+            AddStr(cmd, "@Semester", item.Semester);
+            AddStr(cmd, "@SubjectCode", item.SubjectCode);
+            AddStr(cmd, "@SubjectName", item.SubjectName.Length > 250 ? item.SubjectName[..250] : item.SubjectName);
+            cmd.Parameters.AddWithValue("@Credits", item.Credits);
+            AddStr(cmd, "@SourceLabel", string.IsNullOrWhiteSpace(item.SourceLabel) ? "DB" : item.SourceLabel);
+            cmd.Parameters.AddWithValue("@ExamType", item.ExamType);
+            AddStr(cmd, "@ExamSession", string.IsNullOrWhiteSpace(item.ExamSession) ? "Sáng" : item.ExamSession);
+            AddStr(cmd, "@ExamDateIso", item.ExamDateIso);
+            AddStr(cmd, "@ExamRoom", item.ExamRoom.Length > 150 ? item.ExamRoom[..150] : item.ExamRoom);
+            cmd.Parameters.AddWithValue("@IsSelected", item.IsSelected);
+            cmd.Parameters.AddWithValue("@AddedOrder", item.AddedOrder);
             await cmd.ExecuteNonQueryAsync(ct);
         }
     }
@@ -1318,6 +1422,27 @@ public sealed class SqlServerStorageService
                     SortOrder    INT           NOT NULL CONSTRAINT DF_ExamRooms_SortOrder DEFAULT 0,
                     UpdatedAtUtc DATETIME2     NOT NULL CONSTRAINT DF_ExamRooms_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
                 );
+            END
+            IF OBJECT_ID(N'dbo.ExamPaperSchedules', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.ExamPaperSchedules
+                (
+                    Id           NVARCHAR(64)   NOT NULL CONSTRAINT PK_ExamPaperSchedules PRIMARY KEY,
+                    ClassId      NVARCHAR(64)   NOT NULL,
+                    Semester     NVARCHAR(100)  NOT NULL CONSTRAINT DF_ExamPaperSchedules_Semester DEFAULT N'',
+                    SubjectCode  NVARCHAR(100)  NOT NULL CONSTRAINT DF_ExamPaperSchedules_SubjectCode DEFAULT N'',
+                    SubjectName  NVARCHAR(250)  NOT NULL,
+                    Credits      FLOAT          NOT NULL CONSTRAINT DF_ExamPaperSchedules_Credits DEFAULT 3,
+                    SourceLabel  NVARCHAR(32)   NOT NULL CONSTRAINT DF_ExamPaperSchedules_SourceLabel DEFAULT N'DB',
+                    ExamType     INT            NOT NULL CONSTRAINT DF_ExamPaperSchedules_ExamType DEFAULT 0,
+                    ExamSession  NVARCHAR(32)   NOT NULL CONSTRAINT DF_ExamPaperSchedules_ExamSession DEFAULT N'Sáng',
+                    ExamDateIso  NVARCHAR(32)   NOT NULL CONSTRAINT DF_ExamPaperSchedules_ExamDateIso DEFAULT N'',
+                    ExamRoom     NVARCHAR(150)  NOT NULL CONSTRAINT DF_ExamPaperSchedules_ExamRoom DEFAULT N'',
+                    IsSelected   BIT            NOT NULL CONSTRAINT DF_ExamPaperSchedules_IsSelected DEFAULT 1,
+                    AddedOrder   BIGINT         NOT NULL CONSTRAINT DF_ExamPaperSchedules_AddedOrder DEFAULT 0,
+                    UpdatedAtUtc DATETIME2      NOT NULL CONSTRAINT DF_ExamPaperSchedules_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+                );
+                CREATE INDEX IX_ExamPaperSchedules_ClassSem ON dbo.ExamPaperSchedules (ClassId, Semester, AddedOrder DESC);
             END
             """, conn);
         await rvCmd.ExecuteNonQueryAsync(ct);

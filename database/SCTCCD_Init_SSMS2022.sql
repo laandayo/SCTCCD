@@ -370,6 +370,32 @@ END
 GO
 
 -- ============================================================================
+-- 6F. BẢNG LƯU LỊCH IN BIÊN BẢN THI THEO LỚP & HỌC KỲ (DÙNG CHUNG ĐA MÁY)
+-- ============================================================================
+IF OBJECT_ID(N'dbo.ExamPaperSchedules', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ExamPaperSchedules
+    (
+        Id           NVARCHAR(64)   NOT NULL CONSTRAINT PK_ExamPaperSchedules PRIMARY KEY,
+        ClassId      NVARCHAR(64)   NOT NULL,
+        Semester     NVARCHAR(100)  NOT NULL CONSTRAINT DF_ExamPaperSchedules_Semester DEFAULT N'',
+        SubjectCode  NVARCHAR(100)  NOT NULL CONSTRAINT DF_ExamPaperSchedules_SubjectCode DEFAULT N'',
+        SubjectName  NVARCHAR(250)  NOT NULL,
+        Credits      FLOAT          NOT NULL CONSTRAINT DF_ExamPaperSchedules_Credits DEFAULT 3,
+        SourceLabel  NVARCHAR(32)   NOT NULL CONSTRAINT DF_ExamPaperSchedules_SourceLabel DEFAULT N'DB',
+        ExamType     INT            NOT NULL CONSTRAINT DF_ExamPaperSchedules_ExamType DEFAULT 0,
+        ExamSession  NVARCHAR(32)   NOT NULL CONSTRAINT DF_ExamPaperSchedules_ExamSession DEFAULT N'Sáng',
+        ExamDateIso  NVARCHAR(32)   NOT NULL CONSTRAINT DF_ExamPaperSchedules_ExamDateIso DEFAULT N'',
+        ExamRoom     NVARCHAR(150)  NOT NULL CONSTRAINT DF_ExamPaperSchedules_ExamRoom DEFAULT N'',
+        IsSelected   BIT            NOT NULL CONSTRAINT DF_ExamPaperSchedules_IsSelected DEFAULT 1,
+        AddedOrder   BIGINT         NOT NULL CONSTRAINT DF_ExamPaperSchedules_AddedOrder DEFAULT 0,
+        UpdatedAtUtc DATETIME2      NOT NULL CONSTRAINT DF_ExamPaperSchedules_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+    );
+    CREATE INDEX IX_ExamPaperSchedules_ClassSem ON dbo.ExamPaperSchedules (ClassId, Semester, AddedOrder DESC);
+END
+GO
+
+-- ============================================================================
 -- 7. CÁC VIEW TRA CỨU NHANH TRONG SSMS 2022
 -- ============================================================================
 CREATE OR ALTER VIEW dbo.vw_ClassOverview

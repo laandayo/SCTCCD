@@ -28,7 +28,8 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
     private bool _isSelected = true;
     private string _subjectName = string.Empty;
     private ExamTypeChoice _examType;
-    private string _examDate = string.Empty;
+    private string _examSession = "Sáng";
+    private DateTime? _examDateValue = DateTime.Today;
     private string _examRoom = string.Empty;
 
     public static IReadOnlyList<ExamTypeChoice> ExamTypeOptions { get; } =
@@ -38,12 +39,18 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
         new() { Value = ExamPaperType.English, DisplayName = "Tiếng Anh" }
     ];
 
-    public IReadOnlyList<ExamTypeChoice> AvailableExamTypes => ExamTypeOptions;
+    public static IReadOnlyList<string> SessionOptions { get; } = ["Sáng", "Chiều"];
 
+    public IReadOnlyList<ExamTypeChoice> AvailableExamTypes => ExamTypeOptions;
+    public IReadOnlyList<string> AvailableSessions => SessionOptions;
+
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string ClassId { get; set; } = string.Empty;
     public string SubjectCode { get; set; } = string.Empty;
     public double Credits { get; set; } = 3;
     public string Semester { get; set; } = string.Empty;
-    public string SourceLabel { get; set; } = "Lớp";
+    public string SourceLabel { get; set; } = "DB";
+    public long AddedOrder { get; set; }
     public string CreditsDisplay => Credits.ToString("0.#", CultureInfo.InvariantCulture);
 
     public string SemesterShort
@@ -75,6 +82,7 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
             if (_subjectName == value) return;
             _subjectName = value;
             OnPropertyChanged();
+            _onChanged();
         }
     }
 
@@ -90,14 +98,28 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
         }
     }
 
-    public string ExamDate
+    public string ExamSession
     {
-        get => _examDate;
+        get => _examSession;
         set
         {
-            if (_examDate == value) return;
-            _examDate = value;
+            var normalized = string.Equals(value, "Chiều", StringComparison.OrdinalIgnoreCase) ? "Chiều" : "Sáng";
+            if (_examSession == normalized) return;
+            _examSession = normalized;
             OnPropertyChanged();
+            _onChanged();
+        }
+    }
+
+    public DateTime? ExamDateValue
+    {
+        get => _examDateValue;
+        set
+        {
+            if (_examDateValue == value) return;
+            _examDateValue = value;
+            OnPropertyChanged();
+            _onChanged();
         }
     }
 
@@ -110,10 +132,17 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
             _examRoom = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(ExamRoomDisplay));
+            _onChanged();
         }
     }
 
     public string ExamRoomDisplay => string.IsNullOrWhiteSpace(_examRoom) ? "(Chưa chọn)" : _examRoom;
+
+    public string FormatExamDateForOutput()
+    {
+        var d = (_examDateValue ?? DateTime.Today).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        return $"{_examSession} {d}";
+    }
 
     public ExamPaperRowItem(ExamPaperType suggestedType, Action onChanged)
     {
@@ -121,14 +150,31 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
         _examType = ExamTypeOptions.FirstOrDefault(x => x.Value == suggestedType) ?? ExamTypeOptions[0];
     }
 
-    public ExamPaperSubjectRequest ToRequest() => new()
+    public ExamPaperScheduleItem ToScheduleItem() => new()
+    {
+        Id = Id,
+        ClassId = ClassId,
+        Semester = Semester,
+        SubjectCode = SubjectCode,
+        SubjectName = SubjectName.Trim(),
+        Credits = Credits,
+        SourceLabel = SourceLabel,
+        ExamType = (int)ExamType.Value,
+        ExamSession = ExamSession,
+        ExamDateIso = (_examDateValue ?? DateTime.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        ExamRoom = ExamRoom.Trim(),
+        IsSelected = IsSelected,
+        AddedOrder = AddedOrder
+    };
+
+    public ExamPaperSubjectRequest ToRequest(string activeSemester) => new()
     {
         SubjectCode = SubjectCode,
         SubjectName = SubjectName.Trim(),
         Credits = Credits,
-        Semester = Semester,
+        Semester = string.IsNullOrWhiteSpace(activeSemester) ? Semester : activeSemester,
         ExamType = ExamType.Value,
-        ExamDate = ExamDate.Trim(),
+        ExamDate = FormatExamDateForOutput(),
         ExamRoom = ExamRoom.Trim()
     };
 
@@ -174,6 +220,8 @@ public partial class ExamPaperExportDialog : Window
     private readonly ObservableCollection<ExamPaperRowItem> _rows = [];
     private readonly List<CatalogPickerRow> _allCatalogRows = [];
     private bool _suppressFilterEvents;
+    private bool _suppressPersist;
+    private long _lastTick;
 
     public ExamPaperExportDialog(AppShellController shell, SchoolClass schoolClass)
     {
@@ -186,32 +234,46 @@ public partial class ExamPaperExportDialog : Window
 
         PopulateSemesterFilter();
         BuildCatalogSource();
-        LoadClassSubjectsForCurrentFilter();
+        LoadSavedScheduleForCurrentSemester();
+    }
+
+    private long NextOrderTick()
+    {
+        long now = DateTime.UtcNow.Ticks;
+        if (now <= _lastTick) now = _lastTick + 1;
+        _lastTick = now;
+        return now;
     }
 
     private void PopulateSemesterFilter()
     {
         _suppressFilterEvents = true;
         SemesterFilterCombo.Items.Clear();
-        SemesterFilterCombo.Items.Add(new ComboBoxItem { Content = "Tất cả học kỳ", Tag = "" });
         foreach (var sem in SemesterCatalog.All)
         {
             SemesterFilterCombo.Items.Add(new ComboBoxItem { Content = sem.CanonicalName, Tag = sem.CanonicalName });
         }
 
-        // Mặc định chọn học kỳ của môn đang chọn (nếu có), ngược lại chọn Kỳ 1
-        var preferredSem = _shell.SelectedSubject?.Semester;
-        int preferredNum = SemesterCatalog.GetSemesterNumber(preferredSem);
-        if (preferredNum >= 1 && preferredNum <= SemesterCatalog.All.Count)
-            SemesterFilterCombo.SelectedIndex = preferredNum;
+        // Ưu tiên chọn học kỳ đã có lịch lưu gần đây nhất của lớp này để người dùng mở lại thấy ngay lịch đang soạn
+        var latestSaved = _shell.Workspace.ExamPaperSchedules
+            .Where(x => x.ClassId.Equals(_schoolClass.Id, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => x.AddedOrder)
+            .FirstOrDefault();
+
+        int targetSemNum = latestSaved is not null
+            ? SemesterCatalog.GetSemesterNumber(latestSaved.Semester)
+            : SemesterCatalog.GetSemesterNumber(_shell.SelectedSubject?.Semester);
+
+        if (targetSemNum >= 1 && targetSemNum <= SemesterCatalog.All.Count)
+            SemesterFilterCombo.SelectedIndex = targetSemNum - 1;
         else
             SemesterFilterCombo.SelectedIndex = 0;
 
         _suppressFilterEvents = false;
     }
 
-    private string GetSelectedSemesterFilter()
-        => (SemesterFilterCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? string.Empty;
+    private string GetSelectedSemester()
+        => (SemesterFilterCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? SemesterCatalog.All[0].CanonicalName;
 
     private void BuildCatalogSource()
     {
@@ -244,63 +306,160 @@ public partial class ExamPaperExportDialog : Window
             CatalogCountText.Text = $"Hiển thị {filtered.Count}/{_allCatalogRows.Count} môn trong Danh mục DB";
     }
 
-    private void LoadClassSubjectsForCurrentFilter()
+    private void LoadSavedScheduleForCurrentSemester()
     {
-        var semFilter = GetSelectedSemesterFilter();
-        int semFilterNum = SemesterCatalog.GetSemesterNumber(semFilter);
+        var activeSem = GetSelectedSemester();
+        int activeSemNum = SemesterCatalog.GetSemesterNumber(activeSem);
 
+        _suppressPersist = true;
         _rows.Clear();
-        var subjects = _schoolClass.Subjects
-            .Where(s => semFilterNum == 0 || SemesterCatalog.GetSemesterNumber(s.Semester) == semFilterNum)
+
+        var saved = _shell.Workspace.ExamPaperSchedules
+            .Where(x => x.ClassId.Equals(_schoolClass.Id, StringComparison.OrdinalIgnoreCase) &&
+                        SemesterCatalog.GetSemesterNumber(x.Semester) == activeSemNum)
+            .OrderByDescending(x => x.AddedOrder)
             .ToList();
 
-        foreach (var sub in subjects)
+        foreach (var s in saved)
         {
-            var item = new ExamPaperRowItem(ExamPaperExportService.SuggestExamType(sub.Name), UpdateSummary)
+            if (s.AddedOrder > _lastTick) _lastTick = s.AddedOrder;
+            DateTime parsedDate = DateTime.TryParseExact(
+                s.ExamDateIso,
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var dt)
+                ? dt
+                : DateTime.Today;
+
+            var examType = Enum.IsDefined(typeof(ExamPaperType), s.ExamType)
+                ? (ExamPaperType)s.ExamType
+                : ExamPaperExportService.SuggestExamType(s.SubjectName);
+
+            _rows.Add(new ExamPaperRowItem(examType, OnRowEdited)
             {
-                SubjectCode = sub.SubjectCode,
-                SubjectName = sub.Name,
-                Credits = sub.Credits,
-                Semester = string.IsNullOrWhiteSpace(sub.Semester) ? semFilter : sub.Semester,
-                SourceLabel = "Lớp",
-                ExamDate = sub.ExamDate ?? string.Empty,
-                ExamRoom = sub.ExamRoom ?? string.Empty
-            };
-            _rows.Add(item);
+                Id = string.IsNullOrWhiteSpace(s.Id) ? Guid.NewGuid().ToString("N") : s.Id,
+                ClassId = _schoolClass.Id,
+                SubjectCode = s.SubjectCode,
+                SubjectName = s.SubjectName,
+                Credits = s.Credits,
+                Semester = activeSem,
+                SourceLabel = string.IsNullOrWhiteSpace(s.SourceLabel) ? "DB" : s.SourceLabel,
+                ExamSession = string.IsNullOrWhiteSpace(s.ExamSession) ? "Sáng" : s.ExamSession,
+                ExamDateValue = parsedDate,
+                ExamRoom = s.ExamRoom,
+                IsSelected = s.IsSelected,
+                AddedOrder = s.AddedOrder
+            });
         }
 
-        UpdateSummary();
+        _suppressPersist = false;
+        UpdateSummary(savedToDbHint: saved.Count > 0);
     }
 
-    private void UpdateSummary()
+    private void PersistCurrentSchedule()
+    {
+        if (_suppressPersist) return;
+        var activeSem = GetSelectedSemester();
+        int activeSemNum = SemesterCatalog.GetSemesterNumber(activeSem);
+
+        _shell.Workspace.ExamPaperSchedules.RemoveAll(x =>
+            x.ClassId.Equals(_schoolClass.Id, StringComparison.OrdinalIgnoreCase) &&
+            SemesterCatalog.GetSemesterNumber(x.Semester) == activeSemNum);
+
+        foreach (var row in _rows.OrderByDescending(r => r.AddedOrder))
+        {
+            row.ClassId = _schoolClass.Id;
+            row.Semester = activeSem;
+            _shell.Workspace.ExamPaperSchedules.Add(row.ToScheduleItem());
+        }
+
+        _shell.SaveExamPaperSchedules();
+        UpdateSummary(savedToDbHint: true);
+    }
+
+    private void OnRowEdited()
+    {
+        if (_suppressPersist) return;
+        PersistCurrentSchedule();
+    }
+
+    private void UpdateSummary(bool savedToDbHint = false)
     {
         if (SummaryStatusText is null) return;
         var selected = _rows.Where(r => r.IsSelected).ToList();
         int totalSheets = selected.Sum(r => ExamPaperExportService.GetSheetNamesForExamType(r.ExamType.Value).Count);
-        var semFilter = GetSelectedSemesterFilter();
-        int eligibleCount = ExamPaperExportService.GetEligibleStudents(_schoolClass, semFilter).Count;
-        SummaryStatusText.Text = $"Đã chọn {selected.Count}/{_rows.Count} môn • Sẽ xuất {selected.Count} file Excel ({totalSheets} sheet) • HV dự thi: {eligibleCount} HV";
+        var activeSem = GetSelectedSemester();
+        int eligibleCount = ExamPaperExportService.GetEligibleStudents(_schoolClass, activeSem).Count;
+        var dbHint = savedToDbHint ? " • 💾 Đã lưu lịch" : string.Empty;
+        SummaryStatusText.Text = $"Đã chọn {selected.Count}/{_rows.Count} môn • {selected.Count} file Excel ({totalSheets} sheet) • HV dự thi: {eligibleCount} HV{dbHint}";
     }
 
     private void OnSemesterFilterChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressFilterEvents) return;
-        LoadClassSubjectsForCurrentFilter();
+        LoadSavedScheduleForCurrentSemester();
     }
 
-    private void OnReloadClassSubjectsClick(object sender, RoutedEventArgs e)
-        => LoadClassSubjectsForCurrentFilter();
+    private void OnAppendClassSubjectsClick(object sender, RoutedEventArgs e)
+    {
+        var activeSem = GetSelectedSemester();
+        int activeSemNum = SemesterCatalog.GetSemesterNumber(activeSem);
+        var subjects = _schoolClass.Subjects
+            .Where(s => SemesterCatalog.GetSemesterNumber(s.Semester) == activeSemNum)
+            .ToList();
+
+        if (subjects.Count == 0)
+        {
+            MessageBox.Show($"Lớp hiện chưa có môn học nào thuộc {activeSem}. Bạn có thể bấm 'Thêm môn từ Danh mục DB'.", "Không có môn của lớp", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        int added = 0;
+        _suppressPersist = true;
+        foreach (var sub in subjects)
+        {
+            if (_rows.Any(r => r.SubjectName.Equals(sub.Name, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            var item = new ExamPaperRowItem(ExamPaperExportService.SuggestExamType(sub.Name), OnRowEdited)
+            {
+                ClassId = _schoolClass.Id,
+                SubjectCode = sub.SubjectCode,
+                SubjectName = sub.Name,
+                Credits = sub.Credits,
+                Semester = activeSem,
+                SourceLabel = "Lớp",
+                ExamSession = "Sáng",
+                ExamDateValue = DateTime.Today,
+                ExamRoom = sub.ExamRoom ?? string.Empty,
+                IsSelected = true,
+                AddedOrder = NextOrderTick()
+            };
+            _rows.Insert(0, item); // Mới thêm nhất lên trên cùng
+            added++;
+        }
+        _suppressPersist = false;
+        PersistCurrentSchedule();
+        _shell.StatusText = added > 0
+            ? $"Đã nạp thêm {added} môn của lớp vào lịch thi {activeSem}."
+            : $"Các môn của lớp trong {activeSem} đều đã có sẵn trong lịch thi.";
+    }
 
     private void OnSelectAllClick(object sender, RoutedEventArgs e)
     {
+        _suppressPersist = true;
         foreach (var r in _rows) r.IsSelected = true;
-        UpdateSummary();
+        _suppressPersist = false;
+        PersistCurrentSchedule();
     }
 
     private void OnUnselectAllClick(object sender, RoutedEventArgs e)
     {
+        _suppressPersist = true;
         foreach (var r in _rows) r.IsSelected = false;
-        UpdateSummary();
+        _suppressPersist = false;
+        PersistCurrentSchedule();
     }
 
     private void OnToggleCatalogPanelClick(object sender, RoutedEventArgs e)
@@ -327,31 +486,47 @@ public partial class ExamPaperExportDialog : Window
             return;
         }
 
-        var semFilter = GetSelectedSemesterFilter();
-        var assignSem = string.IsNullOrWhiteSpace(semFilter)
-            ? SemesterCatalog.All[0].CanonicalName
-            : semFilter;
-
+        var activeSem = GetSelectedSemester();
         int added = 0;
+        _suppressPersist = true;
         foreach (var cat in picked)
         {
-            _rows.Add(new ExamPaperRowItem(ExamPaperExportService.SuggestExamType(cat.Name), UpdateSummary)
+            var item = new ExamPaperRowItem(ExamPaperExportService.SuggestExamType(cat.Name), OnRowEdited)
             {
+                ClassId = _schoolClass.Id,
                 SubjectCode = cat.SubjectCode,
                 SubjectName = cat.Name,
                 Credits = cat.Credits,
-                Semester = assignSem,
+                Semester = activeSem,
                 SourceLabel = "DB",
-                IsSelected = true
-            });
+                ExamSession = "Sáng",
+                ExamDateValue = DateTime.Today,
+                IsSelected = true,
+                AddedOrder = NextOrderTick()
+            };
+            _rows.Insert(0, item); // Mới thêm nhất lên trên cùng
             cat.IsSelected = false;
             added++;
         }
+        _suppressPersist = false;
 
         ApplyCatalogFilter();
-        UpdateSummary();
+        PersistCurrentSchedule();
         CatalogPickerPanel.Visibility = Visibility.Collapsed;
-        _shell.StatusText = $"Đã thêm {added} môn từ Danh mục DB vào danh sách xuất Biên bản thi.";
+        _shell.StatusText = $"Đã thêm {added} môn từ Danh mục DB vào lịch thi {activeSem} và lưu vào Database.";
+    }
+
+    private void OnIncrementDateClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.DataContext is not ExamPaperRowItem row) return;
+        row.ExamDateValue = (row.ExamDateValue ?? DateTime.Today).AddDays(1);
+    }
+
+    private void OnRemoveRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.DataContext is not ExamPaperRowItem row) return;
+        _rows.Remove(row);
+        PersistCurrentSchedule();
     }
 
     private void OnPickRoomForRowClick(object sender, RoutedEventArgs e)
@@ -363,17 +538,21 @@ public partial class ExamPaperExportDialog : Window
         };
         if (dlg.ShowDialog() == true)
         {
+            _suppressPersist = true;
             if (dlg.ApplyToAllSelected)
             {
                 foreach (var r in _rows.Where(x => x.IsSelected))
                     r.ExamRoom = dlg.SelectedRoomName;
             }
             row.ExamRoom = dlg.SelectedRoomName;
+            _suppressPersist = false;
+            PersistCurrentSchedule();
         }
     }
 
     private void OnExportExcelClick(object sender, RoutedEventArgs e)
     {
+        var activeSem = GetSelectedSemester();
         var selected = _rows.Where(r => r.IsSelected).ToList();
         if (selected.Count == 0)
         {
@@ -381,7 +560,7 @@ public partial class ExamPaperExportDialog : Window
             return;
         }
 
-        var requests = selected.Select(r => r.ToRequest()).ToList();
+        var requests = selected.Select(r => r.ToRequest(activeSem)).ToList();
 
         try
         {
@@ -443,6 +622,7 @@ public partial class ExamPaperExportDialog : Window
 
     private void OnPrintPreviewClick(object sender, RoutedEventArgs e)
     {
+        var activeSem = GetSelectedSemester();
         var selected = _rows.Where(r => r.IsSelected).ToList();
         if (selected.Count == 0)
         {
@@ -453,7 +633,7 @@ public partial class ExamPaperExportDialog : Window
         var choices = new List<PrintSheetChoice>();
         foreach (var row in selected)
         {
-            var req = row.ToRequest();
+            var req = row.ToRequest(activeSem);
             var docs = ExamPaperExportService.BuildPrintableDocuments(_schoolClass, req, _shell.SettingsService.Current);
             foreach (var (sheetName, doc) in docs)
             {
