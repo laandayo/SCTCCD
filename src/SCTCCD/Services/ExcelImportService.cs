@@ -1563,6 +1563,7 @@ public sealed class ExcelImportService
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
         ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.CenterHorizontally = true;
     }
 
     // =========================================================================
@@ -1662,6 +1663,10 @@ public sealed class ExcelImportService
         ws.Range(2, 1, Math.Max(2, r - 1), 51).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         ws.Range(2, 1, Math.Max(2, r - 1), 51).Style.Border.InsideBorder = XLBorderStyleValues.Thin;
         ws.Columns().AdjustToContents();
+        ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+        ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
+        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.CenterHorizontally = true;
     }
 
     public static string MakeUniqueExcelSheetName(XLWorkbook wb, string rawName)

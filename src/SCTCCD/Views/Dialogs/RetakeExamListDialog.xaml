@@ -132,18 +132,11 @@
                         Margin="0,0,6,0"
                         ToolTip="Xuất danh sách học viên thi lại của các môn đã tích vào 1 file Excel, tách thành từng Sheet theo Học kỳ (Kỳ 1, Kỳ 2, Kỳ 3...); kỳ nào không có học viên thi lại sẽ không tạo Sheet"
                         Click="OnExportCombinedSummaryClick" />
-                <Button x:Name="RetakeStudyMenuBtn"
-                        Content="📚 Xuất/In DS Học Lại ▾"
+                <Button x:Name="MultiClassRetakeBtn"
+                        Content="📋 Xuất/In DS Thi Lại"
                         Margin="0,0,6,0"
-                        ToolTip="Xuất Excel (1 lớp = 1 file, mỗi kỳ 1 Sheet) hoặc Xem trước &amp; In A4 theo mẫu DANH SÁCH HỌC SINH HỌC LẠI (6 cột)"
-                        Click="OnOpenRetakeStudyMenuClick">
-                    <Button.ContextMenu>
-                        <ContextMenu>
-                            <MenuItem Header="📊 Xuất Excel — DS Học Lại (1 lớp = 1 file, mỗi kỳ 1 Sheet)" FontWeight="SemiBold" Click="OnExportRetakeStudyExcelClick" />
-                            <MenuItem Header="🖨️ Xem trước &amp; In A4 — DS Học Lại (Theo từng kỳ)" Click="OnPrintRetakeStudyClick" />
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                </Button>
+                        ToolTip="Chọn nhiều lớp có học viên thi lại để xuất Excel hoặc In A4 gộp chung vào 1 Sheet (tên môn kèm (Kỳ x))"
+                        Click="OnOpenMultiClassRetakeClick" />
                 <Button x:Name="PrintBtn"
                         Content="🖨️ In Thẳng (A4)"
                         Margin="0,0,6,0"

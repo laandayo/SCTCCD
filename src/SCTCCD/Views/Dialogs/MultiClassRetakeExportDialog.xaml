@@ -1,0 +1,94 @@
+<Window x:Class="SCTCCD.Views.Dialogs.MultiClassRetakeExportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Xuất / In Danh Sách Học Sinh Thi Lại (Gộp Nhiều Lớp)"
+        Icon="pack://application:,,,/Assets/icon.ico"
+        Width="860"
+        Height="560"
+        MinWidth="680"
+        MinHeight="420"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="📋 Xuất / In Danh Sách Học Sinh Thi Lại (Nhiều Lớp — 1 Sheet)" FontSize="16" FontWeight="Bold" />
+            <TextBlock Text="Chỉ hiển thị các lớp đang có ít nhất 1 học viên thi lại (tự loại trừ học viên bị Flag bỏ học). Toàn bộ các lớp được tích chọn sẽ xuất gộp vào chung 1 Sheet duy nhất; mỗi môn tự kèm (Kỳ x) và đánh lại số La Mã từ I cho từng lớp."
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Margin="0,3,0,0" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12,8" Margin="0,0,0,10">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Margin="0,0,10,4" VerticalAlignment="Center">
+                    <TextBlock Text="Khóa:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="CohortFilterCombo" Width="135" SelectionChanged="OnFilterChanged" />
+                </StackPanel>
+                <TextBox x:Name="SearchClassBox"
+                         Width="210"
+                         Margin="0,0,10,4"
+                         ToolTip="Tìm nhanh theo tên lớp hoặc mã lớp"
+                         TextChanged="OnFilterChanged" />
+                <Button Content="☑️ Chọn tất cả" Padding="9,5" Margin="0,0,6,4" Click="OnSelectAllClick" />
+                <Button Content="⬜ Bỏ chọn" Padding="9,5" Margin="0,0,0,4" Click="OnUnselectAllClick" />
+            </WrapPanel>
+        </Border>
+
+        <DataGrid x:Name="ClassesGrid"
+                  Grid.Row="2"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  SelectionUnit="FullRow"
+                  Margin="0,0,0,12">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="Chọn" Width="54">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Style="{StaticResource GridCheckBoxStyle}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Tên lớp" Binding="{Binding ClassName}" Width="2*" IsReadOnly="True" />
+                <DataGridTextColumn Header="Khóa" Binding="{Binding CohortLabel}" Width="86" IsReadOnly="True" />
+                <DataGridTextColumn Header="Số môn" Binding="{Binding SubjectCount}" Width="72" IsReadOnly="True" />
+                <DataGridTextColumn Header="Lượt thi lại" Binding="{Binding RetakeCount}" Width="90" IsReadOnly="True" />
+                <DataGridTextColumn Header="Các học kỳ" Binding="{Binding SemestersSummary}" Width="*" IsReadOnly="True" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="SummaryText"
+                       VerticalAlignment="Center"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="📊 Xuất Excel (1 Sheet chung)"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Padding="14,7"
+                        Margin="0,0,8,0"
+                        Click="OnExportExcelClick" />
+                <Button Content="🖨️ Xem trước &amp; In (A4)"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="14,7"
+                        Margin="0,0,8,0"
+                        Click="OnPrintPreviewClick" />
+                <Button Content="Đóng" Padding="14,7" Click="OnCloseClick" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

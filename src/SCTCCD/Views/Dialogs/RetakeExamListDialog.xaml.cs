@@ -64,6 +64,7 @@ public partial class RetakeExamListDialog : Window
     private readonly SchoolClass _schoolClass;
     private readonly SubjectModule? _initialSubject;
     private readonly AppSettings _settings;
+    private readonly IReadOnlyList<SchoolClass> _allClasses;
     private readonly IReadOnlyList<string>? _semestersScope;
     private readonly bool _selectionOnlyMode;
     private readonly HashSet<string> _excludedKeys;
@@ -80,11 +81,13 @@ public partial class RetakeExamListDialog : Window
         AppSettings settings,
         IReadOnlyList<string>? semestersScope = null,
         HashSet<string>? initialExcludedKeys = null,
-        bool selectionOnlyMode = false)
+        bool selectionOnlyMode = false,
+        IReadOnlyList<SchoolClass>? allClasses = null)
     {
         _schoolClass = sc;
         _initialSubject = initialSubject;
         _settings = settings;
+        _allClasses = allClasses ?? [sc];
         _semestersScope = semestersScope;
         _selectionOnlyMode = selectionOnlyMode;
         _excludedKeys = initialExcludedKeys is not null
@@ -108,18 +111,15 @@ public partial class RetakeExamListDialog : Window
             ExamMetaPanel.Visibility = Visibility.Collapsed;
             ExportExcelBtn.Visibility = Visibility.Collapsed;
             ExportCombinedSummaryBtn.Visibility = Visibility.Collapsed;
+            MultiClassRetakeBtn.Visibility = Visibility.Collapsed;
             PrintBtn.Visibility = Visibility.Collapsed;
             ApplySelectionBtn.Visibility = Visibility.Visible;
             Title = "Xem trước & Bỏ tích Học viên Thi lại (Lần 2)";
         }
 
         _suppressScope = true;
-        if (_semestersScope is not null)
-            ScopeCombo.SelectedIndex = 2;
-        else if (_initialSubject is not null)
-            ScopeCombo.SelectedIndex = 0;
-        else
-            ScopeCombo.SelectedIndex = 2;
+        // Mặc định luôn chọn "Tất cả môn của lớp"
+        ScopeCombo.SelectedIndex = 2;
         _suppressScope = false;
 
         LoadCandidates();
@@ -312,91 +312,13 @@ public partial class RetakeExamListDialog : Window
         }
     }
 
-    private void OnOpenRetakeStudyMenuClick(object sender, RoutedEventArgs e)
+    private void OnOpenMultiClassRetakeClick(object sender, RoutedEventArgs e)
     {
-        if (RetakeStudyMenuBtn.ContextMenu is null) return;
-        RetakeStudyMenuBtn.ContextMenu.PlacementTarget = RetakeStudyMenuBtn;
-        RetakeStudyMenuBtn.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
-        RetakeStudyMenuBtn.ContextMenu.IsOpen = true;
-    }
-
-    private void OnExportRetakeStudyExcelClick(object sender, RoutedEventArgs e)
-    {
-        var groups = BuildSelectedGroups();
-        if (groups.Count == 0)
+        var dlg = new MultiClassRetakeExportDialog(_allClasses, _schoolClass, _settings)
         {
-            MessageBox.Show(this, "Vui lòng tích chọn ít nhất 1 học viên để xuất Danh sách Học lại.", "Chưa chọn học viên", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        var shortCode = !string.IsNullOrWhiteSpace(_schoolClass.ClassCode)
-            ? _schoolClass.ClassCode
-            : ExcelImportService.BuildClassAcronym(_schoolClass.Name);
-
-        var dlg = new SaveFileDialog
-        {
-            Title = "Xuất Danh sách học sinh học lại (1 lớp = 1 file, mỗi kỳ 1 Sheet)",
-            Filter = "Excel Workbook (*.xlsx)|*.xlsx",
-            FileName = $"DS_HocLai_{shortCode}_{DateTime.Now:yyyyMMdd}.xlsx"
+            Owner = this
         };
-        if (dlg.ShowDialog(this) != true) return;
-
-        try
-        {
-            BuiltInReportEngine.ExportRetakeStudyListWorkbook(
-                _schoolClass,
-                groups,
-                dlg.FileName,
-                settings: _settings);
-            ExportedFilePath = dlg.FileName;
-
-            var semTabs = groups
-                .Select(g => SemesterCatalog.GetShortTabName(g.Subject.Semester))
-                .Where(t => !string.IsNullOrWhiteSpace(t))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(t => SemesterCatalog.GetSemesterNumber(t))
-                .ToList();
-
-            MessageBox.Show(
-                this,
-                $"Đã xuất thành công Danh sách Học lại ({groups.Count} môn, {SelectedCount} lượt HV) thành {semTabs.Count} Sheet ({string.Join(", ", semTabs)}):\n\n{dlg.FileName}",
-                "Xuất Excel hoàn tất",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, $"Lỗi xuất Danh sách Học lại: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
-    private void OnPrintRetakeStudyClick(object sender, RoutedEventArgs e)
-    {
-        var groups = BuildSelectedGroups();
-        if (groups.Count == 0)
-        {
-            MessageBox.Show(this, "Vui lòng tích chọn ít nhất 1 học viên để in Danh sách Học lại.", "Chưa chọn học viên", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        var docs = BuiltInReportEngine.BuildRetakeStudyPrintableDocuments(_schoolClass, groups, _settings);
-        if (docs.Count == 0) return;
-
-        if (docs.Count > 1)
-        {
-            MessageBox.Show(
-                this,
-                $"Có {docs.Count} học kỳ có học viên học lại ({string.Join(", ", docs.Select(d => d.SemesterTab))}). Hệ thống sẽ mở lần lượt từng kỳ để bạn xem trước và in A4.",
-                "In Danh sách Học lại theo từng kỳ",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-        }
-
-        foreach (var (_, doc) in docs)
-        {
-            var win = new PrintPreviewWindow(doc) { Owner = this };
-            win.ShowDialog();
-        }
+        dlg.ShowDialog();
     }
 
     private void OnPrintClick(object sender, RoutedEventArgs e)

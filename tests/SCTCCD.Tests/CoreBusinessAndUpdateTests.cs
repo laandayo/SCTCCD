@@ -2200,6 +2200,70 @@ public class CoreBusinessAndUpdateTests
             Assert.Equal("Kỳ 2", docs[0].SemesterTab);
             Assert.Equal("Kỳ 3", docs[1].SemesterTab);
             Assert.Equal("DANH SÁCH HỌC SINH HỌC LẠI  (HK1-NĂM THỨ 2)", docs[1].Document.ReportTitle);
+            Assert.True(ws2.PageSetup.CenterHorizontally);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void ExportMultiClassRetakeSingleSheet_CombinesMultipleClassesIntoOneSheet_WithSemesterTagsAndCenterHorizontally()
+    {
+        var scE = new SchoolClass
+        {
+            Name = "TC Chế biến món ăn E",
+            ClassCode = "TCCBMAE29",
+            CohortLabel = "Khóa 29"
+        };
+        var sE1 = new StudentProfile { StudentCode = "E01", FirstName = "Hồ Văn", LastName = "Huân", BirthDate = "03/01/2010" };
+        var subE1 = new SubjectModule { Name = "Giáo dục thể chất", Semester = "Học kỳ 1 (Năm thứ 1)" };
+        var subE2 = new SubjectModule { Name = "Tin học", Semester = "Học kỳ 2 (Năm thứ 1)" };
+
+        var scB = new SchoolClass
+        {
+            Name = "TC Chế biến món ăn B",
+            ClassCode = "TCCBMAB29",
+            CohortLabel = "Khóa 29"
+        };
+        var sB1 = new StudentProfile { StudentCode = "B01", FirstName = "Nguyễn", LastName = "An", BirthDate = "12/05/2009" };
+        var subB1 = new SubjectModule { Name = "Pháp luật", Semester = "Học kỳ 1 (Năm thứ 1)" };
+
+        var entries = new List<(SchoolClass, List<(SubjectModule, List<StudentProfile>)>)>
+        {
+            (scE, [(subE2, [sE1]), (subE1, [sE1])]),
+            (scB, [(subB1, [sB1])])
+        };
+
+        var settings = new AppSettings { TrainingHeadName = "TS. Hoàng Bích Thủy" };
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sctccd_multiclass_retake_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            BuiltInReportEngine.ExportMultiClassRetakeSingleSheetWorkbook(entries, tempFile, settings);
+            using var wb = new XLWorkbook(tempFile);
+            Assert.Single(wb.Worksheets);
+
+            var ws = wb.Worksheet(1);
+            Assert.True(ws.PageSetup.CenterHorizontally);
+            Assert.Equal("DANH SÁCH HỌC SINH THI LẠI", ws.Cell("A1").GetString());
+            Assert.Equal("TC Chế biến món ăn E - Khóa 29", ws.Cell("A3").GetString());
+            Assert.Equal("I", ws.Cell("A5").GetString());
+            Assert.Equal("Giáo dục thể chất (Kỳ 1)", ws.Cell("B5").GetString());
+            Assert.Equal("II", ws.Cell("A7").GetString());
+            Assert.Equal("Tin học (Kỳ 2)", ws.Cell("B7").GetString());
+
+            Assert.Equal("TC Chế biến món ăn B - Khóa 29", ws.Cell("A9").GetString());
+            Assert.Equal("I", ws.Cell("A11").GetString()); // Reset về I cho lớp mới
+            Assert.Equal("Pháp luật (Kỳ 1)", ws.Cell("B11").GetString());
+
+            Assert.Equal("KT. TRƯỞNG PHÒNG ĐÀO TẠO", ws.Cell("D13").GetString());
+            Assert.Equal("PHÓ TRƯỞNG PHÒNG", ws.Cell("D14").GetString());
+            Assert.Equal("Hoàng Bích Thủy", ws.Cell("D19").GetString());
+
+            var doc = BuiltInReportEngine.BuildMultiClassRetakePrintableDocument(entries, settings);
+            Assert.Equal("DANH SÁCH HỌC SINH THI LẠI", doc.ReportTitle);
+            Assert.True(doc.Table.Rows.Count >= 6);
         }
         finally
         {

@@ -292,7 +292,23 @@ public partial class GradeEntryPage : UserControl
     private void OnOpenRetakeExamListClick(object sender, RoutedEventArgs e)
     {
         if (_shell.SelectedClass is null) return;
-        var dlg = new RetakeExamListDialog(_shell.SelectedClass, _shell.SelectedSubject, _shell.SettingsService.Current)
+        var dlg = new RetakeExamListDialog(
+            _shell.SelectedClass,
+            _shell.SelectedSubject,
+            _shell.SettingsService.Current,
+            allClasses: _shell.Workspace.Classes)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        dlg.ShowDialog();
+    }
+
+    private void OnOpenMultiClassRetakeDialogClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new MultiClassRetakeExportDialog(
+            _shell.Workspace.Classes,
+            _shell.SelectedClass,
+            _shell.SettingsService.Current)
         {
             Owner = Window.GetWindow(this)
         };

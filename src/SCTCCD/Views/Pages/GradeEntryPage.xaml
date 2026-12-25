@@ -95,10 +95,15 @@
                             Margin="0,0,5,0"
                             Click="OnExportMultiSemesterSummaryClick" />
                     <Button Content="📝 DS Thi Lại"
-                            ToolTip="Xem trước, bỏ tích học viên, xuất Excel (Mẫu Lần 2) hoặc in thẳng Danh sách Thi lại (tự động gồm HV có TBKT &lt; 5)"
+                            ToolTip="Xem trước, bỏ tích học viên, xuất Excel (Mẫu Lần 2) hoặc in thẳng Danh sách Thi lại (mặc định hiển thị tất cả môn của lớp)"
                             Padding="10,6"
                             Margin="0,0,5,0"
                             Click="OnOpenRetakeExamListClick" />
+                    <Button Content="📋 Xuất/In Thi Lại (Nhiều Lớp)"
+                            ToolTip="Chọn nhiều lớp có học viên thi lại để xuất Excel hoặc In A4 gộp chung vào 1 Sheet (tên môn kèm (Kỳ x))"
+                            Padding="10,6"
+                            Margin="0,0,5,0"
+                            Click="OnOpenMultiClassRetakeDialogClick" />
                     <Button Content="🖨️ In"
                             ToolTip="Xem trước và in bảng điểm môn học hiện tại ra khổ giấy A4"
                             Padding="10,6"
@@ -342,7 +347,7 @@
                   Margin="0,8,0,0">
             <Expander.Header>
                 <TextBlock x:Name="SemesterOverviewHeaderText"
-                           Text="📈 Xem Nhanh Tổng Hợp Xếp Loại Học Kỳ &amp; Danh Sách Học Sinh Thi Lại"
+                           Text="📈 Xem Nhanh Tổng Hợp Xếp Loại Học Kỳ &amp; Danh Sách Học Sinh Học Lại"
                            FontWeight="SemiBold" />
             </Expander.Header>
             <Grid MaxHeight="195">

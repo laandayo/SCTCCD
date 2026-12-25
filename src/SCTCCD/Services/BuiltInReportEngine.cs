@@ -493,6 +493,7 @@ public static class BuiltInReportEngine
         ws.PageSetup.Margins.Top = 0.5;
         ws.PageSetup.Margins.Bottom = 0.5;
         ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.CenterHorizontally = true;
     }
 
     public static void ExportCombinedClassRetakeSummaryWorkbook(
@@ -806,6 +807,7 @@ public static class BuiltInReportEngine
         ws.PageSetup.Margins.Top = 0.45;
         ws.PageSetup.Margins.Bottom = 0.45;
         ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.CenterHorizontally = true;
     }
 
     public static List<(string SemesterTab, GeneratedReportDocument Document)> BuildRetakeStudyPrintableDocuments(
@@ -857,6 +859,264 @@ public static class BuiltInReportEngine
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Xuất gộp nhiều lớp vào chung 1 Sheet duy nhất ("DANH SÁCH HỌC SINH THI LẠI", 6 cột A..F).
+    /// Tên mỗi môn có hậu tố "(Kỳ x)" nếu môn thuộc học kỳ xác định; mỗi lớp đánh lại số La Mã từ I.
+    /// </summary>
+    public static void ExportMultiClassRetakeSingleSheetWorkbook(
+        IReadOnlyList<(SchoolClass SchoolClass, List<(SubjectModule Subject, List<StudentProfile> Students)> Groups)> classEntries,
+        string outputPath,
+        AppSettings? settings = null)
+    {
+        var activeClasses = classEntries
+            .Select(c => (c.SchoolClass, Groups: c.Groups.Where(g => g.Students.Count > 0).ToList()))
+            .Where(c => c.Groups.Count > 0)
+            .ToList();
+
+        if (activeClasses.Count == 0)
+            throw new InvalidOperationException("Không có lớp nào có học viên thi lại được chọn.");
+
+        using var wb = new XLWorkbook();
+        WriteMultiClassRetakeSingleSheet(wb, "DS_ThiLai", activeClasses, settings);
+
+        var dir = Path.GetDirectoryName(outputPath);
+        if (!string.IsNullOrWhiteSpace(dir))
+            Directory.CreateDirectory(dir);
+        wb.SaveAs(outputPath);
+    }
+
+    public static void WriteMultiClassRetakeSingleSheet(
+        XLWorkbook wb,
+        string sheetName,
+        IReadOnlyList<(SchoolClass SchoolClass, List<(SubjectModule Subject, List<StudentProfile> Students)> Groups)> classEntries,
+        AppSettings? settings = null)
+    {
+        var safeName = ExcelImportService.MakeUniqueExcelSheetName(wb, sheetName);
+        var ws = wb.Worksheets.Add(safeName);
+        ws.Style.Font.FontName = "Times New Roman";
+        ws.Style.Font.FontSize = 12;
+
+        // Dòng 1: Tiêu đề chung
+        var titleRange = ws.Range(1, 1, 1, 6);
+        titleRange.Merge();
+        ws.Cell(1, 1).Value = "DANH SÁCH HỌC SINH THI LẠI";
+        ws.Cell(1, 1).Style.Font.Bold = true;
+        ws.Cell(1, 1).Style.Font.FontSize = 13.5;
+        titleRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        titleRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        ws.Row(1).Height = 26;
+        ws.Row(2).Height = 12;
+
+        int rowIdx = 3;
+        foreach (var (sc, groups) in classEntries)
+        {
+            var activeGroups = groups.Where(g => g.Students.Count > 0).ToList();
+            if (activeGroups.Count == 0) continue;
+
+            // Dòng tên lớp & khóa
+            var classRange = ws.Range(rowIdx, 1, rowIdx, 6);
+            classRange.Merge();
+            ws.Cell(rowIdx, 1).Value = FormatRetakeStudyClassLine(sc);
+            ws.Cell(rowIdx, 1).Style.Font.Bold = true;
+            ws.Cell(rowIdx, 1).Style.Font.FontSize = 12;
+            classRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            classRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            classRange.Style.Alignment.WrapText = true;
+            ws.Row(rowIdx).Height = 22;
+            rowIdx++;
+
+            // Dòng header 6 cột (TT | Họ và tên (B:C) | Ngày sinh | ĐTB | Ghi chú)
+            ws.Cell(rowIdx, 1).Value = "TT";
+            ws.Range(rowIdx, 2, rowIdx, 3).Merge().Value = "Họ và tên";
+            ws.Cell(rowIdx, 4).Value = "Ngày sinh";
+            ws.Cell(rowIdx, 5).Value = "ĐTB";
+            ws.Cell(rowIdx, 6).Value = "Ghi chú";
+
+            var headerRange = ws.Range(rowIdx, 1, rowIdx, 6);
+            headerRange.Style.Font.Bold = true;
+            headerRange.Style.Font.FontSize = 12;
+            headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            headerRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            headerRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            headerRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+            ws.Row(rowIdx).Height = 22;
+            rowIdx++;
+
+            // Sắp xếp môn theo học kỳ tăng dần, reset số La Mã I cho mỗi lớp
+            var orderedGroups = activeGroups
+                .OrderBy(g =>
+                {
+                    int n = SemesterCatalog.GetSemesterNumber(g.Subject.Semester);
+                    return n > 0 ? n : 99;
+                })
+                .ToList();
+
+            int subIdx = 1;
+            foreach (var (sub, students) in orderedGroups)
+            {
+                var romanCell = ws.Cell(rowIdx, 1);
+                romanCell.Value = ToRomanNumeral(subIdx++);
+                romanCell.Style.Font.Bold = true;
+                romanCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                romanCell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+
+                var semShort = SemesterCatalog.GetShortTabName(sub.Semester);
+                var subLabel = (!string.IsNullOrWhiteSpace(semShort) && !semShort.Equals("Toàn khóa", StringComparison.OrdinalIgnoreCase))
+                    ? $"{sub.Name.Trim()} ({semShort})"
+                    : sub.Name.Trim();
+
+                var subRange = ws.Range(rowIdx, 2, rowIdx, 6);
+                subRange.Merge();
+                ws.Cell(rowIdx, 2).Value = subLabel;
+                ws.Cell(rowIdx, 2).Style.Font.Bold = true;
+                subRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+                subRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                subRange.Style.Alignment.WrapText = true;
+
+                var subRowRange = ws.Range(rowIdx, 1, rowIdx, 6);
+                subRowRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                subRowRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+                ws.Row(rowIdx).Height = 22;
+                rowIdx++;
+
+                int tt = 1;
+                foreach (var st in students)
+                {
+                    var cStt = ws.Cell(rowIdx, 1);
+                    var cFirst = ws.Cell(rowIdx, 2);
+                    var cLast = ws.Cell(rowIdx, 3);
+                    var cDob = ws.Cell(rowIdx, 4);
+                    var cAvg = ws.Cell(rowIdx, 5);
+                    var cNote = ws.Cell(rowIdx, 6);
+
+                    cStt.Value = tt++;
+                    cStt.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                    cFirst.Value = st.FirstName;
+                    cFirst.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+                    cLast.Value = st.LastName;
+                    cLast.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+                    cDob.Value = st.BirthDate;
+                    cDob.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                    cAvg.Value = string.Empty;
+                    cNote.Value = string.Empty;
+
+                    var rowRange = ws.Range(rowIdx, 1, rowIdx, 6);
+                    rowRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                    rowRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                    rowRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+
+                    cFirst.Style.Border.RightBorder = XLBorderStyleValues.None;
+                    cLast.Style.Border.LeftBorder = XLBorderStyleValues.None;
+
+                    ws.Row(rowIdx).Height = 21;
+                    rowIdx++;
+                }
+            }
+        }
+
+        // Chân trang ký tên cuối cùng (sau tất cả các lớp)
+        var sigLine1 = ws.Range(rowIdx, 4, rowIdx, 6);
+        sigLine1.Merge();
+        ws.Cell(rowIdx, 4).Value = "KT. TRƯỞNG PHÒNG ĐÀO TẠO";
+        ws.Cell(rowIdx, 4).Style.Font.Bold = true;
+        sigLine1.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        sigLine1.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        ws.Row(rowIdx).Height = 20;
+
+        var sigLine2 = ws.Range(rowIdx + 1, 4, rowIdx + 1, 6);
+        sigLine2.Merge();
+        ws.Cell(rowIdx + 1, 4).Value = "PHÓ TRƯỞNG PHÒNG";
+        ws.Cell(rowIdx + 1, 4).Style.Font.Bold = true;
+        sigLine2.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        sigLine2.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        ws.Row(rowIdx + 1).Height = 20;
+
+        for (int b = 2; b <= 5; b++)
+            ws.Row(rowIdx + b).Height = 18;
+
+        var sigName = ws.Range(rowIdx + 6, 4, rowIdx + 6, 6);
+        sigName.Merge();
+        ws.Cell(rowIdx + 6, 4).Value = ResolveRetakeStudySignerName(settings);
+        ws.Cell(rowIdx + 6, 4).Style.Font.Bold = true;
+        sigName.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        sigName.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        ws.Row(rowIdx + 6).Height = 22;
+
+        ws.Column(1).Width = 6.5;
+        ws.Column(2).Width = 22;
+        ws.Column(3).Width = 12;
+        ws.Column(4).Width = 15;
+        ws.Column(5).Width = 10;
+        ws.Column(6).Width = 16;
+
+        ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+        ws.PageSetup.PageOrientation = XLPageOrientation.Portrait;
+        ws.PageSetup.Margins.Left = 0.4;
+        ws.PageSetup.Margins.Right = 0.4;
+        ws.PageSetup.Margins.Top = 0.45;
+        ws.PageSetup.Margins.Bottom = 0.45;
+        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.CenterHorizontally = true;
+    }
+
+    public static GeneratedReportDocument BuildMultiClassRetakePrintableDocument(
+        IReadOnlyList<(SchoolClass SchoolClass, List<(SubjectModule Subject, List<StudentProfile> Students)> Groups)> classEntries,
+        AppSettings? settings = null)
+    {
+        var signer = ResolveRetakeStudySignerName(settings);
+        var dt = new DataTable();
+        dt.Columns.Add("TT");
+        dt.Columns.Add("Họ đệm");
+        dt.Columns.Add("Tên");
+        dt.Columns.Add("Ngày sinh");
+        dt.Columns.Add("ĐTB");
+        dt.Columns.Add("Ghi chú");
+
+        foreach (var (sc, groups) in classEntries)
+        {
+            var activeGroups = groups.Where(g => g.Students.Count > 0)
+                .OrderBy(g =>
+                {
+                    int n = SemesterCatalog.GetSemesterNumber(g.Subject.Semester);
+                    return n > 0 ? n : 99;
+                })
+                .ToList();
+            if (activeGroups.Count == 0) continue;
+
+            dt.Rows.Add("LỚP", FormatRetakeStudyClassLine(sc), string.Empty, string.Empty, string.Empty, string.Empty);
+
+            int subIdx = 1;
+            foreach (var (sub, students) in activeGroups)
+            {
+                var semShort = SemesterCatalog.GetShortTabName(sub.Semester);
+                var subLabel = (!string.IsNullOrWhiteSpace(semShort) && !semShort.Equals("Toàn khóa", StringComparison.OrdinalIgnoreCase))
+                    ? $"{sub.Name.Trim()} ({semShort})"
+                    : sub.Name.Trim();
+
+                dt.Rows.Add(ToRomanNumeral(subIdx++), subLabel, string.Empty, string.Empty, string.Empty, string.Empty);
+                int tt = 1;
+                foreach (var st in students)
+                {
+                    dt.Rows.Add(tt++, st.FirstName, st.LastName, st.BirthDate, string.Empty, string.Empty);
+                }
+            }
+        }
+
+        return new GeneratedReportDocument
+        {
+            GoverningBody = string.Empty,
+            SchoolName = string.Empty,
+            ReportTitle = "DANH SÁCH HỌC SINH THI LẠI",
+            Table = dt,
+            Signatures =
+            [
+                new(string.Empty, string.Empty, string.Empty),
+                new("KT. TRƯỞNG PHÒNG ĐÀO TẠO\nPHÓ TRƯỞNG PHÒNG", string.Empty, signer)
+            ],
+            IsLandscape = false
+        };
     }
 
     /// <summary>
@@ -1041,6 +1301,7 @@ public static class BuiltInReportEngine
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Portrait;
         ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.CenterHorizontally = true;
     }
 
     public static void ExportRetakeExamListWorkbook(
@@ -1407,6 +1668,7 @@ public static class BuiltInReportEngine
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
         ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.CenterHorizontally = true;
     }
 
     public static void WriteOfficialSemesterSynthesisSheet(
@@ -1674,6 +1936,7 @@ public static class BuiltInReportEngine
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
         ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.CenterHorizontally = true;
     }
 
     private static void SetOptNum(IXLCell cell, double? val, bool bold = false, bool highlightZero = true)
@@ -1875,6 +2138,7 @@ public static class BuiltInReportEngine
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = doc.IsLandscape ? XLPageOrientation.Landscape : XLPageOrientation.Portrait;
         ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.CenterHorizontally = true;
     }
 
     private static bool IsRomanHeader(string val)
