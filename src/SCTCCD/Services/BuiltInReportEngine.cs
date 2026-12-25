@@ -536,6 +536,328 @@ public static class BuiltInReportEngine
         wb.SaveAs(outputPath);
     }
 
+    public static string ToRomanNumeral(int number)
+    {
+        if (number <= 0) return number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        (int Value, string Symbol)[] map =
+        [
+            (100, "C"), (90, "XC"), (50, "L"), (40, "XL"),
+            (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")
+        ];
+        var sb = new System.Text.StringBuilder();
+        int remaining = number;
+        foreach (var (val, sym) in map)
+        {
+            while (remaining >= val)
+            {
+                sb.Append(sym);
+                remaining -= val;
+            }
+        }
+        return sb.ToString();
+    }
+
+    public static string FormatRetakeStudySemesterTag(string? rawSemester)
+    {
+        int semNum = SemesterCatalog.GetSemesterNumber(rawSemester);
+        return semNum switch
+        {
+            1 => "HK1-NĂM THỨ 1",
+            2 => "HK2-NĂM THỨ 1",
+            3 => "HK1-NĂM THỨ 2",
+            4 => "HK2-NĂM THỨ 2",
+            5 => "HK1-NĂM THỨ 3",
+            6 => "HK2-NĂM THỨ 3",
+            _ => string.IsNullOrWhiteSpace(rawSemester) ? "TẤT CẢ CÁC KỲ" : rawSemester.Trim().ToUpperInvariant()
+        };
+    }
+
+    private static string ResolveRetakeStudySignerName(AppSettings? settings)
+    {
+        var raw = settings?.TrainingHeadName?.Trim();
+        if (string.IsNullOrWhiteSpace(raw)) return "Hoàng Bích Thủy";
+        foreach (var prefix in new[] { "PGS.TS.", "PGS. TS.", "GS.TS.", "GS. TS.", "TS.", "ThS.", "Ths.", "CN.", "KS." })
+        {
+            if (raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                raw = raw[prefix.Length..].Trim();
+                break;
+            }
+        }
+        return string.IsNullOrWhiteSpace(raw) ? "Hoàng Bích Thủy" : raw;
+    }
+
+    private static string FormatRetakeStudyClassLine(SchoolClass sc)
+    {
+        var rawClassName = sc.Name.Trim();
+        if (!string.IsNullOrWhiteSpace(sc.CohortLabel) && !rawClassName.Contains(sc.CohortLabel, StringComparison.OrdinalIgnoreCase))
+            return $"{rawClassName} - {sc.CohortLabel.Trim()}";
+        return rawClassName;
+    }
+
+    private static List<(string TabName, string SemesterTag, List<(SubjectModule Subject, List<StudentProfile> Students)> Items)> GroupRetakeStudyBySemester(
+        IReadOnlyList<(SubjectModule Subject, List<StudentProfile> Students)> groups)
+    {
+        var activeGroups = groups.Where(g => g.Students.Count > 0).ToList();
+        var grouped = activeGroups
+            .GroupBy(g =>
+            {
+                int n = SemesterCatalog.GetSemesterNumber(g.Subject.Semester);
+                return n > 0 ? $"#{n:D2}" : (string.IsNullOrWhiteSpace(g.Subject.Semester) ? "Khác" : g.Subject.Semester.Trim());
+            }, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(grp => grp.Key.StartsWith('#') ? 0 : 1)
+            .ThenBy(grp => grp.Key, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var result = new List<(string, string, List<(SubjectModule, List<StudentProfile>)>)>();
+        foreach (var semGroup in grouped)
+        {
+            var items = semGroup.ToList();
+            var firstSem = items[0].Subject.Semester;
+            var tabName = SemesterCatalog.GetShortTabName(firstSem);
+            if (string.IsNullOrWhiteSpace(tabName) || tabName.Equals("Toàn khóa", StringComparison.OrdinalIgnoreCase))
+                tabName = semGroup.Key.StartsWith('#') ? $"Kỳ {semGroup.Key[1..].TrimStart('0')}" : semGroup.Key;
+
+            var semTag = FormatRetakeStudySemesterTag(firstSem);
+            result.Add((tabName, semTag, items));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Xuất file Excel "DANH SÁCH HỌC SINH HỌC LẠI" theo mẫu 6 cột (TT | Họ và tên | Ngày sinh | ĐTB | Ghi chú),
+    /// 1 lớp = 1 file Excel, mỗi học kỳ CÓ học viên = 1 Sheet riêng (Kỳ 1, Kỳ 2, Kỳ 3...).
+    /// </summary>
+    public static void ExportRetakeStudyListWorkbook(
+        SchoolClass sc,
+        IReadOnlyList<(SubjectModule Subject, List<StudentProfile> Students)> groups,
+        string outputPath,
+        AppSettings? settings = null)
+    {
+        var bySemester = GroupRetakeStudyBySemester(groups);
+        if (bySemester.Count == 0)
+            throw new InvalidOperationException("Không có học viên nào được tích chọn trong Danh sách Học lại.");
+
+        using var wb = new XLWorkbook();
+        foreach (var (tabName, semTag, items) in bySemester)
+        {
+            WriteRetakeStudyListSheet(wb, tabName, sc, items, semTag, settings);
+        }
+
+        var dir = Path.GetDirectoryName(outputPath);
+        if (!string.IsNullOrWhiteSpace(dir))
+            Directory.CreateDirectory(dir);
+        wb.SaveAs(outputPath);
+    }
+
+    public static void WriteRetakeStudyListSheet(
+        XLWorkbook wb,
+        string sheetName,
+        SchoolClass sc,
+        IReadOnlyList<(SubjectModule Subject, List<StudentProfile> Students)> groups,
+        string semesterTag,
+        AppSettings? settings = null)
+    {
+        var safeName = ExcelImportService.MakeUniqueExcelSheetName(wb, sheetName);
+        var ws = wb.Worksheets.Add(safeName);
+        ws.Style.Font.FontName = "Times New Roman";
+        ws.Style.Font.FontSize = 12;
+
+        // Dòng 1: Tiêu đề
+        var titleRange = ws.Range(1, 1, 1, 6);
+        titleRange.Merge();
+        ws.Cell(1, 1).Value = $"DANH SÁCH HỌC SINH HỌC LẠI  ({semesterTag})";
+        ws.Cell(1, 1).Style.Font.Bold = true;
+        ws.Cell(1, 1).Style.Font.FontSize = 13;
+        titleRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        titleRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        titleRange.Style.Alignment.WrapText = true;
+        ws.Row(1).Height = 25;
+
+        // Dòng 2: Tên lớp & Khóa
+        var classRange = ws.Range(2, 1, 2, 6);
+        classRange.Merge();
+        ws.Cell(2, 1).Value = FormatRetakeStudyClassLine(sc);
+        ws.Cell(2, 1).Style.Font.Bold = true;
+        ws.Cell(2, 1).Style.Font.FontSize = 12;
+        classRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        classRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        classRange.Style.Alignment.WrapText = true;
+        ws.Row(2).Height = 22;
+
+        // Dòng 3: Header 6 cột (TT | Họ và tên (B:C) | Ngày sinh | ĐTB | Ghi chú)
+        ws.Cell(3, 1).Value = "TT";
+        ws.Range(3, 2, 3, 3).Merge().Value = "Họ và tên";
+        ws.Cell(3, 4).Value = "Ngày sinh";
+        ws.Cell(3, 5).Value = "ĐTB";
+        ws.Cell(3, 6).Value = "Ghi chú";
+
+        var headerRange = ws.Range(3, 1, 3, 6);
+        headerRange.Style.Font.Bold = true;
+        headerRange.Style.Font.FontSize = 12;
+        headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        headerRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        headerRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        headerRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+        ws.Row(3).Height = 22;
+
+        // Dòng 4+: Từng môn học đánh số La Mã (I, II, III...)
+        int rowIdx = 4;
+        int subjectIndex = 1;
+        foreach (var (sub, students) in groups)
+        {
+            if (students.Count == 0) continue;
+
+            var romanCell = ws.Cell(rowIdx, 1);
+            romanCell.Value = ToRomanNumeral(subjectIndex++);
+            romanCell.Style.Font.Bold = true;
+            romanCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            romanCell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+
+            var subRange = ws.Range(rowIdx, 2, rowIdx, 6);
+            subRange.Merge();
+            ws.Cell(rowIdx, 2).Value = sub.Name.Trim();
+            ws.Cell(rowIdx, 2).Style.Font.Bold = true;
+            subRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+            subRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            subRange.Style.Alignment.WrapText = true;
+
+            var subRowRange = ws.Range(rowIdx, 1, rowIdx, 6);
+            subRowRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            subRowRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+            ws.Row(rowIdx).Height = 22;
+            rowIdx++;
+
+            int tt = 1;
+            foreach (var st in students)
+            {
+                var cStt = ws.Cell(rowIdx, 1);
+                var cFirst = ws.Cell(rowIdx, 2);
+                var cLast = ws.Cell(rowIdx, 3);
+                var cDob = ws.Cell(rowIdx, 4);
+                var cAvg = ws.Cell(rowIdx, 5);
+                var cNote = ws.Cell(rowIdx, 6);
+
+                cStt.Value = tt++;
+                cStt.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                cFirst.Value = st.FirstName;
+                cFirst.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+                cLast.Value = st.LastName;
+                cLast.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+                cDob.Value = st.BirthDate;
+                cDob.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                cAvg.Value = string.Empty;
+                cNote.Value = string.Empty;
+
+                var rowRange = ws.Range(rowIdx, 1, rowIdx, 6);
+                rowRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                rowRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                rowRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+
+                // Bỏ đường kẻ dọc giữa Họ đệm (B) và Tên (C) cho liền mạch
+                cFirst.Style.Border.RightBorder = XLBorderStyleValues.None;
+                cLast.Style.Border.LeftBorder = XLBorderStyleValues.None;
+
+                ws.Row(rowIdx).Height = 21;
+                rowIdx++;
+            }
+        }
+
+        // Chân trang: KT. TRƯỞNG PHÒNG ĐÀO TẠO / PHÓ TRƯỞNG PHÒNG / 4 dòng trống / Họ tên
+        var sigLine1 = ws.Range(rowIdx, 4, rowIdx, 6);
+        sigLine1.Merge();
+        ws.Cell(rowIdx, 4).Value = "KT. TRƯỞNG PHÒNG ĐÀO TẠO";
+        ws.Cell(rowIdx, 4).Style.Font.Bold = true;
+        sigLine1.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        sigLine1.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        ws.Row(rowIdx).Height = 20;
+
+        var sigLine2 = ws.Range(rowIdx + 1, 4, rowIdx + 1, 6);
+        sigLine2.Merge();
+        ws.Cell(rowIdx + 1, 4).Value = "PHÓ TRƯỞNG PHÒNG";
+        ws.Cell(rowIdx + 1, 4).Style.Font.Bold = true;
+        sigLine2.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        sigLine2.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        ws.Row(rowIdx + 1).Height = 20;
+
+        for (int b = 2; b <= 5; b++)
+            ws.Row(rowIdx + b).Height = 18;
+
+        var sigName = ws.Range(rowIdx + 6, 4, rowIdx + 6, 6);
+        sigName.Merge();
+        ws.Cell(rowIdx + 6, 4).Value = ResolveRetakeStudySignerName(settings);
+        ws.Cell(rowIdx + 6, 4).Style.Font.Bold = true;
+        sigName.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        sigName.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        ws.Row(rowIdx + 6).Height = 22;
+
+        ws.Column(1).Width = 6.5;
+        ws.Column(2).Width = 22;
+        ws.Column(3).Width = 12;
+        ws.Column(4).Width = 15;
+        ws.Column(5).Width = 10;
+        ws.Column(6).Width = 16;
+
+        ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+        ws.PageSetup.PageOrientation = XLPageOrientation.Portrait;
+        ws.PageSetup.Margins.Left = 0.4;
+        ws.PageSetup.Margins.Right = 0.4;
+        ws.PageSetup.Margins.Top = 0.45;
+        ws.PageSetup.Margins.Bottom = 0.45;
+        ws.PageSetup.FitToPages(1, 0);
+    }
+
+    public static List<(string SemesterTab, GeneratedReportDocument Document)> BuildRetakeStudyPrintableDocuments(
+        SchoolClass sc,
+        IReadOnlyList<(SubjectModule Subject, List<StudentProfile> Students)> groups,
+        AppSettings? settings = null)
+    {
+        var bySemester = GroupRetakeStudyBySemester(groups);
+        var signer = ResolveRetakeStudySignerName(settings);
+        var classLine = FormatRetakeStudyClassLine(sc);
+        var result = new List<(string, GeneratedReportDocument)>();
+
+        foreach (var (tabName, semTag, items) in bySemester)
+        {
+            var dt = new DataTable();
+            dt.Columns.Add("TT");
+            dt.Columns.Add("Họ đệm");
+            dt.Columns.Add("Tên");
+            dt.Columns.Add("Ngày sinh");
+            dt.Columns.Add("ĐTB");
+            dt.Columns.Add("Ghi chú");
+
+            int subIdx = 1;
+            foreach (var (sub, students) in items)
+            {
+                if (students.Count == 0) continue;
+                dt.Rows.Add(ToRomanNumeral(subIdx++), sub.Name.Trim(), string.Empty, string.Empty, string.Empty, string.Empty);
+                int tt = 1;
+                foreach (var st in students)
+                {
+                    dt.Rows.Add(tt++, st.FirstName, st.LastName, st.BirthDate, string.Empty, string.Empty);
+                }
+            }
+
+            result.Add((tabName, new GeneratedReportDocument
+            {
+                GoverningBody = string.Empty,
+                SchoolName = string.Empty,
+                ReportTitle = $"DANH SÁCH HỌC SINH HỌC LẠI  ({semTag})",
+                SubtitleLines = [classLine],
+                Table = dt,
+                Signatures =
+                [
+                    new(string.Empty, string.Empty, string.Empty),
+                    new("KT. TRƯỞNG PHÒNG ĐÀO TẠO\nPHÓ TRƯỞNG PHÒNG", string.Empty, signer)
+                ],
+                IsLandscape = false
+            }));
+        }
+
+        return result;
+    }
+
     /// <summary>
     /// Xuất Sheet Danh sách học sinh dự thi KT môn học/môđun (LẦN 2) đúng chuẩn biểu mẫu File 1 (10 cột A..J).
     /// </summary>

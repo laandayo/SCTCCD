@@ -2137,6 +2137,77 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public void ExportRetakeStudyListWorkbook_CreatesOneSheetPerNonEmptySemester_WithRomanSubjectGroups()
+    {
+        var sc = new SchoolClass
+        {
+            Name = "TC Chế biến món ăn E",
+            ClassCode = "TCCBMAE29",
+            CohortLabel = "Khóa 29",
+            AcademicYears = "2025 - 2027"
+        };
+        var s1 = new StudentProfile { StudentCode = "SV01", FirstName = "Hồ Văn", LastName = "Huân", BirthDate = "03/01/2010" };
+        var s2 = new StudentProfile { StudentCode = "SV02", FirstName = "Hồ Văn", LastName = "Na", BirthDate = "11/10/2010" };
+
+        var subKy1Empty = new SubjectModule { Name = "Môn trống", Semester = "Học kỳ 1 (Năm thứ 1)" };
+        var subKy2A = new SubjectModule { Name = "Giáo dục thể chất", Semester = "Học kỳ 2 (Năm thứ 1)" };
+        var subKy2B = new SubjectModule { Name = "Tin học", Semester = "Học kỳ 2 (Năm thứ 1)" };
+        var subKy3 = new SubjectModule { Name = "Pháp luật", Semester = "Học kỳ 3 (HK1 - Năm thứ 2)" };
+
+        var groups = new List<(SubjectModule, List<StudentProfile>)>
+        {
+            (subKy1Empty, []),
+            (subKy2A, [s1, s2]),
+            (subKy2B, [s2]),
+            (subKy3, [s1])
+        };
+
+        var settings = new AppSettings { TrainingHeadName = "TS. Hoàng Bích Thủy" };
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sctccd_retakestudy_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            BuiltInReportEngine.ExportRetakeStudyListWorkbook(sc, groups, tempFile, settings);
+            using var wb = new XLWorkbook(tempFile);
+            Assert.Equal(["Kỳ 2", "Kỳ 3"], wb.Worksheets.Select(w => w.Name).ToArray());
+
+            var ws2 = wb.Worksheet("Kỳ 2");
+            Assert.Equal("DANH SÁCH HỌC SINH HỌC LẠI  (HK2-NĂM THỨ 1)", ws2.Cell("A1").GetString());
+            Assert.Equal("TC Chế biến món ăn E - Khóa 29", ws2.Cell("A2").GetString());
+            Assert.Equal("TT", ws2.Cell("A3").GetString());
+            Assert.Equal("Họ và tên", ws2.Cell("B3").GetString());
+            Assert.Equal("Ngày sinh", ws2.Cell("D3").GetString());
+            Assert.Equal("ĐTB", ws2.Cell("E3").GetString());
+            Assert.Equal("Ghi chú", ws2.Cell("F3").GetString());
+
+            Assert.Equal("I", ws2.Cell("A4").GetString());
+            Assert.Equal("Giáo dục thể chất", ws2.Cell("B4").GetString());
+            Assert.Equal("1", ws2.Cell("A5").GetString());
+            Assert.Equal("Hồ Văn", ws2.Cell("B5").GetString());
+            Assert.Equal("Huân", ws2.Cell("C5").GetString());
+            Assert.Equal("03/01/2010", ws2.Cell("D5").GetString());
+            Assert.True(string.IsNullOrEmpty(ws2.Cell("E5").GetString()));
+            Assert.True(string.IsNullOrEmpty(ws2.Cell("F5").GetString()));
+
+            Assert.Equal("II", ws2.Cell("A7").GetString());
+            Assert.Equal("Tin học", ws2.Cell("B7").GetString());
+
+            Assert.Equal("KT. TRƯỞNG PHÒNG ĐÀO TẠO", ws2.Cell("D9").GetString());
+            Assert.Equal("PHÓ TRƯỞNG PHÒNG", ws2.Cell("D10").GetString());
+            Assert.Equal("Hoàng Bích Thủy", ws2.Cell("D15").GetString());
+
+            var docs = BuiltInReportEngine.BuildRetakeStudyPrintableDocuments(sc, groups, settings);
+            Assert.Equal(2, docs.Count);
+            Assert.Equal("Kỳ 2", docs[0].SemesterTab);
+            Assert.Equal("Kỳ 3", docs[1].SemesterTab);
+            Assert.Equal("DANH SÁCH HỌC SINH HỌC LẠI  (HK1-NĂM THỨ 2)", docs[1].Document.ReportTitle);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
     public void ExamPaperSchedules_PersistAcrossAppRestart_AndPreserveNewestFirstOrder()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_examsched_{Guid.NewGuid():N}");
