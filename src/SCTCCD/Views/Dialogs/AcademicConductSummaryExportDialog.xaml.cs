@@ -9,10 +9,32 @@ using SCTCCD.ViewModels;
 
 namespace SCTCCD.Views.Dialogs;
 
+public sealed class SemesterChoiceOption
+{
+    public int Number { get; init; }
+    public string DisplayName { get; init; } = string.Empty;
+
+    public override bool Equals(object? obj) => obj is SemesterChoiceOption other && other.Number == Number;
+    public override int GetHashCode() => Number.GetHashCode();
+}
+
 public sealed class AcademicConductClassRow : INotifyPropertyChanged
 {
     private readonly Action _onChanged;
     private bool _isSelected = true;
+    private SemesterChoiceOption _selectedSemesterChoice;
+
+    public static IReadOnlyList<SemesterChoiceOption> SemesterChoiceOptions { get; } =
+    [
+        new() { Number = 1, DisplayName = "Kỳ 1" },
+        new() { Number = 2, DisplayName = "Kỳ 2" },
+        new() { Number = 3, DisplayName = "Kỳ 3" },
+        new() { Number = 4, DisplayName = "Kỳ 4" },
+        new() { Number = 5, DisplayName = "Kỳ 5" },
+        new() { Number = 6, DisplayName = "Kỳ 6" }
+    ];
+
+    public IReadOnlyList<SemesterChoiceOption> AvailableSemesterChoices => SemesterChoiceOptions;
 
     public SchoolClass SchoolClass { get; init; } = new();
     public string DepartmentId { get; init; } = string.Empty;
@@ -26,6 +48,23 @@ public sealed class AcademicConductClassRow : INotifyPropertyChanged
     public string SemesterDisplay => $"Kỳ {SelectedSemesterNumber}";
     public string ConductYearDisplay => ConductAcademicYear;
     public int StudentCount => SchoolClass.Students.Count(s => s.IsEnrolledInSemester($"Kỳ {SelectedSemesterNumber}") && !s.IsFlaggedDropped);
+
+    public SemesterChoiceOption SelectedSemesterChoice
+    {
+        get => _selectedSemesterChoice;
+        set
+        {
+            if (value is null || Equals(_selectedSemesterChoice, value)) return;
+            _selectedSemesterChoice = value;
+            SelectedSemesterNumber = value.Number;
+            ConductAcademicYear = ConductAndDepartmentService.ResolveConductAcademicYearForSemester(SchoolClass.AcademicYears, SelectedSemesterNumber);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SemesterDisplay));
+            OnPropertyChanged(nameof(ConductYearDisplay));
+            OnPropertyChanged(nameof(StudentCount));
+            _onChanged();
+        }
+    }
 
     public bool IsSelected
     {
@@ -42,12 +81,15 @@ public sealed class AcademicConductClassRow : INotifyPropertyChanged
     public AcademicConductClassRow(Action onChanged)
     {
         _onChanged = onChanged;
+        _selectedSemesterChoice = SemesterChoiceOptions[0];
     }
 
     public void RefreshSemesterPreview(int? forcedSemester)
     {
         SelectedSemesterNumber = forcedSemester ?? ConductAndDepartmentService.ResolveLatestNonEmptySemester(SchoolClass);
+        _selectedSemesterChoice = SemesterChoiceOptions.FirstOrDefault(o => o.Number == SelectedSemesterNumber) ?? SemesterChoiceOptions[0];
         ConductAcademicYear = ConductAndDepartmentService.ResolveConductAcademicYearForSemester(SchoolClass.AcademicYears, SelectedSemesterNumber);
+        OnPropertyChanged(nameof(SelectedSemesterChoice));
         OnPropertyChanged(nameof(SemesterDisplay));
         OnPropertyChanged(nameof(ConductYearDisplay));
         OnPropertyChanged(nameof(StudentCount));
@@ -148,10 +190,16 @@ public partial class AcademicConductSummaryExportDialog : Window
     {
         if (_suppressEvents) return;
         var forced = GetForcedSemesterNumber();
-        foreach (var r in _allRows)
+        var targets = _filteredRows.Count > 0 ? _filteredRows : _allRows;
+        foreach (var r in targets)
             r.RefreshSemesterPreview(forced);
         UpdateSummary();
     }
+
+    private Dictionary<string, int> BuildPerClassSemesterOverrides()
+        => _allRows
+            .Where(r => r.IsSelected)
+            .ToDictionary(r => r.SchoolClass.Id, r => r.SelectedSemesterNumber, StringComparer.OrdinalIgnoreCase);
 
     private void OnFilterChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -195,7 +243,8 @@ public partial class AcademicConductSummaryExportDialog : Window
                 _shell.Workspace,
                 dlg.FileName,
                 GetForcedSemesterNumber(),
-                _shell.SettingsService.Current);
+                _shell.SettingsService.Current,
+                BuildPerClassSemesterOverrides());
 
             MessageBox.Show(
                 this,
@@ -223,7 +272,8 @@ public partial class AcademicConductSummaryExportDialog : Window
             selected,
             _shell.Workspace,
             GetForcedSemesterNumber(),
-            _shell.SettingsService.Current);
+            _shell.SettingsService.Current,
+            BuildPerClassSemesterOverrides());
 
         foreach (var (_, doc) in docs)
         {

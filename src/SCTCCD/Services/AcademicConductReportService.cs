@@ -43,7 +43,8 @@ public static class AcademicConductReportService
     public static List<ClassAcademicConductStat> BuildStatsForClasses(
         IReadOnlyList<SchoolClass> selectedClasses,
         CohortWorkspace workspace,
-        int? forcedSemesterNumber = null)
+        int? forcedSemesterNumber = null,
+        IReadOnlyDictionary<string, int>? perClassSemesterOverrides = null)
     {
         // Index rèn luyện nhanh theo (StudentCode|AcademicYear)
         var conductLookup = new Dictionary<string, ConductRecord>(StringComparer.OrdinalIgnoreCase);
@@ -58,7 +59,11 @@ public static class AcademicConductReportService
         foreach (var sc in selectedClasses)
         {
             var dep = ConductAndDepartmentService.FindDepartmentForClass(workspace.Departments, sc.Id);
-            int semNum = forcedSemesterNumber ?? ConductAndDepartmentService.ResolveLatestNonEmptySemester(sc);
+            int semNum = (perClassSemesterOverrides is not null &&
+                          perClassSemesterOverrides.TryGetValue(sc.Id, out var overrideSem) &&
+                          overrideSem > 0)
+                ? overrideSem
+                : (forcedSemesterNumber ?? ConductAndDepartmentService.ResolveLatestNonEmptySemester(sc));
             var semOpt = SemesterCatalog.All.FirstOrDefault(x => x.Number == semNum);
             var semName = semOpt?.CanonicalName ?? $"Học kỳ {semNum}";
             var conductYear = ConductAndDepartmentService.ResolveConductAcademicYearForSemester(sc.AcademicYears, semNum);
@@ -116,9 +121,10 @@ public static class AcademicConductReportService
         CohortWorkspace workspace,
         string outputPath,
         int? forcedSemesterNumber = null,
-        AppSettings? settings = null)
+        AppSettings? settings = null,
+        IReadOnlyDictionary<string, int>? perClassSemesterOverrides = null)
     {
-        var stats = BuildStatsForClasses(selectedClasses, workspace, forcedSemesterNumber);
+        var stats = BuildStatsForClasses(selectedClasses, workspace, forcedSemesterNumber, perClassSemesterOverrides);
         if (stats.Count == 0)
             throw new InvalidOperationException("Chưa có lớp học nào được chọn để xuất báo cáo.");
 
@@ -145,9 +151,10 @@ public static class AcademicConductReportService
         IReadOnlyList<SchoolClass> selectedClasses,
         CohortWorkspace workspace,
         int? forcedSemesterNumber = null,
-        AppSettings? settings = null)
+        AppSettings? settings = null,
+        IReadOnlyDictionary<string, int>? perClassSemesterOverrides = null)
     {
-        var stats = BuildStatsForClasses(selectedClasses, workspace, forcedSemesterNumber);
+        var stats = BuildStatsForClasses(selectedClasses, workspace, forcedSemesterNumber, perClassSemesterOverrides);
         var byDepartment = GroupStatsByDepartment(stats, workspace.Departments);
         var docs = new List<(string, GeneratedReportDocument)>();
 

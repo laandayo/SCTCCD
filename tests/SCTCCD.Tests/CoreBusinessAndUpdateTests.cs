@@ -2404,6 +2404,16 @@ public class CoreBusinessAndUpdateTests
             var script = SqlServerStorageService.GetInitScriptContent();
             Assert.Contains("dbo.ConductRecords", script);
             Assert.Contains("dbo.DepartmentGroups", script);
+
+            // Kiểm tra chọn học kỳ riêng cho từng lớp (Lớp DL chọn Kỳ 1, Lớp Điện chọn Kỳ 1)
+            var overrides = new Dictionary<string, int>
+            {
+                [clsDL.Id] = 1,
+                [clsDien.Id] = 1
+            };
+            var overrideStats = AcademicConductReportService.BuildStatsForClasses(workspace.Classes, workspace, null, overrides);
+            Assert.Equal(1, overrideStats.First(s => s.SchoolClass.Id == clsDL.Id).SelectedSemesterNumber);
+            Assert.Equal(1, overrideStats.First(s => s.SchoolClass.Id == clsDien.Id).SelectedSemesterNumber);
         }
         finally
         {
