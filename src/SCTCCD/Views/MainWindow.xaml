@@ -82,6 +82,16 @@
                                      Tag="{StaticResource IconBookCatalog}"
                                      Style="{StaticResource NavRadioStyle}"
                                      Checked="OnNavChecked" />
+                        <RadioButton x:Name="NavConduct"
+                                     Content="Danh sách Rèn luyện"
+                                     Tag="{StaticResource IconConduct}"
+                                     Style="{StaticResource NavRadioStyle}"
+                                     Checked="OnNavChecked" />
+                        <RadioButton x:Name="NavDepartments"
+                                     Content="Danh sách Ngành"
+                                     Tag="{StaticResource IconDepartments}"
+                                     Style="{StaticResource NavRadioStyle}"
+                                     Checked="OnNavChecked" />
                         <RadioButton x:Name="NavReports"
                                      Content="Kho 12 Biểu mẫu Chuẩn"
                                      Tag="{StaticResource IconReports}"

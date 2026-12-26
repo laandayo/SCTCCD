@@ -318,7 +318,39 @@ public sealed class CohortWorkspace
     public List<SubjectCatalogItem> SubjectCatalog { get; set; } = [];
     public List<string> ExamRooms { get; set; } = [];
     public List<ExamPaperScheduleItem> ExamPaperSchedules { get; set; } = [];
+    public List<ConductRecord> ConductRecords { get; set; } = [];
+    public List<DepartmentGroup> Departments { get; set; } = [];
     public DateTime LastUpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class ConductRecord
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string StudentCode { get; set; } = string.Empty;
+    public string ClassId { get; set; } = string.Empty;
+    public string ClassName { get; set; } = string.Empty;
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string BirthDate { get; set; } = string.Empty;
+    public string Gender { get; set; } = string.Empty;
+    public string AcademicYear { get; set; } = string.Empty; // VD: "2024-2025", "2025-2026"
+    public double? Score { get; set; }
+    public string Classification { get; set; } = string.Empty;
+    public double? OverallScore { get; set; }
+    public string OverallClassification { get; set; } = string.Empty;
+
+    public string FullName => $"{FirstName} {LastName}".Trim();
+}
+
+public sealed class DepartmentGroup
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = string.Empty;
+    public string ShortName { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+    public List<string> ClassIds { get; set; } = [];
+
+    public string DisplayShort => string.IsNullOrWhiteSpace(ShortName) ? Name : ShortName;
 }
 
 public sealed class ExamPaperScheduleItem

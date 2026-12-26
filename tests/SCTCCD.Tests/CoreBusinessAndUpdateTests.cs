@@ -2272,6 +2272,146 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public void ConductImport_ParsesMultiYearExcel_AndMapsToSemesterAcademicYear()
+    {
+        Assert.Equal("2025-2026", ConductAndDepartmentService.ResolveConductAcademicYearForSemester("2025 - 2027", 1));
+        Assert.Equal("2025-2026", ConductAndDepartmentService.ResolveConductAcademicYearForSemester("2025 - 2027", 2));
+        Assert.Equal("2026-2027", ConductAndDepartmentService.ResolveConductAcademicYearForSemester("2025 - 2027", 3));
+        Assert.Equal("2026-2027", ConductAndDepartmentService.ResolveConductAcademicYearForSemester("2025 - 2027", 4));
+        Assert.Equal("2024-2025", ConductAndDepartmentService.ResolveConductAcademicYearForSemester("2024 - 2026", 2));
+
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sctccd_conduct_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            using (var wb = new XLWorkbook())
+            {
+                var ws = wb.Worksheets.Add("K28");
+                ws.Range("A1:F1").Merge().Value = "SINH VIÊN";
+                ws.Range("G1:H1").Merge().Value = "2024-2025";
+                ws.Range("I1:J1").Merge().Value = "2025-2026";
+                ws.Range("K1:L1").Merge().Value = "TỔNG KẾT";
+
+                string[] subHeaders = ["STT", "Mã SV", "Họ đệm", "Tên", "Ngày sinh", "Giới tính", "Điểm", "Loại", "Điểm", "Loại", "TBC", "Xếp loại"];
+                for (int c = 0; c < subHeaders.Length; c++)
+                    ws.Cell(2, c + 1).Value = subHeaders[c];
+
+                ws.Cell(3, 1).Value = 1;
+                ws.Cell(3, 2).Value = "TC01K28A01";
+                ws.Cell(3, 3).Value = "Phạm Ngô Hoàng";
+                ws.Cell(3, 4).Value = "Anh";
+                ws.Cell(3, 5).Value = "30/03/2009";
+                ws.Cell(3, 6).Value = "Nam";
+                ws.Cell(3, 7).Value = 74;
+                ws.Cell(3, 8).Value = "Khá";
+                ws.Cell(3, 9).Value = 82;
+                ws.Cell(3, 10).Value = "Tốt";
+                ws.Cell(3, 11).Value = 78;
+                ws.Cell(3, 12).Value = "Khá";
+                wb.SaveAs(tempFile);
+            }
+
+            var workspace = new CohortWorkspace();
+            var cls = new SchoolClass { Name = "CBMA A K28", CohortLabel = "Khóa 28", AcademicYears = "2024 - 2026" };
+            cls.Students.Add(new StudentProfile { StudentCode = "TC01K28A01", FirstName = "Phạm Ngô Hoàng", LastName = "Anh" });
+            workspace.Classes.Add(cls);
+
+            var res = ConductAndDepartmentService.ImportConductExcel(workspace, tempFile);
+            Assert.Equal(2, res.ImportedCount);
+            Assert.Equal(["2024-2025", "2025-2026"], res.YearsDetected.ToArray());
+            Assert.Equal(1, res.MatchedClassesCount);
+
+            var y1 = workspace.ConductRecords.First(r => r.AcademicYear == "2024-2025");
+            Assert.Equal(cls.Id, y1.ClassId);
+            Assert.Equal(74, y1.Score);
+            Assert.Equal("Khá", y1.Classification);
+
+            var y2 = workspace.ConductRecords.First(r => r.AcademicYear == "2025-2026");
+            Assert.Equal(82, y2.Score);
+            Assert.Equal("Tốt", y2.Classification);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void AcademicConductReport_ExportsPerDepartmentSheetsAndSummarySheet_WithAutoLatestSemester()
+    {
+        var workspace = new CohortWorkspace();
+
+        var clsDL = new SchoolClass { Name = "CBMA A", CohortLabel = "Khóa 28", AcademicYears = "2024 - 2026" };
+        var st1 = new StudentProfile { StudentCode = "DL01", FirstName = "Nguyễn", LastName = "An" };
+        var st2 = new StudentProfile { StudentCode = "DL02", FirstName = "Trần", LastName = "Bình" };
+        clsDL.Students.AddRange([st1, st2]);
+
+        var subK1 = new SubjectModule { Name = "Tin học", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 2 };
+        var subK2 = new SubjectModule { Name = "Pháp luật", Semester = "Học kỳ 2 (Năm thứ 1)", Credits = 2 };
+        subK1.Grades.Add(new StudentSubjectGrade { StudentCode = "DL01", Summary1 = 8.5 });
+        subK2.Grades.Add(new StudentSubjectGrade { StudentCode = "DL01", Summary1 = 8.2 });
+        subK2.Grades.Add(new StudentSubjectGrade { StudentCode = "DL02", Summary1 = 7.2 });
+        clsDL.Subjects.AddRange([subK1, subK2]); // Kỳ 3 trống -> phải tự chọn Kỳ 2 -> năm RL 2024-2025!
+
+        var clsDien = new SchoolClass { Name = "Điện CN&DD A", CohortLabel = "Khóa 29", AcademicYears = "2025 - 2027" };
+        var st3 = new StudentProfile { StudentCode = "DI01", FirstName = "Lê", LastName = "Cường" };
+        clsDien.Students.Add(st3);
+        var subDienK1 = new SubjectModule { Name = "An toàn điện", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 2 };
+        subDienK1.Grades.Add(new StudentSubjectGrade { StudentCode = "DI01", Summary1 = 6.5 });
+        clsDien.Subjects.Add(subDienK1);
+
+        workspace.Classes.AddRange([clsDL, clsDien]);
+        workspace.Departments.Add(new DepartmentGroup { Name = "KHOA DU LỊCH", ShortName = "K. DL", ClassIds = [clsDL.Id] });
+        workspace.Departments.Add(new DepartmentGroup { Name = "KHOA ĐIỆN", ShortName = "K. Điện", ClassIds = [clsDien.Id] });
+
+        workspace.ConductRecords.Add(new ConductRecord { StudentCode = "DL01", AcademicYear = "2024-2025", Score = 84, Classification = "Tốt" });
+        workspace.ConductRecords.Add(new ConductRecord { StudentCode = "DL02", AcademicYear = "2024-2025", Score = 75, Classification = "Khá" });
+        workspace.ConductRecords.Add(new ConductRecord { StudentCode = "DI01", AcademicYear = "2025-2026", Score = 92, Classification = "Xuất sắc" });
+
+        // Đảm bảo điểm RL năm khác không bị lẫn
+        workspace.ConductRecords.Add(new ConductRecord { StudentCode = "DL01", AcademicYear = "2025-2026", Score = 55, Classification = "Trung bình" });
+
+        Assert.Equal(2, ConductAndDepartmentService.ResolveLatestNonEmptySemester(clsDL));
+        Assert.Equal(1, ConductAndDepartmentService.ResolveLatestNonEmptySemester(clsDien));
+
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sctccd_kqht_rl_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            AcademicConductReportService.ExportAcademicConductSummaryWorkbook(
+                workspace.Classes,
+                workspace,
+                tempFile,
+                forcedSemesterNumber: null);
+
+            using var wb = new XLWorkbook(tempFile);
+            Assert.Equal(["K. DL", "K. Điện", "TONG HOP"], wb.Worksheets.Select(w => w.Name).ToArray());
+
+            var wsDl = wb.Worksheet("K. DL");
+            Assert.True(wsDl.PageSetup.CenterHorizontally);
+            Assert.Equal("TỔNG HỢP KẾT QUẢ HỌC TẬP - RÈN LUYỆN", wsDl.Cell("A1").GetString());
+            Assert.Equal("KHOA DU LỊCH", wsDl.Cell("A2").GetString());
+            Assert.Equal(2, wsDl.Cell("D6").GetValue<int>()); // SLHS = 2
+            Assert.Equal(1, wsDl.Cell("F7").GetValue<int>()); // Học tập Giỏi = 1 (8.2)
+            Assert.Equal(1, wsDl.Cell("F8").GetValue<int>()); // Học tập Khá = 1 (7.2)
+            Assert.Equal(1, wsDl.Cell("I7").GetValue<int>()); // Rèn luyện Tốt = 1 (năm 2024-2025, không lấy 2025-2026!)
+            Assert.Equal(1, wsDl.Cell("I8").GetValue<int>()); // Rèn luyện Khá = 1
+            Assert.Equal("Cộng", wsDl.Cell("A11").GetString());
+            Assert.Equal("Cộng toàn khoa", wsDl.Cell("A12").GetString());
+
+            var wsSum = wb.Worksheet("TONG HOP");
+            Assert.True(wsSum.PageSetup.CenterHorizontally);
+            Assert.Equal(2, wsSum.Cell("E6").GetValue<int>()); // Tổng 2 lớp TC
+
+            var script = SqlServerStorageService.GetInitScriptContent();
+            Assert.Contains("dbo.ConductRecords", script);
+            Assert.Contains("dbo.DepartmentGroups", script);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
     public void ExamPaperSchedules_PersistAcrossAppRestart_AndPreserveNewestFirstOrder()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_examsched_{Guid.NewGuid():N}");

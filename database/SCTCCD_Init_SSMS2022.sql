@@ -402,6 +402,49 @@ END
 GO
 
 -- ============================================================================
+-- 6G. BẢNG KẾT QUẢ RÈN LUYỆN THEO NĂM HỌC (DÙNG CHUNG ĐA MÁY)
+-- ============================================================================
+IF OBJECT_ID(N'dbo.ConductRecords', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ConductRecords
+    (
+        Id                    NVARCHAR(64)   NOT NULL CONSTRAINT PK_ConductRecords PRIMARY KEY,
+        StudentCode           NVARCHAR(64)   NOT NULL,
+        ClassId               NVARCHAR(64)   NOT NULL CONSTRAINT DF_ConductRecords_ClassId DEFAULT N'',
+        ClassName             NVARCHAR(250)  NOT NULL CONSTRAINT DF_ConductRecords_ClassName DEFAULT N'',
+        FirstName             NVARCHAR(120)  NOT NULL CONSTRAINT DF_ConductRecords_FirstName DEFAULT N'',
+        LastName              NVARCHAR(80)   NOT NULL CONSTRAINT DF_ConductRecords_LastName DEFAULT N'',
+        BirthDate             NVARCHAR(40)   NOT NULL CONSTRAINT DF_ConductRecords_BirthDate DEFAULT N'',
+        Gender                NVARCHAR(20)   NOT NULL CONSTRAINT DF_ConductRecords_Gender DEFAULT N'',
+        AcademicYear          NVARCHAR(40)   NOT NULL CONSTRAINT DF_ConductRecords_AcademicYear DEFAULT N'',
+        Score                 FLOAT          NULL,
+        Classification        NVARCHAR(60)   NOT NULL CONSTRAINT DF_ConductRecords_Classification DEFAULT N'',
+        OverallScore          FLOAT          NULL,
+        OverallClassification NVARCHAR(60)   NOT NULL CONSTRAINT DF_ConductRecords_OverallClass DEFAULT N'',
+        UpdatedAtUtc          DATETIME2      NOT NULL CONSTRAINT DF_ConductRecords_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+    );
+    CREATE INDEX IX_ConductRecords_StudentYear ON dbo.ConductRecords (StudentCode, AcademicYear);
+END
+GO
+
+-- ============================================================================
+-- 6H. BẢNG DANH SÁCH NGÀNH / KHOA (PHÂN CHIA LỚP HỌC)
+-- ============================================================================
+IF OBJECT_ID(N'dbo.DepartmentGroups', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DepartmentGroups
+    (
+        Id           NVARCHAR(64)   NOT NULL CONSTRAINT PK_DepartmentGroups PRIMARY KEY,
+        Name         NVARCHAR(200)  NOT NULL,
+        ShortName    NVARCHAR(80)   NOT NULL CONSTRAINT DF_DepartmentGroups_ShortName DEFAULT N'',
+        SortOrder    INT            NOT NULL CONSTRAINT DF_DepartmentGroups_SortOrder DEFAULT 0,
+        ClassIdsJson NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DepartmentGroups_ClassIdsJson DEFAULT N'[]',
+        UpdatedAtUtc DATETIME2      NOT NULL CONSTRAINT DF_DepartmentGroups_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+    );
+END
+GO
+
+-- ============================================================================
 -- 7. CÁC VIEW TRA CỨU NHANH TRONG SSMS 2022
 -- ============================================================================
 CREATE OR ALTER VIEW dbo.vw_ClassOverview

@@ -25,6 +25,8 @@ public partial class MainWindow : Window
     private readonly StudentDetailPage _studentDetailPage;
     private readonly GradeEntryPage _gradesPage;
     private readonly SubjectCatalogPage _catalogPage;
+    private readonly ConductListPage _conductPage;
+    private readonly DepartmentsPage _departmentsPage;
     private readonly BuiltInReportsPage _reportsPage;
     private readonly CustomTemplateStudioPage _templatesPage;
     private readonly SqlQueryAuditPage _sqlQueryPage;
@@ -57,6 +59,8 @@ public partial class MainWindow : Window
         _studentDetailPage = new StudentDetailPage(_shell);
         _gradesPage = new GradeEntryPage(_shell);
         _catalogPage = new SubjectCatalogPage(_shell);
+        _conductPage = new ConductListPage(_shell);
+        _departmentsPage = new DepartmentsPage(_shell);
         _reportsPage = new BuiltInReportsPage(_shell);
         _templatesPage = new CustomTemplateStudioPage(_shell);
         _sqlQueryPage = new SqlQueryAuditPage(_shell);
@@ -247,6 +251,16 @@ public partial class MainWindow : Window
             SetPageTitle("Danh Mục Môn Học Chuẩn — Mã Môn, Tên Môn & ĐVHT / Tín Chỉ");
             PageHost.Content = _catalogPage;
         }
+        else if (rb == NavConduct)
+        {
+            SetPageTitle("Danh Sách Kết Quả Rèn Luyện Theo Năm Học");
+            PageHost.Content = _conductPage;
+        }
+        else if (rb == NavDepartments)
+        {
+            SetPageTitle("Danh Sách Ngành / Khoa — Phân Chia Lớp Học");
+            PageHost.Content = _departmentsPage;
+        }
         else if (rb == NavReports)
         {
             SetPageTitle("Kho 12 Biểu Mẫu Đào Tạo Chuẩn — Xuất Excel & In A4");
@@ -292,6 +306,8 @@ public partial class MainWindow : Window
                 break;
             case "Grades": NavGrades.IsChecked = true; break;
             case "Catalog": NavCatalog.IsChecked = true; break;
+            case "Conduct": NavConduct.IsChecked = true; break;
+            case "Departments": NavDepartments.IsChecked = true; break;
             case "Reports": NavReports.IsChecked = true; break;
             case "Templates": NavTemplates.IsChecked = true; break;
             case "SqlQuery": NavSqlQuery.IsChecked = true; break;
@@ -322,6 +338,8 @@ public partial class MainWindow : Window
             NavStudents.Style = navStyle;
             NavGrades.Style = navStyle;
             NavCatalog.Style = navStyle;
+            NavConduct.Style = navStyle;
+            NavDepartments.Style = navStyle;
             NavReports.Style = navStyle;
             NavTemplates.Style = navStyle;
             NavSqlQuery.Style = navStyle;

@@ -141,6 +141,8 @@ public sealed class AppShellController : INotifyPropertyChanged
     private int _syncedCatalogCount;
     private int _syncedExamRoomsCount;
     private int _syncedExamSchedulesCount;
+    private int _syncedConductCount;
+    private int _syncedDepartmentCount;
 
     public AppShellController(AppSettingsService settingsService, WorkspaceStorageService storageService)
     {
@@ -402,6 +404,74 @@ public sealed class AppShellController : INotifyPropertyChanged
         }
     }
 
+    public void SaveConductRecords()
+    {
+        if (!GuardEditMode("lưu danh sách rèn luyện")) return;
+        SaveLocalCacheOnly();
+        StatusText = $"Đã lưu Danh sách Rèn luyện ({Workspace.ConductRecords.Count} bản ghi).";
+        if (IsSqlServerMode && (SettingsService.Current.SqlUseWindowsAuth || !string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword)))
+        {
+            _ = SyncConductBackgroundAsync();
+        }
+        NotifyWorkspaceMutated();
+    }
+
+    public void SaveDepartments()
+    {
+        if (!GuardEditMode("lưu danh sách ngành")) return;
+        SaveLocalCacheOnly();
+        StatusText = $"Đã lưu Danh sách Ngành ({Workspace.Departments.Count} ngành).";
+        if (IsSqlServerMode && (SettingsService.Current.SqlUseWindowsAuth || !string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword)))
+        {
+            _ = SyncDepartmentsBackgroundAsync();
+        }
+        NotifyWorkspaceMutated();
+    }
+
+    private async Task SyncConductBackgroundAsync()
+    {
+        await _sqlSyncLock.WaitAsync();
+        try
+        {
+            var snapshot = Workspace.ConductRecords.ToList();
+            await SqlStorageService.SyncConductRecordsAsync(snapshot, SettingsService.Current);
+            _syncedConductCount = snapshot.Count;
+            DispatchToUi(() =>
+                StatusText = $"Đã đồng bộ Danh sách Rèn luyện ({snapshot.Count} bản ghi) lên SQL Server.");
+        }
+        catch (Exception ex)
+        {
+            DispatchToUi(() =>
+                StatusText = $"Đã lưu Rèn luyện cục bộ (chưa đồng bộ SQL: {ex.Message}).");
+        }
+        finally
+        {
+            _sqlSyncLock.Release();
+        }
+    }
+
+    private async Task SyncDepartmentsBackgroundAsync()
+    {
+        await _sqlSyncLock.WaitAsync();
+        try
+        {
+            var snapshot = Workspace.Departments.ToList();
+            await SqlStorageService.SyncDepartmentsAsync(snapshot, SettingsService.Current);
+            _syncedDepartmentCount = snapshot.Count;
+            DispatchToUi(() =>
+                StatusText = $"Đã đồng bộ Danh sách Ngành ({snapshot.Count} ngành) lên SQL Server.");
+        }
+        catch (Exception ex)
+        {
+            DispatchToUi(() =>
+                StatusText = $"Đã lưu Danh sách Ngành cục bộ (chưa đồng bộ SQL: {ex.Message}).");
+        }
+        finally
+        {
+            _sqlSyncLock.Release();
+        }
+    }
+
     private async Task SyncExamPaperSchedulesBackgroundAsync()
     {
         await _sqlSyncLock.WaitAsync();
@@ -524,6 +594,20 @@ public sealed class AppShellController : INotifyPropertyChanged
                 {
                     await SqlStorageService.SyncExamPaperSchedulesAsync(Workspace.ExamPaperSchedules.ToList(), SettingsService.Current);
                     _syncedExamSchedulesCount = Workspace.ExamPaperSchedules.Count;
+                    syncedAnything = true;
+                }
+
+                if (Workspace.ConductRecords.Count != _syncedConductCount)
+                {
+                    await SqlStorageService.SyncConductRecordsAsync(Workspace.ConductRecords.ToList(), SettingsService.Current);
+                    _syncedConductCount = Workspace.ConductRecords.Count;
+                    syncedAnything = true;
+                }
+
+                if (Workspace.Departments.Count != _syncedDepartmentCount)
+                {
+                    await SqlStorageService.SyncDepartmentsAsync(Workspace.Departments.ToList(), SettingsService.Current);
+                    _syncedDepartmentCount = Workspace.Departments.Count;
                     syncedAnything = true;
                 }
 
@@ -652,6 +736,8 @@ public sealed class AppShellController : INotifyPropertyChanged
         _syncedCatalogCount = Workspace.SubjectCatalog.Count;
         _syncedExamRoomsCount = Workspace.ExamRooms.Count;
         _syncedExamSchedulesCount = Workspace.ExamPaperSchedules.Count;
+        _syncedConductCount = Workspace.ConductRecords.Count;
+        _syncedDepartmentCount = Workspace.Departments.Count;
     }
 
     public async Task<(int UpdatedLocal, int UpdatedSql, string Message)> BulkUpdateCohortYearsAsync(

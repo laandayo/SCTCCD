@@ -1,0 +1,118 @@
+<UserControl x:Class="SCTCCD.Views.Pages.DepartmentsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- CỘT TRÁI: QUẢN LÝ DANH SÁCH NGÀNH / KHOA -->
+        <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0"
+                           Text="🏛️ Danh Sách Ngành / Khoa"
+                           FontSize="15"
+                           FontWeight="Bold"
+                           Margin="0,0,0,10" />
+
+                <ListBox x:Name="DepartmentsListBox"
+                         Grid.Row="1"
+                         Background="{DynamicResource SurfaceAltBrush}"
+                         BorderBrush="{DynamicResource BorderSubtleBrush}"
+                         BorderThickness="1"
+                         SelectionChanged="OnDepartmentSelectionChanged"
+                         Margin="0,0,0,10">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="4,3">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" />
+                                <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <StackPanel Grid.Row="2" Margin="0,0,0,8">
+                    <TextBlock Text="Tên ngành / khoa (VD: KHOA DU LỊCH):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                    <TextBox x:Name="DepNameBox" Margin="0,0,0,6" />
+                    <TextBlock Text="Tên viết tắt (VD: K. DL):" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                    <TextBox x:Name="DepShortNameBox" />
+                </StackPanel>
+
+                <WrapPanel Grid.Row="3" Orientation="Horizontal">
+                    <Button x:Name="AddDepBtn" Content="➕ Tạo ngành" Style="{StaticResource PrimaryButtonStyle}" Padding="10,5" Margin="0,0,6,4" Click="OnAddDepartmentClick" />
+                    <Button x:Name="RenameDepBtn" Content="✏️ Lưu tên" Padding="10,5" Margin="0,0,6,4" Click="OnRenameDepartmentClick" />
+                    <Button x:Name="DeleteDepBtn" Content="🗑️ Xóa" Style="{StaticResource DangerButtonStyle}" Padding="10,5" Margin="0,0,0,4" Click="OnDeleteDepartmentClick" />
+                </WrapPanel>
+            </Grid>
+        </Border>
+
+        <!-- CỘT PHẢI: PHÂN CHIA NHANH NHIỀU LỚP VÀO NGÀNH ĐANG CHỌN -->
+        <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,8,12,4" Margin="0,0,0,10">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="ActiveDepTitle"
+                               Text="Chọn một ngành bên trái để gán lớp"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource AccentBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,12,6" />
+
+                    <ComboBox x:Name="CohortFilterCombo" Width="130" Margin="0,0,8,6" SelectionChanged="OnFilterChanged" />
+                    <TextBox x:Name="ClassSearchBox" Width="170" Margin="0,0,8,6" ToolTip="Tìm nhanh lớp học" TextChanged="OnFilterChanged" />
+                    <CheckBox x:Name="OnlyUnassignedCheck"
+                              Content="Chỉ lớp chưa gán"
+                              VerticalAlignment="Center"
+                              Margin="0,0,10,6"
+                              Checked="OnFilterChanged"
+                              Unchecked="OnFilterChanged" />
+
+                    <Button x:Name="AssignAllVisibleBtn" Content="☑️ Gán hết đang hiện" Padding="9,5" Margin="0,0,6,6" Click="OnAssignAllVisibleClick" />
+                    <Button x:Name="UnassignAllVisibleBtn" Content="⬜ Bỏ gán đang hiện" Padding="9,5" Margin="0,0,6,6" Click="OnUnassignAllVisibleClick" />
+                    <Button Content="📊 Xuất/In KQ Học Tập &amp; RL"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="10,5"
+                            Margin="0,0,0,6"
+                            Click="OnOpenReportClick" />
+                </WrapPanel>
+            </Border>
+
+            <DataGrid x:Name="ClassesGrid"
+                      Grid.Row="1"
+                      AutoGenerateColumns="False"
+                      CanUserAddRows="False"
+                      SelectionUnit="FullRow">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Thuộc ngành" Width="92">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsAssignedToActive, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          IsEnabled="{Binding DataContext.IsEditMode, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                          Style="{StaticResource GridCheckBoxStyle}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Tên lớp học" Binding="{Binding ClassName}" Width="2*" IsReadOnly="True" />
+                    <DataGridTextColumn Header="Khóa" Binding="{Binding CohortLabel}" Width="85" IsReadOnly="True" />
+                    <DataGridTextColumn Header="Niên khóa" Binding="{Binding AcademicYears}" Width="100" IsReadOnly="True" />
+                    <DataGridTextColumn Header="Sĩ số" Binding="{Binding StudentCount}" Width="66" IsReadOnly="True" />
+                    <DataGridTextColumn Header="Ngành hiện tại" Binding="{Binding CurrentDepartmentName}" Width="1.2*" IsReadOnly="True" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Grid>
+    </Grid>
+</UserControl>
