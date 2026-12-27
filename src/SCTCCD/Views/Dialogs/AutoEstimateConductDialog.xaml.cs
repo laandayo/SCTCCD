@@ -9,7 +9,7 @@ namespace SCTCCD.Views.Dialogs;
 public partial class AutoEstimateConductDialog : Window
 {
     private readonly CohortWorkspace _workspace;
-    private bool _suppressEvents;
+    private bool _suppressEvents = true;
     private bool _userEditedYear;
 
     public AutoEstimateConductResult? Result { get; private set; }
@@ -125,6 +125,9 @@ public partial class AutoEstimateConductDialog : Window
 
     private void UpdatePreview()
     {
+        if (ClassCombo is null || SemesterCombo is null || YearCombo is null || PreviewStatsText is null || OverwriteExistingCheck is null)
+            return;
+
         if (ClassCombo.SelectedItem is not SchoolClass sc)
         {
             PreviewStatsText.Text = "Chưa có lớp học nào được chọn.";

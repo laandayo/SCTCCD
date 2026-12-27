@@ -137,8 +137,9 @@ public partial class ConductListPage : UserControl
 
         ClassFilterCombo.Items.Clear();
         ClassFilterCombo.Items.Add(new ComboBoxItem { Content = "Tất cả các lớp", Tag = "" });
-        var classes = _shell.Workspace.ConductRecords
-            .Select(r => r.ClassName)
+        var classes = _shell.Workspace.Classes
+            .Select(c => c.Name)
+            .Concat(_shell.Workspace.ConductRecords.Select(r => r.ClassName))
             .Where(c => !string.IsNullOrWhiteSpace(c))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
@@ -211,6 +212,15 @@ public partial class ConductListPage : UserControl
         Dispatcher.BeginInvoke(() => _shell.SaveConductRecords());
     }
 
+    private SchoolClass? ResolveTargetClass()
+    {
+        var selectedClassTag = (ClassFilterCombo?.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        var match = !string.IsNullOrWhiteSpace(selectedClassTag)
+            ? _shell.Workspace.Classes.FirstOrDefault(c => c.Name.Equals(selectedClassTag, StringComparison.OrdinalIgnoreCase))
+            : null;
+        return match ?? _shell.SelectedClass ?? _shell.Workspace.Classes.FirstOrDefault();
+    }
+
     private void OnAddAcademicYearClick(object sender, RoutedEventArgs e)
     {
         if (!_shell.GuardEditMode("tạo năm học rèn luyện")) return;
@@ -224,17 +234,31 @@ public partial class ConductListPage : UserControl
         }
 
         _shell.AddConductAcademicYear(norm);
+        var targetClass = ResolveTargetClass();
+        int created = 0;
+        if (targetClass is not null)
+        {
+            created = ConductAndDepartmentService.EnsureBlankConductRowsForClassAndYear(_shell.Workspace, targetClass, norm);
+            _shell.SaveConductRecords();
+        }
+
         NewYearBox.Clear();
         ReloadFiltersAndRows();
         SelectComboByTag(YearFilterCombo, norm);
+        if (targetClass is not null)
+        {
+            SelectComboByTag(ClassFilterCombo, targetClass.Name);
+            _shell.StatusText = $"Đã tạo năm học {norm} và nạp {created} học viên của lớp '{targetClass.Name}'.";
+        }
     }
 
     private void OnCreateBlankRowsClick(object sender, RoutedEventArgs e)
     {
         if (!_shell.GuardEditMode("tạo dòng nhập tay rèn luyện")) return;
-        if (_shell.SelectedClass is null)
+        var targetClass = ResolveTargetClass();
+        if (targetClass is null)
         {
-            MessageBox.Show("Vui lòng chọn một lớp ở thanh trên cùng trước.", "Chưa chọn lớp", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("Vui lòng chọn một lớp ở bộ lọc hoặc thanh trên cùng trước.", "Chưa chọn lớp", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -247,23 +271,19 @@ public partial class ConductListPage : UserControl
             return;
         }
 
-        int created = ConductAndDepartmentService.EnsureBlankConductRowsForClassAndYear(_shell.Workspace, _shell.SelectedClass, selectedYear);
+        int created = ConductAndDepartmentService.EnsureBlankConductRowsForClassAndYear(_shell.Workspace, targetClass, selectedYear);
         _shell.SaveConductRecords();
         ReloadFiltersAndRows();
         SelectComboByTag(YearFilterCombo, selectedYear);
-        _shell.StatusText = $"Đã tạo {created} dòng rèn luyện trống cho lớp '{_shell.SelectedClass.Name}' năm {selectedYear}. Bạn có thể sửa tay trực tiếp trên bảng.";
+        SelectComboByTag(ClassFilterCombo, targetClass.Name);
+        _shell.StatusText = $"Đã tạo {created} dòng rèn luyện trống cho lớp '{targetClass.Name}' năm {selectedYear}. Bạn có thể sửa tay trực tiếp trên bảng.";
     }
 
     private void OnAutoEstimateConductClick(object sender, RoutedEventArgs e)
     {
         if (!_shell.GuardEditMode("tính điểm rèn luyện tự động")) return;
 
-        var selectedClassTag = (ClassFilterCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
-        var initialClass = !string.IsNullOrWhiteSpace(selectedClassTag)
-            ? _shell.Workspace.Classes.FirstOrDefault(c => c.Name.Equals(selectedClassTag, StringComparison.OrdinalIgnoreCase))
-            : null;
-        initialClass ??= _shell.SelectedClass ?? _shell.Workspace.Classes.FirstOrDefault();
-
+        var initialClass = ResolveTargetClass();
         if (initialClass is null)
         {
             MessageBox.Show("Chưa có lớp học nào trong cơ sở dữ liệu.", "Thiếu lớp học", MessageBoxButton.OK, MessageBoxImage.Information);
