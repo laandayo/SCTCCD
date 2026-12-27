@@ -92,6 +92,11 @@
                                      Tag="{StaticResource IconDepartments}"
                                      Style="{StaticResource NavRadioStyle}"
                                      Checked="OnNavChecked" />
+                        <RadioButton x:Name="NavTeachers"
+                                     Content="Giáo viên"
+                                     Tag="{StaticResource IconTeachers}"
+                                     Style="{StaticResource NavRadioStyle}"
+                                     Checked="OnNavChecked" />
                         <RadioButton x:Name="NavReports"
                                      Content="Kho 12 Biểu mẫu Chuẩn"
                                      Tag="{StaticResource IconReports}"

@@ -16,8 +16,17 @@
                   Margin="0,0,0,10">
             <Expander.Header>
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="🏫 Thông Tin Biên Chế Lớp &amp; Quyết Định Trúng Tuyển" FontWeight="Bold" FontSize="14" />
+                    <TextBlock Text="🏫 Thông Tin Biên Chế Lớp &amp; Quyết Định Trúng Tuyển" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" />
                     <TextBlock x:Name="ClassQuickBadge" Margin="12,0,0,0" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock x:Name="HomeroomQuickBadge" Margin="12,0,0,0" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button x:Name="CopyHomeroomPhoneBtn"
+                            Visibility="Collapsed"
+                            Cursor="Hand"
+                            Padding="7,1"
+                            Margin="6,0,0,0"
+                            FontSize="11.5"
+                            ToolTip="Bấm để sao chép SĐT Giáo viên chủ nhiệm vào Clipboard"
+                            Click="OnCopyHomeroomPhoneClick" />
                 </StackPanel>
             </Expander.Header>
             <Grid>

@@ -320,7 +320,19 @@ public sealed class CohortWorkspace
     public List<ExamPaperScheduleItem> ExamPaperSchedules { get; set; } = [];
     public List<ConductRecord> ConductRecords { get; set; } = [];
     public List<DepartmentGroup> Departments { get; set; } = [];
+    public List<TeacherProfile> Teachers { get; set; } = [];
+    public List<string> ConductAcademicYears { get; set; } = [];
     public DateTime LastUpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class TeacherProfile
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string FullName { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string Department { get; set; } = string.Empty;
+    public string Note { get; set; } = string.Empty;
+    public List<string> HomeroomClassIds { get; set; } = [];
 }
 
 public sealed class ConductRecord

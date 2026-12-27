@@ -575,6 +575,50 @@ public sealed class SqlServerStorageService
             }
         }
 
+        // 11. Đọc Danh sách Giáo viên
+        await using (var cmd = new SqlCommand("""
+            IF OBJECT_ID(N'dbo.Teachers', N'U') IS NOT NULL
+                SELECT Id, FullName, Phone, Department, Note, HomeroomClassIdsJson
+                FROM dbo.Teachers
+                ORDER BY SortOrder, FullName;
+            """, conn))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await r.ReadAsync(ct))
+            {
+                var idsJson = GetStr(r, 5, "[]");
+                List<string>? ids = null;
+                try { ids = JsonSerializer.Deserialize<List<string>>(idsJson, JsonOptions); } catch { }
+                ws.Teachers.Add(new TeacherProfile
+                {
+                    Id = GetStr(r, 0),
+                    FullName = GetStr(r, 1),
+                    Phone = GetStr(r, 2),
+                    Department = GetStr(r, 3),
+                    Note = GetStr(r, 4),
+                    HomeroomClassIds = ids ?? []
+                });
+            }
+        }
+
+        // 12. Đọc Năm học Rèn luyện tạo thủ công
+        await using (var cmd = new SqlCommand("""
+            IF OBJECT_ID(N'dbo.ConductAcademicYears', N'U') IS NOT NULL
+                SELECT AcademicYear FROM dbo.ConductAcademicYears ORDER BY AcademicYear;
+            """, conn))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await r.ReadAsync(ct))
+            {
+                var y = GetStr(r, 0).Trim();
+                if (!string.IsNullOrWhiteSpace(y) &&
+                    !ws.ConductAcademicYears.Any(x => x.Equals(y, StringComparison.OrdinalIgnoreCase)))
+                {
+                    ws.ConductAcademicYears.Add(y);
+                }
+            }
+        }
+
         return ws;
     }
 
@@ -600,6 +644,8 @@ public sealed class SqlServerStorageService
                 DELETE FROM dbo.ExamPaperSchedules;
                 DELETE FROM dbo.ConductRecords;
                 DELETE FROM dbo.DepartmentGroups;
+                DELETE FROM dbo.Teachers;
+                DELETE FROM dbo.ConductAcademicYears;
                 """;
             await using (var clearCmd = new SqlCommand(clearSql, conn, tx) { CommandTimeout = 60 })
             {
@@ -650,9 +696,11 @@ public sealed class SqlServerStorageService
             await InsertExamPaperSchedulesAsync(conn, tx, workspace.ExamPaperSchedules, ct);
             await InsertConductRecordsAsync(conn, tx, workspace.ConductRecords, ct);
             await InsertDepartmentGroupsAsync(conn, tx, workspace.Departments, ct);
+            await InsertTeachersAsync(conn, tx, workspace.Teachers, ct);
+            await InsertConductAcademicYearsAsync(conn, tx, workspace.ConductAcademicYears, ct);
 
             await WriteSyncLogAsync(conn, tx, "PUSH_WORKSPACE",
-                $"Đã đồng bộ toàn bộ {workspace.Classes.Count} lớp, {workspace.Classes.Sum(c => c.Students.Count)} HV, {workspace.Classes.Sum(c => c.Subjects.Count)} môn, {workspace.SubjectCatalog.Count} danh mục môn, {workspace.ConductRecords.Count} rèn luyện, {workspace.Departments.Count} ngành, {workspace.CustomTemplates.Count} mẫu tùy biến.",
+                $"Đã đồng bộ toàn bộ {workspace.Classes.Count} lớp, {workspace.Classes.Sum(c => c.Students.Count)} HV, {workspace.Classes.Sum(c => c.Subjects.Count)} môn, {workspace.SubjectCatalog.Count} danh mục môn, {workspace.ConductRecords.Count} rèn luyện, {workspace.Departments.Count} ngành, {workspace.Teachers.Count} giáo viên, {workspace.CustomTemplates.Count} mẫu tùy biến.",
                 ClientInstanceId,
                 ct);
 
@@ -1093,6 +1141,121 @@ public sealed class SqlServerStorageService
             AddStr(cmd, "@ShortName", dep.ShortName.Length > 80 ? dep.ShortName[..80] : dep.ShortName);
             cmd.Parameters.AddWithValue("@SortOrder", i);
             AddStr(cmd, "@ClassIdsJson", JsonSerializer.Serialize(dep.ClassIds.Distinct(StringComparer.OrdinalIgnoreCase).ToList()));
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    public async Task SyncTeachersAsync(
+        IReadOnlyList<TeacherProfile> teachers,
+        AppSettings cfg,
+        string? runtimePassword = null,
+        CancellationToken ct = default)
+    {
+        var connStr = BuildConnectionString(cfg, runtimePassword);
+        await using var conn = new SqlConnection(connStr);
+        await conn.OpenAsync(ct);
+        await EnsureSchemaReadyAsync(conn, ct);
+
+        await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
+        try
+        {
+            await using (var delCmd = new SqlCommand("DELETE FROM dbo.Teachers", conn, tx))
+                await delCmd.ExecuteNonQueryAsync(ct);
+
+            await InsertTeachersAsync(conn, tx, teachers, ct);
+            await WriteSyncLogAsync(conn, tx, "SYNC_TEACHERS",
+                $"Đã đồng bộ {teachers.Count} giáo viên lên SQL Server.",
+                ClientInstanceId,
+                ct);
+            await tx.CommitAsync(ct);
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+    }
+
+    public async Task SyncConductAcademicYearsAsync(
+        IReadOnlyList<string> years,
+        AppSettings cfg,
+        string? runtimePassword = null,
+        CancellationToken ct = default)
+    {
+        var connStr = BuildConnectionString(cfg, runtimePassword);
+        await using var conn = new SqlConnection(connStr);
+        await conn.OpenAsync(ct);
+        await EnsureSchemaReadyAsync(conn, ct);
+
+        await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
+        try
+        {
+            await using (var delCmd = new SqlCommand("DELETE FROM dbo.ConductAcademicYears", conn, tx))
+                await delCmd.ExecuteNonQueryAsync(ct);
+
+            await InsertConductAcademicYearsAsync(conn, tx, years, ct);
+            await WriteSyncLogAsync(conn, tx, "SYNC_CONDUCT_YEARS",
+                $"Đã đồng bộ {years.Count} năm học rèn luyện lên SQL Server.",
+                ClientInstanceId,
+                ct);
+            await tx.CommitAsync(ct);
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+    }
+
+    private static async Task InsertTeachersAsync(
+        SqlConnection conn,
+        SqlTransaction tx,
+        IReadOnlyList<TeacherProfile> teachers,
+        CancellationToken ct)
+    {
+        var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < teachers.Count; i++)
+        {
+            var t = teachers[i];
+            if (string.IsNullOrWhiteSpace(t.Id) || !usedIds.Add(t.Id))
+            {
+                t.Id = Guid.NewGuid().ToString("N");
+                usedIds.Add(t.Id);
+            }
+
+            const string sql = """
+                INSERT INTO dbo.Teachers (Id, FullName, Phone, Department, Note, HomeroomClassIdsJson, SortOrder, UpdatedAtUtc)
+                VALUES (@Id, @FullName, @Phone, @Department, @Note, @HomeroomClassIdsJson, @SortOrder, SYSUTCDATETIME());
+                """;
+            await using var cmd = new SqlCommand(sql, conn, tx) { CommandTimeout = 20 };
+            AddStr(cmd, "@Id", t.Id);
+            AddStr(cmd, "@FullName", t.FullName.Length > 150 ? t.FullName[..150] : t.FullName);
+            AddStr(cmd, "@Phone", t.Phone.Length > 50 ? t.Phone[..50] : t.Phone);
+            AddStr(cmd, "@Department", t.Department.Length > 150 ? t.Department[..150] : t.Department);
+            AddStr(cmd, "@Note", t.Note.Length > 300 ? t.Note[..300] : t.Note);
+            AddStr(cmd, "@HomeroomClassIdsJson", JsonSerializer.Serialize(t.HomeroomClassIds.Distinct(StringComparer.OrdinalIgnoreCase).ToList()));
+            cmd.Parameters.AddWithValue("@SortOrder", i);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private static async Task InsertConductAcademicYearsAsync(
+        SqlConnection conn,
+        SqlTransaction tx,
+        IReadOnlyList<string> years,
+        CancellationToken ct)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in years)
+        {
+            var y = raw?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(y) || !seen.Add(y)) continue;
+            const string sql = """
+                INSERT INTO dbo.ConductAcademicYears (AcademicYear, UpdatedAtUtc)
+                VALUES (@AcademicYear, SYSUTCDATETIME());
+                """;
+            await using var cmd = new SqlCommand(sql, conn, tx) { CommandTimeout = 15 };
+            AddStr(cmd, "@AcademicYear", y.Length > 40 ? y[..40] : y);
             await cmd.ExecuteNonQueryAsync(ct);
         }
     }
@@ -1672,6 +1835,28 @@ public sealed class SqlServerStorageService
                     SortOrder    INT            NOT NULL CONSTRAINT DF_DepartmentGroups_SortOrder DEFAULT 0,
                     ClassIdsJson NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DepartmentGroups_ClassIdsJson DEFAULT N'[]',
                     UpdatedAtUtc DATETIME2      NOT NULL CONSTRAINT DF_DepartmentGroups_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+                );
+            END
+            IF OBJECT_ID(N'dbo.Teachers', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.Teachers
+                (
+                    Id                   NVARCHAR(64)   NOT NULL CONSTRAINT PK_Teachers PRIMARY KEY,
+                    FullName             NVARCHAR(150)  NOT NULL,
+                    Phone                NVARCHAR(50)   NOT NULL CONSTRAINT DF_Teachers_Phone DEFAULT N'',
+                    Department           NVARCHAR(150)  NOT NULL CONSTRAINT DF_Teachers_Department DEFAULT N'',
+                    Note                 NVARCHAR(300)  NOT NULL CONSTRAINT DF_Teachers_Note DEFAULT N'',
+                    HomeroomClassIdsJson NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_Teachers_HomeroomIds DEFAULT N'[]',
+                    SortOrder            INT            NOT NULL CONSTRAINT DF_Teachers_SortOrder DEFAULT 0,
+                    UpdatedAtUtc         DATETIME2      NOT NULL CONSTRAINT DF_Teachers_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+                );
+            END
+            IF OBJECT_ID(N'dbo.ConductAcademicYears', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.ConductAcademicYears
+                (
+                    AcademicYear NVARCHAR(40) NOT NULL CONSTRAINT PK_ConductAcademicYears PRIMARY KEY,
+                    UpdatedAtUtc DATETIME2    NOT NULL CONSTRAINT DF_ConductAcademicYears_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
                 );
             END
             """, conn);

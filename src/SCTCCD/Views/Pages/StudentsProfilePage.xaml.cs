@@ -67,6 +67,8 @@ public partial class StudentsProfilePage : UserControl
         if (sc is null)
         {
             ClassQuickBadge.Text = "(Chưa chọn lớp)";
+            HomeroomQuickBadge.Text = string.Empty;
+            CopyHomeroomPhoneBtn.Visibility = Visibility.Collapsed;
             StudentsGrid.ItemsSource = null;
             _suppressMetaEvents = false;
             return;
@@ -78,7 +80,22 @@ public partial class StudentsProfilePage : UserControl
         AcademicYearsBox.Text = sc.AcademicYears;
         DecisionNoBox.Text = sc.DecisionNumber;
         DecisionDateBox.Text = sc.DecisionDate;
-        HomeroomBox.Text = sc.HomeroomTeacher;
+
+        var matchedTeacher = ConductAndDepartmentService.FindHomeroomTeacherForClass(_shell.Workspace.Teachers, sc);
+        var gvcnName = matchedTeacher?.FullName ?? sc.HomeroomTeacher;
+        HomeroomBox.Text = gvcnName;
+        HomeroomQuickBadge.Text = string.IsNullOrWhiteSpace(gvcnName) ? string.Empty : $"• GVCN: {gvcnName}";
+        if (matchedTeacher is not null && !string.IsNullOrWhiteSpace(matchedTeacher.Phone))
+        {
+            CopyHomeroomPhoneBtn.Content = $"📞 {matchedTeacher.Phone}";
+            CopyHomeroomPhoneBtn.Tag = matchedTeacher.Phone;
+            CopyHomeroomPhoneBtn.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            CopyHomeroomPhoneBtn.Visibility = Visibility.Collapsed;
+        }
+
         ClassQuickBadge.Text = $"— {sc.Name} ({sc.Students.Count} HS)";
         _suppressMetaEvents = false;
 
@@ -324,6 +341,15 @@ public partial class StudentsProfilePage : UserControl
 
         var preview = new PrintPreviewWindow(doc) { Owner = Window.GetWindow(this) };
         preview.ShowDialog();
+    }
+
+    private void OnCopyHomeroomPhoneClick(object sender, RoutedEventArgs e)
+    {
+        if (CopyHomeroomPhoneBtn.Tag is string phone && !string.IsNullOrWhiteSpace(phone))
+        {
+            Clipboard.SetText(phone.Trim());
+            _shell.StatusText = $"✅ Đã sao chép SĐT GVCN '{phone}' vào Clipboard!";
+        }
     }
 
     private void OnOpenExamPaperDialogClick(object sender, RoutedEventArgs e)

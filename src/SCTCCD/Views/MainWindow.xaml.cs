@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private readonly SubjectCatalogPage _catalogPage;
     private readonly ConductListPage _conductPage;
     private readonly DepartmentsPage _departmentsPage;
+    private readonly TeachersPage _teachersPage;
     private readonly BuiltInReportsPage _reportsPage;
     private readonly CustomTemplateStudioPage _templatesPage;
     private readonly SqlQueryAuditPage _sqlQueryPage;
@@ -61,6 +62,7 @@ public partial class MainWindow : Window
         _catalogPage = new SubjectCatalogPage(_shell);
         _conductPage = new ConductListPage(_shell);
         _departmentsPage = new DepartmentsPage(_shell);
+        _teachersPage = new TeachersPage(_shell);
         _reportsPage = new BuiltInReportsPage(_shell);
         _templatesPage = new CustomTemplateStudioPage(_shell);
         _sqlQueryPage = new SqlQueryAuditPage(_shell);
@@ -261,6 +263,11 @@ public partial class MainWindow : Window
             SetPageTitle("Danh Sách Ngành / Khoa — Phân Chia Lớp Học");
             PageHost.Content = _departmentsPage;
         }
+        else if (rb == NavTeachers)
+        {
+            SetPageTitle("Danh Sách Giáo Viên & Phân Công Chủ Nhiệm Lớp");
+            PageHost.Content = _teachersPage;
+        }
         else if (rb == NavReports)
         {
             SetPageTitle("Kho 12 Biểu Mẫu Đào Tạo Chuẩn — Xuất Excel & In A4");
@@ -308,6 +315,7 @@ public partial class MainWindow : Window
             case "Catalog": NavCatalog.IsChecked = true; break;
             case "Conduct": NavConduct.IsChecked = true; break;
             case "Departments": NavDepartments.IsChecked = true; break;
+            case "Teachers": NavTeachers.IsChecked = true; break;
             case "Reports": NavReports.IsChecked = true; break;
             case "Templates": NavTemplates.IsChecked = true; break;
             case "SqlQuery": NavSqlQuery.IsChecked = true; break;
@@ -340,6 +348,7 @@ public partial class MainWindow : Window
             NavCatalog.Style = navStyle;
             NavConduct.Style = navStyle;
             NavDepartments.Style = navStyle;
+            NavTeachers.Style = navStyle;
             NavReports.Style = navStyle;
             NavTemplates.Style = navStyle;
             NavSqlQuery.Style = navStyle;

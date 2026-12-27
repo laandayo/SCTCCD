@@ -7,30 +7,40 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Thanh công cụ Import & Bộ lọc -->
+        <!-- Thanh công cụ Import, Tạo năm học & Bộ lọc -->
         <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,8,12,4" Margin="0,0,0,10">
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="ImportConductBtn"
-                        Content="📥 Import Excel Rèn Luyện"
+                        Content="📥 Import Word / Excel"
                         Style="{StaticResource PrimaryButtonStyle}"
                         Padding="12,6"
                         Margin="0,0,10,6"
-                        ToolTip="Nạp một hoặc nhiều file Excel (.xlsx) điểm rèn luyện theo mẫu SINH VIÊN | Năm học (2024-2025, 2025-2026...) | TỔNG KẾT"
+                        ToolTip="Nạp file Word (.docx) hoặc Excel (.xlsx) điểm rèn luyện — sẽ mở màn hình Xem trước &amp; chỉnh tay trước khi lưu vào Database"
                         Click="OnImportConductClick" />
 
-                <StackPanel Orientation="Horizontal" Margin="0,0,8,6" VerticalAlignment="Center">
-                    <TextBlock Text="Năm học:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,5,0" />
-                    <ComboBox x:Name="YearFilterCombo" Width="125" SelectionChanged="OnFilterChanged" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                    <TextBlock Text="Tạo năm:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <TextBox x:Name="NewYearBox" Width="96" Margin="0,0,4,0" ToolTip="VD: 2026-2027" />
+                    <Button x:Name="AddYearBtn"
+                            Content="➕ Thêm năm"
+                            Padding="8,5"
+                            ToolTip="Tạo năm học rèn luyện mới (lưu vào Database) để lọc và nhập tay"
+                            Click="OnAddAcademicYearClick" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,8,6" VerticalAlignment="Center">
-                    <TextBlock Text="Lớp:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,5,0" />
-                    <ComboBox x:Name="ClassFilterCombo" Width="195" SelectionChanged="OnFilterChanged" />
+                    <TextBlock Text="Năm:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox x:Name="YearFilterCombo" Width="122" SelectionChanged="OnFilterChanged" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,8,6" VerticalAlignment="Center">
-                    <TextBlock Text="Loại:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,5,0" />
-                    <ComboBox x:Name="RankFilterCombo" Width="120" SelectionChanged="OnFilterChanged">
+                    <TextBlock Text="Lớp:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox x:Name="ClassFilterCombo" Width="185" SelectionChanged="OnFilterChanged" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,6" VerticalAlignment="Center">
+                    <TextBlock Text="Loại:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox x:Name="RankFilterCombo" Width="112" SelectionChanged="OnFilterChanged">
                         <ComboBoxItem Content="Tất cả" Tag="" IsSelected="True" />
                         <ComboBoxItem Content="Xuất sắc" Tag="Xuất sắc" />
                         <ComboBoxItem Content="Tốt" Tag="Tốt" />
@@ -41,14 +51,21 @@
                 </StackPanel>
 
                 <TextBox x:Name="SearchBox"
-                         Width="185"
-                         Margin="0,0,10,6"
+                         Width="155"
+                         Margin="0,0,8,6"
                          ToolTip="Tìm nhanh theo Mã SV hoặc Họ và tên"
                          TextChanged="OnFilterChanged" />
 
+                <Button x:Name="CreateBlankRowsBtn"
+                        Content="📝 Tạo dòng nhập tay"
+                        Padding="9,5"
+                        Margin="0,0,6,6"
+                        ToolTip="Tạo nhanh dòng rèn luyện trống cho các HV của lớp hiện tại trong năm học đang chọn"
+                        Click="OnCreateBlankRowsClick" />
+
                 <Button Content="📊 Xuất/In KQ Học Tập &amp; RL"
                         Style="{StaticResource SecondaryButtonStyle}"
-                        Padding="11,6"
+                        Padding="10,5"
                         Margin="0,0,6,6"
                         ToolTip="Chọn nhiều lớp để xuất/in Báo cáo Tổng hợp Kết quả Học tập - Rèn luyện theo mẫu từng Khoa và Tổng hợp toàn trường"
                         Click="OnOpenAcademicConductReportClick" />
@@ -56,8 +73,8 @@
                 <Button x:Name="ClearFilteredBtn"
                         Content="🗑️ Xóa theo lọc"
                         Style="{StaticResource DangerButtonStyle}"
-                        Padding="10,6"
-                        Margin="0,0,10,6"
+                        Padding="9,5"
+                        Margin="0,0,8,6"
                         ToolTip="Xóa các bản ghi rèn luyện đang hiển thị theo bộ lọc hiện tại"
                         Click="OnClearFilteredClick" />
 
@@ -70,26 +87,26 @@
             </WrapPanel>
         </Border>
 
-        <!-- Bảng kết quả rèn luyện -->
+        <!-- Bảng kết quả rèn luyện (cho phép sửa trực tiếp từng ô ở Chế độ Chỉnh sửa) -->
         <DataGrid x:Name="ConductGrid"
                   Grid.Row="1"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
-                  IsReadOnly="True"
-                  SelectionUnit="FullRow">
+                  SelectionUnit="FullRow"
+                  CellEditEnding="OnConductCellEditEnding">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="STT" Binding="{Binding Index}" Width="50" />
-                <DataGridTextColumn Header="Mã SV" Binding="{Binding StudentCode}" Width="118" />
-                <DataGridTextColumn Header="Họ đệm" Binding="{Binding FirstName}" Width="155" />
-                <DataGridTextColumn Header="Tên" Binding="{Binding LastName}" Width="85" />
-                <DataGridTextColumn Header="Ngày sinh" Binding="{Binding BirthDate}" Width="105" />
-                <DataGridTextColumn Header="Giới tính" Binding="{Binding Gender}" Width="75" />
-                <DataGridTextColumn Header="Lớp" Binding="{Binding ClassDisplay}" Width="1.4*" />
-                <DataGridTextColumn Header="Năm học" Binding="{Binding AcademicYear}" Width="96" />
-                <DataGridTextColumn Header="Điểm RL" Binding="{Binding ScoreDisplay}" Width="76" />
-                <DataGridTextColumn Header="Loại RL" Binding="{Binding Classification}" Width="96" />
-                <DataGridTextColumn Header="TBC" Binding="{Binding OverallScoreDisplay}" Width="70" />
-                <DataGridTextColumn Header="XL Tổng kết" Binding="{Binding OverallClassification}" Width="100" />
+                <DataGridTextColumn Header="STT" Binding="{Binding Index}" Width="48" IsReadOnly="True" />
+                <DataGridTextColumn Header="Mã SV" Binding="{Binding StudentCode, UpdateSourceTrigger=LostFocus}" Width="116" />
+                <DataGridTextColumn Header="Họ đệm" Binding="{Binding FirstName, UpdateSourceTrigger=LostFocus}" Width="150" />
+                <DataGridTextColumn Header="Tên" Binding="{Binding LastName, UpdateSourceTrigger=LostFocus}" Width="82" />
+                <DataGridTextColumn Header="Ngày sinh" Binding="{Binding BirthDate, UpdateSourceTrigger=LostFocus}" Width="102" />
+                <DataGridTextColumn Header="Giới tính" Binding="{Binding Gender, UpdateSourceTrigger=LostFocus}" Width="70" />
+                <DataGridTextColumn Header="Lớp" Binding="{Binding ClassDisplay}" Width="1.35*" IsReadOnly="True" />
+                <DataGridTextColumn Header="Năm học" Binding="{Binding AcademicYear, UpdateSourceTrigger=LostFocus}" Width="92" />
+                <DataGridTextColumn Header="Điểm RL" Binding="{Binding ScoreDisplay, UpdateSourceTrigger=LostFocus}" Width="74" />
+                <DataGridTextColumn Header="Loại RL" Binding="{Binding Classification, UpdateSourceTrigger=LostFocus}" Width="94" />
+                <DataGridTextColumn Header="TBC" Binding="{Binding OverallScoreDisplay, UpdateSourceTrigger=LostFocus}" Width="66" />
+                <DataGridTextColumn Header="XL Tổng kết" Binding="{Binding OverallClassification, UpdateSourceTrigger=LostFocus}" Width="98" />
             </DataGrid.Columns>
         </DataGrid>
     </Grid>

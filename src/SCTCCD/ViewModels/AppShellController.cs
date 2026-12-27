@@ -143,6 +143,8 @@ public sealed class AppShellController : INotifyPropertyChanged
     private int _syncedExamSchedulesCount;
     private int _syncedConductCount;
     private int _syncedDepartmentCount;
+    private int _syncedTeachersCount;
+    private int _syncedConductYearsCount;
 
     public AppShellController(AppSettingsService settingsService, WorkspaceStorageService storageService)
     {
@@ -428,6 +430,82 @@ public sealed class AppShellController : INotifyPropertyChanged
         NotifyWorkspaceMutated();
     }
 
+    public void SaveTeachers(bool triggerClassSync = false)
+    {
+        if (!GuardEditMode("lưu danh sách giáo viên")) return;
+        SaveLocalCacheOnly();
+        StatusText = $"Đã lưu Danh sách Giáo viên ({Workspace.Teachers.Count} giáo viên).";
+        if (IsSqlServerMode && (SettingsService.Current.SqlUseWindowsAuth || !string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword)))
+        {
+            _ = SyncTeachersBackgroundAsync();
+            if (triggerClassSync) TriggerSqlSyncIfEnabled();
+        }
+        NotifyWorkspaceMutated();
+    }
+
+    public bool AddConductAcademicYear(string rawYear)
+    {
+        if (!GuardEditMode("tạo năm học rèn luyện")) return false;
+        var norm = ConductAndDepartmentService.NormalizeAcademicYear(rawYear);
+        if (string.IsNullOrWhiteSpace(norm)) return false;
+        if (!Workspace.ConductAcademicYears.Any(y => y.Equals(norm, StringComparison.OrdinalIgnoreCase)))
+        {
+            Workspace.ConductAcademicYears.Add(norm);
+            Workspace.ConductAcademicYears.Sort(StringComparer.OrdinalIgnoreCase);
+            SaveLocalCacheOnly();
+            StatusText = $"Đã thêm năm học rèn luyện '{norm}'.";
+            if (IsSqlServerMode && (SettingsService.Current.SqlUseWindowsAuth || !string.IsNullOrEmpty(SqlStorageService.RuntimeSqlPassword)))
+            {
+                _ = SyncConductYearsBackgroundAsync();
+            }
+            NotifyWorkspaceMutated();
+            return true;
+        }
+        return false;
+    }
+
+    private async Task SyncTeachersBackgroundAsync()
+    {
+        await _sqlSyncLock.WaitAsync();
+        try
+        {
+            var snapshot = Workspace.Teachers.ToList();
+            await SqlStorageService.SyncTeachersAsync(snapshot, SettingsService.Current);
+            _syncedTeachersCount = snapshot.Count;
+            DispatchToUi(() =>
+                StatusText = $"Đã đồng bộ Danh sách Giáo viên ({snapshot.Count} GV) lên SQL Server.");
+        }
+        catch (Exception ex)
+        {
+            DispatchToUi(() =>
+                StatusText = $"Đã lưu Giáo viên cục bộ (chưa đồng bộ SQL: {ex.Message}).");
+        }
+        finally
+        {
+            _sqlSyncLock.Release();
+        }
+    }
+
+    private async Task SyncConductYearsBackgroundAsync()
+    {
+        await _sqlSyncLock.WaitAsync();
+        try
+        {
+            var snapshot = Workspace.ConductAcademicYears.ToList();
+            await SqlStorageService.SyncConductAcademicYearsAsync(snapshot, SettingsService.Current);
+            _syncedConductYearsCount = snapshot.Count;
+        }
+        catch (Exception ex)
+        {
+            DispatchToUi(() =>
+                StatusText = $"Đã lưu Năm học RL cục bộ (chưa đồng bộ SQL: {ex.Message}).");
+        }
+        finally
+        {
+            _sqlSyncLock.Release();
+        }
+    }
+
     private async Task SyncConductBackgroundAsync()
     {
         await _sqlSyncLock.WaitAsync();
@@ -611,6 +689,20 @@ public sealed class AppShellController : INotifyPropertyChanged
                     syncedAnything = true;
                 }
 
+                if (Workspace.Teachers.Count != _syncedTeachersCount)
+                {
+                    await SqlStorageService.SyncTeachersAsync(Workspace.Teachers.ToList(), SettingsService.Current);
+                    _syncedTeachersCount = Workspace.Teachers.Count;
+                    syncedAnything = true;
+                }
+
+                if (Workspace.ConductAcademicYears.Count != _syncedConductYearsCount)
+                {
+                    await SqlStorageService.SyncConductAcademicYearsAsync(Workspace.ConductAcademicYears.ToList(), SettingsService.Current);
+                    _syncedConductYearsCount = Workspace.ConductAcademicYears.Count;
+                    syncedAnything = true;
+                }
+
                 if (syncedAnything)
                 {
                     SnapshotSyncedState();
@@ -738,6 +830,8 @@ public sealed class AppShellController : INotifyPropertyChanged
         _syncedExamSchedulesCount = Workspace.ExamPaperSchedules.Count;
         _syncedConductCount = Workspace.ConductRecords.Count;
         _syncedDepartmentCount = Workspace.Departments.Count;
+        _syncedTeachersCount = Workspace.Teachers.Count;
+        _syncedConductYearsCount = Workspace.ConductAcademicYears.Count;
     }
 
     public async Task<(int UpdatedLocal, int UpdatedSql, string Message)> BulkUpdateCohortYearsAsync(

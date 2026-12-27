@@ -13,17 +13,78 @@ public sealed class ConductGridRow
 {
     public int Index { get; init; }
     public ConductRecord Raw { get; init; } = new();
-    public string StudentCode => Raw.StudentCode;
-    public string FirstName => Raw.FirstName;
-    public string LastName => Raw.LastName;
-    public string BirthDate => Raw.BirthDate;
-    public string Gender => Raw.Gender;
+
+    public string StudentCode
+    {
+        get => Raw.StudentCode;
+        set => Raw.StudentCode = value?.Trim() ?? string.Empty;
+    }
+
+    public string FirstName
+    {
+        get => Raw.FirstName;
+        set => Raw.FirstName = value?.Trim() ?? string.Empty;
+    }
+
+    public string LastName
+    {
+        get => Raw.LastName;
+        set => Raw.LastName = value?.Trim() ?? string.Empty;
+    }
+
+    public string BirthDate
+    {
+        get => Raw.BirthDate;
+        set => Raw.BirthDate = value?.Trim() ?? string.Empty;
+    }
+
+    public string Gender
+    {
+        get => Raw.Gender;
+        set => Raw.Gender = value?.Trim() ?? string.Empty;
+    }
+
     public string ClassDisplay => string.IsNullOrWhiteSpace(Raw.ClassName) ? "—" : Raw.ClassName;
-    public string AcademicYear => Raw.AcademicYear;
-    public string ScoreDisplay => Raw.Score.HasValue ? Raw.Score.Value.ToString("0.#", CultureInfo.InvariantCulture) : string.Empty;
-    public string Classification => Raw.Classification;
-    public string OverallScoreDisplay => Raw.OverallScore.HasValue ? Raw.OverallScore.Value.ToString("0.#", CultureInfo.InvariantCulture) : string.Empty;
-    public string OverallClassification => Raw.OverallClassification;
+
+    public string AcademicYear
+    {
+        get => Raw.AcademicYear;
+        set => Raw.AcademicYear = ConductAndDepartmentService.NormalizeAcademicYear(value);
+    }
+
+    public string ScoreDisplay
+    {
+        get => Raw.Score.HasValue ? Raw.Score.Value.ToString("0.#", CultureInfo.InvariantCulture) : string.Empty;
+        set
+        {
+            var s = value?.Trim().Replace(',', '.');
+            if (string.IsNullOrWhiteSpace(s)) Raw.Score = null;
+            else if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var d)) Raw.Score = Math.Round(d, 2);
+        }
+    }
+
+    public string Classification
+    {
+        get => Raw.Classification;
+        set => Raw.Classification = value?.Trim() ?? string.Empty;
+    }
+
+    public string OverallScoreDisplay
+    {
+        get => Raw.OverallScore.HasValue ? Raw.OverallScore.Value.ToString("0.#", CultureInfo.InvariantCulture) : string.Empty;
+        set
+        {
+            var s = value?.Trim().Replace(',', '.');
+            if (string.IsNullOrWhiteSpace(s)) Raw.OverallScore = null;
+            else if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var d)) Raw.OverallScore = Math.Round(d, 2);
+        }
+    }
+
+    public string OverallClassification
+    {
+        get => Raw.OverallClassification;
+        set => Raw.OverallClassification = value?.Trim() ?? string.Empty;
+    }
 }
 
 public partial class ConductListPage : UserControl
@@ -47,6 +108,10 @@ public partial class ConductListPage : UserControl
         bool edit = _shell.IsEditMode;
         ImportConductBtn.IsEnabled = edit;
         ClearFilteredBtn.IsEnabled = edit;
+        AddYearBtn.IsEnabled = edit;
+        NewYearBox.IsReadOnly = !edit;
+        CreateBlankRowsBtn.IsEnabled = edit;
+        ConductGrid.IsReadOnly = !edit;
     }
 
     private void ReloadFiltersAndRows()
@@ -60,6 +125,7 @@ public partial class ConductListPage : UserControl
         YearFilterCombo.Items.Add(new ComboBoxItem { Content = "Tất cả năm học", Tag = "" });
         var years = _shell.Workspace.ConductRecords
             .Select(r => r.AcademicYear)
+            .Concat(_shell.Workspace.ConductAcademicYears)
             .Where(y => !string.IsNullOrWhiteSpace(y))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(y => y, StringComparer.OrdinalIgnoreCase)
@@ -138,41 +204,94 @@ public partial class ConductListPage : UserControl
         ApplyFilter();
     }
 
+    private void OnConductCellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (!_shell.IsEditMode) return;
+        Dispatcher.BeginInvoke(() => _shell.SaveConductRecords());
+    }
+
+    private void OnAddAcademicYearClick(object sender, RoutedEventArgs e)
+    {
+        if (!_shell.GuardEditMode("tạo năm học rèn luyện")) return;
+        var raw = NewYearBox.Text?.Trim() ?? string.Empty;
+        var norm = ConductAndDepartmentService.NormalizeAcademicYear(raw);
+        if (string.IsNullOrWhiteSpace(norm))
+        {
+            MessageBox.Show("Vui lòng nhập năm học theo định dạng YYYY-YYYY (VD: 2026-2027).", "Thiếu thông tin", MessageBoxButton.OK, MessageBoxImage.Information);
+            NewYearBox.Focus();
+            return;
+        }
+
+        _shell.AddConductAcademicYear(norm);
+        NewYearBox.Clear();
+        ReloadFiltersAndRows();
+        SelectComboByTag(YearFilterCombo, norm);
+    }
+
+    private void OnCreateBlankRowsClick(object sender, RoutedEventArgs e)
+    {
+        if (!_shell.GuardEditMode("tạo dòng nhập tay rèn luyện")) return;
+        if (_shell.SelectedClass is null)
+        {
+            MessageBox.Show("Vui lòng chọn một lớp ở thanh trên cùng trước.", "Chưa chọn lớp", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var selectedYear = (YearFilterCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        if (string.IsNullOrWhiteSpace(selectedYear))
+            selectedYear = ConductAndDepartmentService.NormalizeAcademicYear(NewYearBox.Text);
+        if (string.IsNullOrWhiteSpace(selectedYear))
+        {
+            MessageBox.Show("Hãy chọn một Năm học ở bộ lọc (hoặc tạo năm học mới như 2026-2027) trước khi tạo dòng nhập tay.", "Chưa chọn năm học", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        int created = ConductAndDepartmentService.EnsureBlankConductRowsForClassAndYear(_shell.Workspace, _shell.SelectedClass, selectedYear);
+        _shell.SaveConductRecords();
+        ReloadFiltersAndRows();
+        SelectComboByTag(YearFilterCombo, selectedYear);
+        _shell.StatusText = $"Đã tạo {created} dòng rèn luyện trống cho lớp '{_shell.SelectedClass.Name}' năm {selectedYear}. Bạn có thể sửa tay trực tiếp trên bảng.";
+    }
+
     private void OnImportConductClick(object sender, RoutedEventArgs e)
     {
         if (!_shell.GuardEditMode("import danh sách rèn luyện")) return;
         var dlg = new OpenFileDialog
         {
-            Title = "Chọn file Excel (.xlsx) Danh sách Rèn luyện",
-            Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+            Title = "Chọn file Word (.docx) hoặc Excel (.xlsx) Đánh giá Rèn luyện",
+            Filter = "Word / Excel (*.xlsx;*.xlsm;*.docx)|*.xlsx;*.xlsm;*.docx|Excel (*.xlsx;*.xlsm)|*.xlsx;*.xlsm|Word (*.docx)|*.docx",
             Multiselect = true
         };
         if (dlg.ShowDialog() != true || dlg.FileNames.Length == 0) return;
 
-        int totalNew = 0;
-        int totalUpdated = 0;
-        var allYears = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
         try
         {
-            foreach (var file in dlg.FileNames)
+            var previewRows = ConductAndDepartmentService.ParseConductFilesForPreview(_shell.Workspace, dlg.FileNames);
+            if (previewRows.Count == 0)
             {
-                var res = ConductAndDepartmentService.ImportConductExcel(_shell.Workspace, file);
-                totalNew += res.ImportedCount;
-                totalUpdated += res.UpdatedCount;
-                foreach (var y in res.YearsDetected) allYears.Add(y);
+                MessageBox.Show(
+                    "Không tìm thấy dữ liệu đánh giá rèn luyện hợp lệ trong các file đã chọn.\nHỗ trợ file Excel bảng tổng hợp năm học, Excel Bảng đánh giá năm học và Word (.docx) Bảng đánh giá học kỳ.",
+                    "Không đọc được dữ liệu",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
             }
 
-            _shell.SaveConductRecords();
-            ReloadFiltersAndRows();
+            var previewDlg = new ConductImportPreviewDialog(_shell.Workspace, previewRows)
+            {
+                Owner = Window.GetWindow(this)
+            };
 
-            var summary = $"Đã nạp {dlg.FileNames.Length} file rèn luyện: +{totalNew} mới, cập nhật {totalUpdated} bản ghi" +
-                          (allYears.Count > 0 ? $" (Năm học: {string.Join(", ", allYears.OrderBy(x => x))})." : ".");
-            MessageBox.Show(summary, "Import Rèn luyện hoàn tất", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (previewDlg.ShowDialog() == true && previewDlg.ImportResult is not null)
+            {
+                _shell.SaveConductRecords();
+                ReloadFiltersAndRows();
+                MessageBox.Show(previewDlg.ImportResult.Message, "Import Rèn luyện hoàn tất", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Lỗi import file Excel rèn luyện:\n{ex.Message}", "Lỗi Import", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"Lỗi đọc file Word / Excel rèn luyện:\n{ex.Message}", "Lỗi Import", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

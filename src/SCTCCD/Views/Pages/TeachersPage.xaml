@@ -1,0 +1,177 @@
+<UserControl x:Class="SCTCCD.Views.Pages.TeachersPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- CỘT TRÁI: DANH SÁCH GIÁO VIÊN -->
+        <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0"
+                           Text="👩‍🏫 Danh Sách Giáo Viên"
+                           FontSize="15"
+                           FontWeight="Bold"
+                           Margin="0,0,0,8" />
+
+                <TextBox x:Name="TeacherSearchBox"
+                         Grid.Row="1"
+                         Margin="0,0,0,8"
+                         ToolTip="Tìm nhanh theo tên hoặc số điện thoại"
+                         TextChanged="OnTeacherSearchChanged" />
+
+                <ListBox x:Name="TeachersListBox"
+                         Grid.Row="2"
+                         Background="{DynamicResource SurfaceAltBrush}"
+                         BorderBrush="{DynamicResource BorderSubtleBrush}"
+                         BorderThickness="1"
+                         SelectionChanged="OnTeacherSelectionChanged"
+                         Margin="0,0,0,10">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="4,4">
+                                <TextBlock Text="{Binding FullName}" FontWeight="SemiBold" FontSize="13" />
+                                <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <WrapPanel Grid.Row="3" Orientation="Horizontal">
+                    <Button x:Name="AddTeacherBtn" Content="➕ Thêm GV" Style="{StaticResource PrimaryButtonStyle}" Padding="11,6" Margin="0,0,6,0" Click="OnAddTeacherClick" />
+                    <Button x:Name="DeleteTeacherBtn" Content="🗑️ Xóa GV" Style="{StaticResource DangerButtonStyle}" Padding="10,6" Click="OnDeleteTeacherClick" />
+                </WrapPanel>
+            </Grid>
+        </Border>
+
+        <!-- CỘT PHẢI: PROFILE GIÁO VIÊN & PHÂN CÔNG CHỦ NHIỆM HÀNG LOẠT -->
+        <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Profile Header + Click SĐT auto copy Clipboard -->
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                        <TextBlock x:Name="ProfileNameHeader"
+                                   Text="Chọn hoặc thêm giáo viên bên trái"
+                                   FontSize="17"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,12,4" />
+
+                        <Button x:Name="CopyPhoneBtn"
+                                Visibility="Collapsed"
+                                Cursor="Hand"
+                                Padding="10,4"
+                                Margin="0,0,8,4"
+                                ToolTip="Bấm để sao chép Số điện thoại vào Clipboard"
+                                Click="OnCopyPhoneClick">
+                            <TextBlock x:Name="CopyPhoneBtnText" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                        </Button>
+
+                        <TextBlock x:Name="HomeroomCountBadge"
+                                   VerticalAlignment="Center"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource SuccessBrush}"
+                                   Margin="0,0,0,4" />
+                    </WrapPanel>
+
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.4*" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock Text="Họ và tên:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="TeacherNameBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                            <TextBlock Text="Số điện thoại:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="TeacherPhoneBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                            <TextBlock Text="Khoa / Tổ:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="TeacherDeptBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Margin="0,0,8,0">
+                            <TextBlock Text="Ghi chú:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox x:Name="TeacherNoteBox" />
+                        </StackPanel>
+                        <Button x:Name="SaveTeacherBtn"
+                                Grid.Column="4"
+                                Content="💾 Lưu hồ sơ"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                VerticalAlignment="Bottom"
+                                Padding="12,6"
+                                Click="OnSaveTeacherClick" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- Thanh công cụ bulk phân chủ nhiệm -->
+            <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12,8,12,4" Margin="0,0,0,10">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Phân chủ nhiệm nhanh:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,6" />
+                    <ComboBox x:Name="CohortFilterCombo" Width="130" Margin="0,0,8,6" SelectionChanged="OnClassFilterChanged" />
+                    <TextBox x:Name="ClassSearchBox" Width="175" Margin="0,0,8,6" ToolTip="Tìm nhanh lớp học" TextChanged="OnClassFilterChanged" />
+                    <CheckBox x:Name="OnlyNoHomeroomCheck"
+                              Content="Chỉ lớp chưa có GVCN"
+                              VerticalAlignment="Center"
+                              Margin="0,0,10,6"
+                              Checked="OnClassFilterChanged"
+                              Unchecked="OnClassFilterChanged" />
+                    <Button x:Name="AssignAllVisibleBtn" Content="☑️ Phân chủ nhiệm hết" Padding="9,5" Margin="0,0,6,6" Click="OnAssignAllVisibleClick" />
+                    <Button x:Name="UnassignAllVisibleBtn" Content="⬜ Bỏ chủ nhiệm đang hiện" Padding="9,5" Margin="0,0,0,6" Click="OnUnassignAllVisibleClick" />
+                </WrapPanel>
+            </Border>
+
+            <!-- Bảng các lớp để bulk phân chủ nhiệm -->
+            <DataGrid x:Name="ClassesGrid"
+                      Grid.Row="2"
+                      AutoGenerateColumns="False"
+                      CanUserAddRows="False"
+                      SelectionUnit="FullRow">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Chủ nhiệm" Width="82">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsAssignedToActive, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          IsEnabled="{Binding DataContext.IsEditMode, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                          Style="{StaticResource GridCheckBoxStyle}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Tên lớp học" Binding="{Binding ClassName}" Width="2*" IsReadOnly="True" />
+                    <DataGridTextColumn Header="Khóa" Binding="{Binding CohortLabel}" Width="84" IsReadOnly="True" />
+                    <DataGridTextColumn Header="Niên khóa" Binding="{Binding AcademicYears}" Width="100" IsReadOnly="True" />
+                    <DataGridTextColumn Header="Sĩ số" Binding="{Binding StudentCount}" Width="66" IsReadOnly="True" />
+                    <DataGridTextColumn Header="GVCN hiện tại" Binding="{Binding CurrentTeacherName}" Width="1.2*" IsReadOnly="True" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Grid>
+    </Grid>
+</UserControl>

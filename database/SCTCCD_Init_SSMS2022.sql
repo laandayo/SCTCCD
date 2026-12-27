@@ -445,6 +445,38 @@ END
 GO
 
 -- ============================================================================
+-- 6I. BẢNG DANH SÁCH GIÁO VIÊN & PHÂN CÔNG CHỦ NHIỆM (DÙNG CHUNG ĐA MÁY)
+-- ============================================================================
+IF OBJECT_ID(N'dbo.Teachers', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Teachers
+    (
+        Id                   NVARCHAR(64)   NOT NULL CONSTRAINT PK_Teachers PRIMARY KEY,
+        FullName             NVARCHAR(150)  NOT NULL,
+        Phone                NVARCHAR(50)   NOT NULL CONSTRAINT DF_Teachers_Phone DEFAULT N'',
+        Department           NVARCHAR(150)  NOT NULL CONSTRAINT DF_Teachers_Department DEFAULT N'',
+        Note                 NVARCHAR(300)  NOT NULL CONSTRAINT DF_Teachers_Note DEFAULT N'',
+        HomeroomClassIdsJson NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_Teachers_HomeroomIds DEFAULT N'[]',
+        SortOrder            INT            NOT NULL CONSTRAINT DF_Teachers_SortOrder DEFAULT 0,
+        UpdatedAtUtc         DATETIME2      NOT NULL CONSTRAINT DF_Teachers_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+    );
+END
+GO
+
+-- ============================================================================
+-- 6J. BẢNG NĂM HỌC RÈN LUYỆN (CHO PHÉP TẠO THỦ CÔNG VD: 2026-2027)
+-- ============================================================================
+IF OBJECT_ID(N'dbo.ConductAcademicYears', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ConductAcademicYears
+    (
+        AcademicYear NVARCHAR(40) NOT NULL CONSTRAINT PK_ConductAcademicYears PRIMARY KEY,
+        UpdatedAtUtc DATETIME2    NOT NULL CONSTRAINT DF_ConductAcademicYears_UpdatedAtUtc DEFAULT SYSUTCDATETIME()
+    );
+END
+GO
+
+-- ============================================================================
 -- 7. CÁC VIEW TRA CỨU NHANH TRONG SSMS 2022
 -- ============================================================================
 CREATE OR ALTER VIEW dbo.vw_ClassOverview

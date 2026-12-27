@@ -2422,6 +2422,161 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public void ConductImportPreview_ParsesWordDocxAndExcelEvaluationForms_AndMatchesStudentsByNameAndDob()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_conduct_word_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            // 1. Tạo file Excel mẫu Ảnh 2
+            var xlsxPath = Path.Combine(tempDir, "eval.xlsx");
+            using (var wb = new XLWorkbook())
+            {
+                var ws = wb.Worksheets.Add("Sheet1");
+                ws.Range("A3:I3").Merge().Value = "BẢNG ĐÁNH GIÁ XẾP LOẠI RÈN LUYỆN NĂM HỌC 2025 - 2026";
+                ws.Range("A5:I5").Merge().Value = "Lớp: TC KTDN K29C   Khoa: Kinh tế";
+
+                ws.Range("A6:A7").Merge().Value = "TT";
+                ws.Range("B6:C7").Merge().Value = "Họ và tên";
+                ws.Range("D6:D7").Merge().Value = "Ngày, tháng, năm sinh";
+                ws.Range("E6:F6").Merge().Value = "KQ rèn luyện HK 1";
+                ws.Range("G6:H6").Merge().Value = "KQ rèn luyện HK 2";
+                ws.Range("I6:J6").Merge().Value = "Kết quả rèn luyện năm học";
+                ws.Cell("E7").Value = "Tổng số điểm";
+                ws.Cell("F7").Value = "Xếp loại";
+                ws.Cell("G7").Value = "Tổng số điểm";
+                ws.Cell("H7").Value = "Xếp loại";
+                ws.Cell("I7").Value = "Tổng số điểm";
+                ws.Cell("J7").Value = "Xếp loại";
+
+                ws.Cell("A8").Value = 1;
+                ws.Cell("B8").Value = "Hồ Thị Uyên";
+                ws.Cell("C8").Value = "Chi";
+                ws.Cell("D8").Value = "03/01/2009";
+                ws.Cell("E8").Value = 81;
+                ws.Cell("F8").Value = "Tốt";
+                ws.Cell("G8").Value = 81;
+                ws.Cell("H8").Value = "Tốt";
+                ws.Cell("I8").Value = 81;
+                ws.Cell("J8").Value = "Khá";
+                wb.SaveAs(xlsxPath);
+            }
+
+            // 2. Tạo file Word .docx mẫu Ảnh 1 bằng ZipArchive thuần OOXML
+            var docxPath = Path.Combine(tempDir, "eval.docx");
+            const string docXml = """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+                  <w:body>
+                    <w:p><w:r><w:t>BẢNG ĐÁNH GIÁ XẾP LOẠI RÈN LUYỆN HỌC KỲ</w:t></w:r></w:p>
+                    <w:p><w:r><w:t>Học kỳ: IV.  Năm học: 2025 - 2026</w:t></w:r></w:p>
+                    <w:p><w:r><w:t>Lớp: Điện K28B   Khoa: Điện-Điện tử.   Khóa học: 2024</w:t></w:r></w:p>
+                    <w:tbl>
+                      <w:tr>
+                        <w:tc><w:p><w:r><w:t>TT</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Họ và tên</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Ngày, tháng, năm sinh</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>Học sinh tự đánh giá</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>GVCN đánh giá</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>Khoa đánh giá</w:t></w:r></w:p></w:tc>
+                      </w:tr>
+                      <w:tr>
+                        <w:tc><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Tổng số điểm</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Xếp loại</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Tổng số điểm</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Xếp loại</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Tổng số điểm</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Xếp loại</w:t></w:r></w:p></w:tc>
+                      </w:tr>
+                      <w:tr>
+                        <w:tc><w:p><w:r><w:t>1</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Trịnh Hoàng Cường</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>24/09/2009</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>70</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Khá</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>75</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Khá</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>78</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Khá</w:t></w:r></w:p></w:tc>
+                      </w:tr>
+                    </w:tbl>
+                  </w:body>
+                </w:document>
+                """;
+            using (var zip = System.IO.Compression.ZipFile.Open(docxPath, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var entry = zip.CreateEntry("word/document.xml");
+                using var sw = new StreamWriter(entry.Open(), Encoding.UTF8);
+                sw.Write(docXml);
+            }
+
+            var workspace = new CohortWorkspace();
+            var clsKtdn = new SchoolClass { Name = "TC KTDN K29C", ClassCode = "TCKTDNC29" };
+            clsKtdn.Students.Add(new StudentProfile { StudentCode = "KTDN01", FirstName = "Hồ Thị Uyên", LastName = "Chi", BirthDate = "03/01/2009" });
+
+            var clsDien = new SchoolClass { Name = "Điện K28B", ClassCode = "TCDK28B" };
+            clsDien.Students.Add(new StudentProfile { StudentCode = "DIEN01", FirstName = "Trịnh Hoàng", LastName = "Cường", BirthDate = "24/09/2009" });
+            workspace.Classes.AddRange([clsKtdn, clsDien]);
+
+            var preview = ConductAndDepartmentService.ParseConductFilesForPreview(workspace, [xlsxPath, docxPath]);
+            Assert.Equal(2, preview.Count);
+
+            var rExcel = preview.First(r => r.SourceFile == "eval.xlsx");
+            Assert.Equal("KTDN01", rExcel.StudentCode);
+            Assert.Equal("2025-2026", rExcel.AcademicYear);
+            Assert.Equal(81, rExcel.Score);
+            Assert.Equal("Khá", rExcel.Classification); // Ưu tiên Kết quả năm học
+
+            var rWord = preview.First(r => r.SourceFile == "eval.docx");
+            Assert.Equal("DIEN01", rWord.StudentCode);
+            Assert.Equal("2025-2026", rWord.AcademicYear);
+            Assert.Equal(78, rWord.Score); // Ưu tiên Khoa đánh giá
+            Assert.Equal("Khá", rWord.Classification);
+
+            var res = ConductAndDepartmentService.CommitConductPreviewRows(workspace, preview);
+            Assert.Equal(2, res.ImportedCount);
+            Assert.Contains("2025-2026", workspace.ConductAcademicYears);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TeacherHomeroomAssignment_SyncsWithSchoolClass_AndSqlSchemaHasTeachersTable()
+    {
+        var workspace = new CohortWorkspace();
+        var cls1 = new SchoolClass { Name = "Điện A K28", ClassCode = "DA28" };
+        var cls2 = new SchoolClass { Name = "Điện B K28", ClassCode = "DB28" };
+        workspace.Classes.AddRange([cls1, cls2]);
+
+        var t1 = new TeacherProfile { FullName = "Nguyễn Văn A", Phone = "0912345678" };
+        var t2 = new TeacherProfile { FullName = "Trần Thị B", Phone = "0987654321" };
+        workspace.Teachers.AddRange([t1, t2]);
+
+        ConductAndDepartmentService.AssignHomeroomClassesToTeacher(workspace, t1.Id, [cls1.Id, cls2.Id]);
+        Assert.Equal(2, t1.HomeroomClassIds.Count);
+        Assert.Equal("Nguyễn Văn A", cls1.HomeroomTeacher);
+        Assert.Equal("Nguyễn Văn A", cls2.HomeroomTeacher);
+        Assert.True(cls1.IsDirtyForSql);
+
+        // Chuyển cls2 sang GV B -> tự gỡ khỏi GV A
+        ConductAndDepartmentService.AssignHomeroomClassesToTeacher(workspace, t2.Id, [cls2.Id]);
+        Assert.Single(t1.HomeroomClassIds);
+        Assert.Single(t2.HomeroomClassIds);
+        Assert.Equal("Trần Thị B", cls2.HomeroomTeacher);
+        Assert.Equal(t2.Id, ConductAndDepartmentService.FindHomeroomTeacherForClass(workspace.Teachers, cls2)?.Id);
+
+        var script = SqlServerStorageService.GetInitScriptContent();
+        Assert.Contains("dbo.Teachers", script);
+        Assert.Contains("dbo.ConductAcademicYears", script);
+    }
+
+    [Fact]
     public void ExamPaperSchedules_PersistAcrossAppRestart_AndPreserveNewestFirstOrder()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_examsched_{Guid.NewGuid():N}");
