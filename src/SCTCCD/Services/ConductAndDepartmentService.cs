@@ -15,6 +15,15 @@ public sealed record ConductImportResult(
     int MatchedClassesCount,
     string Message);
 
+public sealed record AutoEstimateConductResult(
+    int CreatedCount,
+    int UpdatedCount,
+    int SkippedNoGpaCount,
+    int SkippedExistingCount,
+    string AcademicYear,
+    string SemesterName,
+    string Message);
+
 public sealed record ExcelSheetInfo(
     string FilePath,
     string FileName,
@@ -357,6 +366,128 @@ public static class ConductAndDepartmentService
             created++;
         }
         return created;
+    }
+
+    /// <summary>
+    /// Tính điểm rèn luyện tự động (tính bẩn) cho một lớp và năm học dựa trên điểm tổng kết học tập của học kỳ được chọn.
+    /// Quy tắc mặc định: GPA &lt; 7.0 -&gt; 71đ (Khá); GPA &gt;= 7.0 -&gt; 73đ (Khá).
+    /// </summary>
+    public static AutoEstimateConductResult AutoEstimateConductScoresForClass(
+        CohortWorkspace workspace,
+        SchoolClass sc,
+        string rawAcademicYear,
+        int semesterNumber,
+        bool overwriteExisting = true,
+        double threshold = 7.0,
+        double scoreBelowThreshold = 71.0,
+        double scoreAtOrAboveThreshold = 73.0)
+    {
+        var year = NormalizeAcademicYear(rawAcademicYear);
+        var semName = SemesterCatalog.All.FirstOrDefault(x => x.Number == semesterNumber)?.CanonicalName
+            ?? $"Học kỳ {semesterNumber}";
+        if (string.IsNullOrWhiteSpace(year))
+        {
+            return new AutoEstimateConductResult(
+                0, 0, 0, 0, string.Empty, semName,
+                "Năm học rèn luyện không hợp lệ (định dạng YYYY-YYYY, ví dụ 2025-2026).");
+        }
+
+        if (!workspace.ConductAcademicYears.Any(y => y.Equals(year, StringComparison.OrdinalIgnoreCase)))
+        {
+            workspace.ConductAcademicYears.Add(year);
+            workspace.ConductAcademicYears.Sort(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var synthesis = GradeCalculator.BuildSemesterSynthesis(sc, semName);
+        var countedSubjectIds = synthesis.Subjects
+            .Where(s => !s.ExcludeFromSummary)
+            .Select(s => s.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var recordLookup = new Dictionary<string, ConductRecord>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rec in workspace.ConductRecords)
+        {
+            var key = BuildRecordKey(rec.StudentCode, rec.AcademicYear);
+            if (!recordLookup.ContainsKey(key))
+                recordLookup[key] = rec;
+        }
+
+        int created = 0;
+        int updated = 0;
+        int skippedNoGpa = 0;
+        int skippedExisting = 0;
+
+        foreach (var row in synthesis.Rows.Where(r => !r.IsFlaggedDroppedInSemester))
+        {
+            bool hasCountedGrade = row.SubjectGrades.Any(kv =>
+                countedSubjectIds.Contains(kv.Key) && kv.Value.EffectiveFinalScore.HasValue);
+            if (!row.SemesterGpa.HasValue || !hasCountedGrade)
+            {
+                skippedNoGpa++;
+                continue;
+            }
+
+            double score = row.SemesterGpa.Value < threshold
+                ? scoreBelowThreshold
+                : scoreAtOrAboveThreshold;
+            string rank = NormalizeConductBucket(null, score) ?? "Khá";
+            var key = BuildRecordKey(row.Student.StudentCode, year);
+
+            if (recordLookup.TryGetValue(key, out var existing))
+            {
+                if (!overwriteExisting && existing.Score.HasValue)
+                {
+                    skippedExisting++;
+                    continue;
+                }
+
+                existing.ClassId = sc.Id;
+                existing.ClassName = sc.Name;
+                existing.FirstName = row.Student.FirstName;
+                existing.LastName = row.Student.LastName;
+                existing.BirthDate = row.Student.BirthDate;
+                existing.Gender = row.Student.Gender;
+                existing.Score = score;
+                existing.Classification = rank;
+                updated++;
+            }
+            else
+            {
+                var rec = new ConductRecord
+                {
+                    StudentCode = row.Student.StudentCode,
+                    ClassId = sc.Id,
+                    ClassName = sc.Name,
+                    FirstName = row.Student.FirstName,
+                    LastName = row.Student.LastName,
+                    BirthDate = row.Student.BirthDate,
+                    Gender = row.Student.Gender,
+                    AcademicYear = year,
+                    Score = score,
+                    Classification = rank
+                };
+                workspace.ConductRecords.Add(rec);
+                recordLookup[key] = rec;
+                created++;
+            }
+        }
+
+        var parts = new List<string>
+        {
+            $"Đã tính điểm rèn luyện năm {year} cho lớp '{sc.Name}' theo {semName}: thêm mới {created}, cập nhật {updated}."
+        };
+        if (skippedNoGpa > 0)
+            parts.Add($"Bỏ qua {skippedNoGpa} HV chưa có điểm tổng kết học tập.");
+        if (skippedExisting > 0)
+            parts.Add($"Giữ nguyên {skippedExisting} HV đã có điểm rèn luyện.");
+
+        return new AutoEstimateConductResult(
+            created,
+            updated,
+            skippedNoGpa,
+            skippedExisting,
+            year,
+            semName,
+            string.Join(" ", parts));
     }
 
     // =========================================================================

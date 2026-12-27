@@ -2653,6 +2653,62 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public void AutoEstimateConductScores_Assigns71BelowSevenAnd73AtOrAboveSeven_AndRespectsOverwriteFlag()
+    {
+        var workspace = new CohortWorkspace();
+        var cls = new SchoolClass
+        {
+            Name = "TC Điện K28",
+            AcademicYears = "2024 - 2026"
+        };
+        cls.Students.Add(new StudentProfile { StudentCode = "SV1", FirstName = "Nguyễn", LastName = "Một" });
+        cls.Students.Add(new StudentProfile { StudentCode = "SV2", FirstName = "Trần", LastName = "Hai" });
+        cls.Students.Add(new StudentProfile { StudentCode = "SV3", FirstName = "Lê", LastName = "Ba" });
+        cls.Students.Add(new StudentProfile { StudentCode = "SV4", FirstName = "Phạm", LastName = "Bốn" });
+
+        var subject = new SubjectModule
+        {
+            Name = "An toàn điện",
+            Semester = "Học kỳ 1 (Năm thứ 1)",
+            Credits = 3
+        };
+        subject.Grades.Add(new StudentSubjectGrade { StudentCode = "SV1", Summary1 = 6.5 });
+        subject.Grades.Add(new StudentSubjectGrade { StudentCode = "SV2", Summary1 = 7.8 });
+        subject.Grades.Add(new StudentSubjectGrade { StudentCode = "SV3", Summary1 = 7.0 });
+        cls.Subjects.Add(subject);
+        workspace.Classes.Add(cls);
+
+        var res1 = ConductAndDepartmentService.AutoEstimateConductScoresForClass(
+            workspace, cls, "2024-2025", 1, overwriteExisting: true);
+        Assert.Equal(3, res1.CreatedCount);
+        Assert.Equal(0, res1.UpdatedCount);
+        Assert.Equal(1, res1.SkippedNoGpaCount);
+
+        var sv1 = workspace.ConductRecords.Single(r => r.StudentCode == "SV1");
+        var sv2 = workspace.ConductRecords.Single(r => r.StudentCode == "SV2");
+        var sv3 = workspace.ConductRecords.Single(r => r.StudentCode == "SV3");
+        Assert.Equal(71, sv1.Score);
+        Assert.Equal("Khá", sv1.Classification);
+        Assert.Equal(73, sv2.Score);
+        Assert.Equal("Khá", sv2.Classification);
+        Assert.Equal(73, sv3.Score);
+        Assert.Equal("Khá", sv3.Classification);
+
+        // Giữ nguyên khi overwriteExisting = false
+        sv1.Score = 85;
+        var res2 = ConductAndDepartmentService.AutoEstimateConductScoresForClass(
+            workspace, cls, "2024-2025", 1, overwriteExisting: false);
+        Assert.Equal(3, res2.SkippedExistingCount);
+        Assert.Equal(85, sv1.Score);
+
+        // Ghi đè khi overwriteExisting = true
+        var res3 = ConductAndDepartmentService.AutoEstimateConductScoresForClass(
+            workspace, cls, "2024-2025", 1, overwriteExisting: true);
+        Assert.Equal(3, res3.UpdatedCount);
+        Assert.Equal(71, sv1.Score);
+    }
+
+    [Fact]
     public void ExamPaperSchedules_PersistAcrossAppRestart_AndPreserveNewestFirstOrder()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_examsched_{Guid.NewGuid():N}");

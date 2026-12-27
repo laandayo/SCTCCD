@@ -63,6 +63,13 @@
                         ToolTip="Tạo nhanh dòng rèn luyện trống cho các HV của lớp hiện tại trong năm học đang chọn"
                         Click="OnCreateBlankRowsClick" />
 
+                <Button x:Name="AutoEstimateBtn"
+                        Content="⚡ Tính điểm tự động"
+                        Padding="9,5"
+                        Margin="0,0,6,6"
+                        ToolTip="Tính nhanh điểm rèn luyện (tính bẩn) cho lớp &amp; năm học đang chọn dựa theo điểm tổng kết kỳ: &lt; 7 → 71đ, ≥ 7 → 73đ"
+                        Click="OnAutoEstimateConductClick" />
+
                 <Button Content="📊 Xuất/In KQ Học Tập &amp; RL"
                         Style="{StaticResource SecondaryButtonStyle}"
                         Padding="10,5"

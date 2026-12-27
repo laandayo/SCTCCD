@@ -111,6 +111,7 @@ public partial class ConductListPage : UserControl
         AddYearBtn.IsEnabled = edit;
         NewYearBox.IsReadOnly = !edit;
         CreateBlankRowsBtn.IsEnabled = edit;
+        AutoEstimateBtn.IsEnabled = edit;
         ConductGrid.IsReadOnly = !edit;
     }
 
@@ -251,6 +252,42 @@ public partial class ConductListPage : UserControl
         ReloadFiltersAndRows();
         SelectComboByTag(YearFilterCombo, selectedYear);
         _shell.StatusText = $"Đã tạo {created} dòng rèn luyện trống cho lớp '{_shell.SelectedClass.Name}' năm {selectedYear}. Bạn có thể sửa tay trực tiếp trên bảng.";
+    }
+
+    private void OnAutoEstimateConductClick(object sender, RoutedEventArgs e)
+    {
+        if (!_shell.GuardEditMode("tính điểm rèn luyện tự động")) return;
+
+        var selectedClassTag = (ClassFilterCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        var initialClass = !string.IsNullOrWhiteSpace(selectedClassTag)
+            ? _shell.Workspace.Classes.FirstOrDefault(c => c.Name.Equals(selectedClassTag, StringComparison.OrdinalIgnoreCase))
+            : null;
+        initialClass ??= _shell.SelectedClass ?? _shell.Workspace.Classes.FirstOrDefault();
+
+        if (initialClass is null)
+        {
+            MessageBox.Show("Chưa có lớp học nào trong cơ sở dữ liệu.", "Thiếu lớp học", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var initialYear = (YearFilterCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        if (string.IsNullOrWhiteSpace(initialYear))
+            initialYear = ConductAndDepartmentService.NormalizeAcademicYear(NewYearBox.Text);
+
+        var dlg = new AutoEstimateConductDialog(_shell.Workspace, initialClass, initialYear)
+        {
+            Owner = Window.GetWindow(this)
+        };
+
+        if (dlg.ShowDialog() == true && dlg.Result is not null)
+        {
+            _shell.SaveConductRecords();
+            ReloadFiltersAndRows();
+            SelectComboByTag(YearFilterCombo, dlg.Result.AcademicYear);
+            SelectComboByTag(ClassFilterCombo, dlg.SelectedClassName);
+            _shell.StatusText = dlg.Result.Message;
+            MessageBox.Show(dlg.Result.Message, "Tính điểm rèn luyện tự động", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
     }
 
     private void OnImportConductClick(object sender, RoutedEventArgs e)
