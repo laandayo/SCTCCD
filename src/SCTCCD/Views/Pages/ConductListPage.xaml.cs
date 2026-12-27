@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
@@ -9,7 +11,7 @@ using SCTCCD.Views.Dialogs;
 
 namespace SCTCCD.Views.Pages;
 
-public sealed class ConductGridRow
+public sealed class ConductGridRow : INotifyPropertyChanged
 {
     public int Index { get; init; }
     public ConductRecord Raw { get; init; } = new();
@@ -60,13 +62,20 @@ public sealed class ConductGridRow
             var s = value?.Trim().Replace(',', '.');
             if (string.IsNullOrWhiteSpace(s)) Raw.Score = null;
             else if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var d)) Raw.Score = Math.Round(d, 2);
+            Raw.Classification = ConductAndDepartmentService.ClassifyConductScore(Raw.Score);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Classification));
         }
     }
 
     public string Classification
     {
         get => Raw.Classification;
-        set => Raw.Classification = value?.Trim() ?? string.Empty;
+        set
+        {
+            Raw.Classification = value?.Trim() ?? string.Empty;
+            OnPropertyChanged();
+        }
     }
 
     public string OverallScoreDisplay
@@ -77,14 +86,25 @@ public sealed class ConductGridRow
             var s = value?.Trim().Replace(',', '.');
             if (string.IsNullOrWhiteSpace(s)) Raw.OverallScore = null;
             else if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var d)) Raw.OverallScore = Math.Round(d, 2);
+            Raw.OverallClassification = ConductAndDepartmentService.ClassifyConductScore(Raw.OverallScore);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(OverallClassification));
         }
     }
 
     public string OverallClassification
     {
         get => Raw.OverallClassification;
-        set => Raw.OverallClassification = value?.Trim() ?? string.Empty;
+        set
+        {
+            Raw.OverallClassification = value?.Trim() ?? string.Empty;
+            OnPropertyChanged();
+        }
     }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? prop = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(prop));
 }
 
 public partial class ConductListPage : UserControl

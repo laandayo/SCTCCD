@@ -69,7 +69,9 @@ public sealed class EditableConductPreviewItem : INotifyPropertyChanged
             var s = value?.Trim().Replace(',', '.');
             if (string.IsNullOrWhiteSpace(s)) Raw.Score = null;
             else if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var d)) Raw.Score = Math.Round(d, 2);
+            Raw.Classification = ConductAndDepartmentService.ClassifyConductScore(Raw.Score);
             OnPropertyChanged();
+            OnPropertyChanged(nameof(Classification));
         }
     }
 

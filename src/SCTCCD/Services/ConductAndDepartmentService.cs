@@ -137,6 +137,18 @@ public static class ConductAndDepartmentService
         return null;
     }
 
+    public static string ClassifyConductScore(double? score)
+    {
+        if (!score.HasValue) return string.Empty;
+        double v = score.Value;
+        if (v >= 90) return "Xuất sắc";
+        if (v >= 80) return "Tốt";
+        if (v >= 65) return "Khá";
+        if (v >= 50) return "Trung bình";
+        if (v >= 35) return "Yếu";
+        return "Kém";
+    }
+
     public static string? NormalizeAcademicBucket(string? rawRank)
     {
         var s = rawRank?.Trim().ToLowerInvariant() ?? string.Empty;
