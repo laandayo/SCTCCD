@@ -266,7 +266,23 @@ public partial class ConductListPage : UserControl
 
         try
         {
-            var previewRows = ConductAndDepartmentService.ParseConductFilesForPreview(_shell.Workspace, dlg.FileNames);
+            var excelSheets = ConductAndDepartmentService.GetExcelSheetsForFiles(dlg.FileNames);
+            bool hasMultiSheet = excelSheets
+                .GroupBy(s => s.FilePath, StringComparer.OrdinalIgnoreCase)
+                .Any(g => g.Count() > 1);
+
+            Dictionary<string, HashSet<string>>? selectedSheetsByFile = null;
+            if (hasMultiSheet)
+            {
+                var sheetDlg = new ExcelSheetPickerDialog(excelSheets)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                if (sheetDlg.ShowDialog() != true) return;
+                selectedSheetsByFile = sheetDlg.SelectedSheetsByFile;
+            }
+
+            var previewRows = ConductAndDepartmentService.ParseConductFilesForPreview(_shell.Workspace, dlg.FileNames, selectedSheetsByFile);
             if (previewRows.Count == 0)
             {
                 MessageBox.Show(

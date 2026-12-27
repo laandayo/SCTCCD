@@ -2577,6 +2577,82 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public void ConductImportPreview_ListsExcelSheets_AndRespectsSelectedSheetsFilter()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sctccd_conduct_sheets_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            using (var wb = new XLWorkbook())
+            {
+                var ws1 = wb.Worksheets.Add("Kỳ 1");
+                ws1.Cell(1, 1).Value = "SINH VIÊN";
+                ws1.Cell(1, 7).Value = "2024-2025";
+                ws1.Cell(2, 1).Value = "STT";
+                ws1.Cell(2, 2).Value = "Mã SV";
+                ws1.Cell(2, 3).Value = "Họ đệm";
+                ws1.Cell(2, 4).Value = "Tên";
+                ws1.Cell(2, 5).Value = "Ngày sinh";
+                ws1.Cell(2, 6).Value = "Giới tính";
+                ws1.Cell(2, 7).Value = "Điểm";
+                ws1.Cell(2, 8).Value = "Loại";
+                ws1.Cell(3, 1).Value = 1;
+                ws1.Cell(3, 2).Value = "SV001";
+                ws1.Cell(3, 3).Value = "Nguyễn Văn";
+                ws1.Cell(3, 4).Value = "Một";
+                ws1.Cell(3, 5).Value = "01/01/2008";
+                ws1.Cell(3, 6).Value = "Nam";
+                ws1.Cell(3, 7).Value = 75;
+                ws1.Cell(3, 8).Value = "Khá";
+
+                var ws2 = wb.Worksheets.Add("Kỳ 2");
+                ws2.Cell(1, 1).Value = "SINH VIÊN";
+                ws2.Cell(1, 7).Value = "2025-2026";
+                ws2.Cell(2, 1).Value = "STT";
+                ws2.Cell(2, 2).Value = "Mã SV";
+                ws2.Cell(2, 3).Value = "Họ đệm";
+                ws2.Cell(2, 4).Value = "Tên";
+                ws2.Cell(2, 5).Value = "Ngày sinh";
+                ws2.Cell(2, 6).Value = "Giới tính";
+                ws2.Cell(2, 7).Value = "Điểm";
+                ws2.Cell(2, 8).Value = "Loại";
+                ws2.Cell(3, 1).Value = 1;
+                ws2.Cell(3, 2).Value = "SV002";
+                ws2.Cell(3, 3).Value = "Trần Thị";
+                ws2.Cell(3, 4).Value = "Hai";
+                ws2.Cell(3, 5).Value = "02/02/2008";
+                ws2.Cell(3, 6).Value = "Nữ";
+                ws2.Cell(3, 7).Value = 88;
+                ws2.Cell(3, 8).Value = "Tốt";
+
+                wb.SaveAs(tempFile);
+            }
+
+            var sheets = ConductAndDepartmentService.GetExcelSheetsForFiles([tempFile]);
+            Assert.Equal(2, sheets.Count);
+            Assert.Equal("Kỳ 1", sheets[0].SheetName);
+            Assert.Equal("Kỳ 2", sheets[1].SheetName);
+            Assert.True(sheets[0].UsedRowCount > 0);
+            Assert.True(sheets[1].UsedRowCount > 0);
+
+            var workspace = new CohortWorkspace();
+            var filter = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                [tempFile] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "kỳ 2" }
+            };
+
+            var rows = ConductAndDepartmentService.ParseConductFilesForPreview(workspace, [tempFile], filter);
+            Assert.Single(rows);
+            Assert.Equal("SV002", rows[0].StudentCode);
+            Assert.Equal("Kỳ 2", rows[0].SourceSheet);
+            Assert.Equal(88, rows[0].Score);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
     public void ExamPaperSchedules_PersistAcrossAppRestart_AndPreserveNewestFirstOrder()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_examsched_{Guid.NewGuid():N}");

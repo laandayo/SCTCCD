@@ -1,0 +1,78 @@
+<Window x:Class="SCTCCD.Views.Dialogs.ExcelSheetPickerDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Chọn Sheet Excel Cần Import"
+        Icon="pack://application:,,,/Assets/icon.ico"
+        Width="680"
+        Height="480"
+        MinWidth="520"
+        MinHeight="380"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="📑 Chọn Sheet Excel Cần Import" FontSize="16" FontWeight="Bold" />
+            <TextBlock Text="File Excel có nhiều Sheet — hãy tích chọn các Sheet cần import điểm rèn luyện."
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Margin="0,3,0,0" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12,8,12,4" Margin="0,0,0,10">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="☑️ Chọn tất cả" Padding="10,4" Margin="0,0,8,6" Click="OnSelectAllClick" />
+                <Button Content="⬜ Bỏ chọn hết" Padding="10,4" Margin="0,0,8,6" Click="OnUnselectAllClick" />
+            </WrapPanel>
+        </Border>
+
+        <DataGrid x:Name="SheetGrid"
+                  Grid.Row="2"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  SelectionUnit="FullRow"
+                  Margin="0,0,0,12">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="Chọn" Width="56">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Style="{StaticResource GridCheckBoxStyle}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Tên Sheet" Binding="{Binding SheetName}" Width="1.2*" IsReadOnly="True" />
+                <DataGridTextColumn Header="Số dòng dữ liệu" Binding="{Binding RowHint}" Width="110" IsReadOnly="True" />
+                <DataGridTextColumn Header="Tệp Excel" Binding="{Binding FileName}" Width="1.3*" IsReadOnly="True" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="SummaryText"
+                       VerticalAlignment="Center"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="✔️ Tiếp tục xem trước"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Padding="14,7"
+                        Margin="0,0,8,0"
+                        Click="OnConfirmClick" />
+                <Button Content="Hủy" Padding="14,7" Click="OnCancelClick" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

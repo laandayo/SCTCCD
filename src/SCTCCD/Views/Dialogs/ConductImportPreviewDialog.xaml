@@ -71,6 +71,7 @@
                 <DataGridTextColumn Header="Điểm RL" Binding="{Binding ScoreText, UpdateSourceTrigger=LostFocus}" Width="70" />
                 <DataGridTextColumn Header="Loại RL" Binding="{Binding Classification, UpdateSourceTrigger=PropertyChanged}" Width="92" />
                 <DataGridTextColumn Header="Trạng thái" Binding="{Binding MatchStatus}" Width="135" IsReadOnly="True" />
+                <DataGridTextColumn Header="Sheet" Binding="{Binding SourceSheet}" Width="110" IsReadOnly="True" />
                 <DataGridTextColumn Header="Tệp nguồn" Binding="{Binding SourceFile}" Width="145" IsReadOnly="True" />
             </DataGrid.Columns>
         </DataGrid>

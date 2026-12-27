@@ -80,6 +80,7 @@ public sealed class EditableConductPreviewItem : INotifyPropertyChanged
     }
 
     public string MatchStatus => Raw.MatchStatus;
+    public string SourceSheet => Raw.SourceSheet;
     public string SourceFile => Raw.SourceFile;
 
     public void RefreshAll() => OnPropertyChanged(string.Empty);

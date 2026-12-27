@@ -15,6 +15,13 @@ public sealed record ConductImportResult(
     int MatchedClassesCount,
     string Message);
 
+public sealed record ExcelSheetInfo(
+    string FilePath,
+    string FileName,
+    string SheetName,
+    int UsedRowCount,
+    bool IsSelectedByDefault);
+
 public sealed class ConductImportPreviewRow
 {
     public bool IsSelected { get; set; } = true;
@@ -30,6 +37,7 @@ public sealed class ConductImportPreviewRow
     public string Classification { get; set; } = string.Empty;
     public double? OverallScore { get; set; }
     public string OverallClassification { get; set; } = string.Empty;
+    public string SourceSheet { get; set; } = string.Empty;
     public string SourceFile { get; set; } = string.Empty;
     public string MatchStatus { get; set; } = string.Empty;
 
@@ -133,11 +141,35 @@ public static class ConductAndDepartmentService
     }
 
     /// <summary>
+    /// Liệt kê toàn bộ worksheet của các file Excel (.xlsx/.xlsm) để người dùng chọn sheet cụ thể trước khi import.
+    /// </summary>
+    public static List<ExcelSheetInfo> GetExcelSheetsForFiles(IReadOnlyList<string> filePaths)
+    {
+        var sheets = new List<ExcelSheetInfo>();
+        foreach (var path in filePaths)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) continue;
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            if (ext is not (".xlsx" or ".xlsm")) continue;
+
+            var fileName = Path.GetFileName(path);
+            using var wb = new XLWorkbook(path);
+            foreach (var ws in wb.Worksheets)
+            {
+                int rows = ws.RangeUsed()?.RowCount() ?? 0;
+                sheets.Add(new ExcelSheetInfo(path, fileName, ws.Name, rows, rows > 0));
+            }
+        }
+        return sheets;
+    }
+
+    /// <summary>
     /// Đọc nhiều file Excel (.xlsx) hoặc Word (.docx) rèn luyện thành danh sách Preview để người dùng kiểm tra &amp; sửa tay trước khi lưu vào Database.
     /// </summary>
     public static List<ConductImportPreviewRow> ParseConductFilesForPreview(
         CohortWorkspace workspace,
-        IReadOnlyList<string> filePaths)
+        IReadOnlyList<string> filePaths,
+        IReadOnlyDictionary<string, HashSet<string>>? selectedSheetsByFile = null)
     {
         var previewRows = new List<ConductImportPreviewRow>();
         foreach (var path in filePaths)
@@ -145,9 +177,28 @@ public static class ConductAndDepartmentService
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) continue;
             var ext = Path.GetExtension(path).ToLowerInvariant();
             if (ext == ".docx")
+            {
                 previewRows.AddRange(ParseConductWordDocx(workspace, path));
+            }
             else if (ext is ".xlsx" or ".xlsm")
-                previewRows.AddRange(ParseConductExcelForPreview(workspace, path));
+            {
+                HashSet<string>? allowedSheets = null;
+                if (selectedSheetsByFile is not null)
+                {
+                    if (!selectedSheetsByFile.TryGetValue(path, out allowedSheets))
+                    {
+                        foreach (var kv in selectedSheetsByFile)
+                        {
+                            if (string.Equals(kv.Key, path, StringComparison.OrdinalIgnoreCase))
+                            {
+                                allowedSheets = kv.Value;
+                                break;
+                            }
+                        }
+                    }
+                }
+                previewRows.AddRange(ParseConductExcelForPreview(workspace, path, allowedSheets));
+            }
         }
         return previewRows;
     }
@@ -311,7 +362,10 @@ public static class ConductAndDepartmentService
     // =========================================================================
     // PARSER EXCEL (.xlsx): hỗ trợ cả bảng tổng hợp nhiều năm VÀ mẫu Ảnh 2
     // =========================================================================
-    private static List<ConductImportPreviewRow> ParseConductExcelForPreview(CohortWorkspace workspace, string filePath)
+    private static List<ConductImportPreviewRow> ParseConductExcelForPreview(
+        CohortWorkspace workspace,
+        string filePath,
+        HashSet<string>? allowedSheets = null)
     {
         var results = new List<ConductImportPreviewRow>();
         var fileName = Path.GetFileName(filePath);
@@ -320,6 +374,8 @@ public static class ConductAndDepartmentService
         using var wb = new XLWorkbook(filePath);
         foreach (var ws in wb.Worksheets)
         {
+            if (allowedSheets is not null && !allowedSheets.Contains(ws.Name)) continue;
+
             var rangeUsed = ws.RangeUsed();
             if (rangeUsed is null) continue;
 
@@ -331,12 +387,14 @@ public static class ConductAndDepartmentService
             var multiYearRows = TryParseMultiYearExcelSheet(ws, firstRow, lastRow, lastCol, fileName, studentToClass);
             if (multiYearRows.Count > 0)
             {
+                foreach (var r in multiYearRows) r.SourceSheet = ws.Name;
                 results.AddRange(multiYearRows);
                 continue;
             }
 
             // 2. Thử định dạng "BẢNG ĐÁNH GIÁ XẾP LOẠI RÈN LUYỆN NĂM HỌC" (Ảnh 2)
             var evalRows = TryParseEvaluationExcelSheet(ws, firstRow, lastRow, lastCol, fileName, workspace);
+            foreach (var r in evalRows) r.SourceSheet = ws.Name;
             results.AddRange(evalRows);
         }
 
@@ -735,6 +793,7 @@ public static class ConductAndDepartmentService
                     Classification = chosenRank,
                     ClassId = preferredClass?.Id ?? string.Empty,
                     ClassName = preferredClass?.Name ?? detectedClassHint,
+                    SourceSheet = "Word",
                     SourceFile = fileName,
                     MatchStatus = "⚠️ Chưa khớp Mã SV"
                 };
