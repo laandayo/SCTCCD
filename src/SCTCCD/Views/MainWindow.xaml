@@ -244,6 +244,12 @@
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,6,0" />
+                            <TextBox x:Name="GlobalClassSearchBox"
+                                     Width="135"
+                                     Margin="0,0,6,0"
+                                     ToolTip="Gõ tên hoặc mã lớp để lọc nhanh danh sách lớp (nhấn ↓ để mở dropdown, Esc để xóa)"
+                                     TextChanged="OnGlobalClassSearchChanged"
+                                     PreviewKeyDown="OnGlobalClassSearchKeyDown" />
                             <ComboBox x:Name="GlobalClassCombo"
                                       MinWidth="190"
                                       MaxWidth="265"

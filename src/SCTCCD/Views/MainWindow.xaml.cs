@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -197,6 +199,17 @@ public partial class MainWindow : Window
         }
 
         var filtered = CohortCatalogHelper.FilterClassesByCohort(_shell.Workspace.Classes, _selectedCohortFilter);
+        var searchRaw = GlobalClassSearchBox?.Text?.Trim();
+        if (!string.IsNullOrWhiteSpace(searchRaw))
+        {
+            var kw = NormalizeSearchText(searchRaw);
+            filtered = filtered
+                .Where(c =>
+                    NormalizeSearchText(c.Name).Contains(kw) ||
+                    NormalizeSearchText(c.ClassCode).Contains(kw) ||
+                    NormalizeSearchText(c.CohortLabel).Contains(kw))
+                .ToList();
+        }
         GlobalClassCombo.ItemsSource = null;
         GlobalClassCombo.ItemsSource = filtered;
 
@@ -218,6 +231,41 @@ public partial class MainWindow : Window
         }
 
         _suppressClassCombo = false;
+    }
+
+    private static string NormalizeSearchText(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var formD = raw.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(formD.Length);
+        foreach (var ch in formD)
+        {
+            var cat = CharUnicodeInfo.GetUnicodeCategory(ch);
+            if (cat == UnicodeCategory.NonSpacingMark) continue;
+            sb.Append(ch == 'đ' ? 'd' : ch);
+        }
+        return sb.ToString().Normalize(NormalizationForm.FormC);
+    }
+
+    private void OnGlobalClassSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (GlobalClassCombo is null) return;
+        RefreshGlobalClassCombo();
+    }
+
+    private void OnGlobalClassSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            GlobalClassSearchBox.Clear();
+            e.Handled = true;
+        }
+        else if (e.Key is Key.Down or Key.Enter)
+        {
+            GlobalClassCombo.Focus();
+            GlobalClassCombo.IsDropDownOpen = true;
+            e.Handled = true;
+        }
     }
 
     private void OnGlobalClassSelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -298,6 +298,7 @@
                 <DataGridTextColumn Header="Mã SV" Binding="{Binding StudentCode}" Width="106" IsReadOnly="True" />
                 <DataGridTextColumn Header="Họ đệm" Binding="{Binding FirstName}" Width="132" IsReadOnly="True" />
                 <DataGridTextColumn Header="Tên" Binding="{Binding LastName}" Width="68" IsReadOnly="True" />
+                <DataGridTextColumn Header="Ngày sinh" Binding="{Binding BirthDate}" Width="92" IsReadOnly="True" />
 
                 <!-- Phòng thi (ẩn/hiện linh hoạt) -->
                 <DataGridTextColumn x:Name="ColSbd" Header="SBD" Binding="{Binding ExamNumber, UpdateSourceTrigger=LostFocus}" Width="50" Visibility="Collapsed" />

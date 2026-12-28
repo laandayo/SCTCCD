@@ -2709,6 +2709,110 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public void SwapOrMoveConductAcademicYear_MovesWhenTargetEmpty_AndSwapsWhenBothHaveScores()
+    {
+        var workspace = new CohortWorkspace();
+        var cls = new SchoolClass { Name = "TC Điện K28", AcademicYears = "2024 - 2026" };
+        cls.Students.Add(new StudentProfile { StudentCode = "SV01", FirstName = "Nguyễn", LastName = "An" });
+        workspace.Classes.Add(cls);
+
+        workspace.ConductRecords.Add(new ConductRecord
+        {
+            StudentCode = "SV01",
+            ClassId = cls.Id,
+            ClassName = cls.Name,
+            AcademicYear = "2025-2026",
+            Score = 82,
+            Classification = "Tốt"
+        });
+        workspace.ConductRecords.Add(new ConductRecord
+        {
+            StudentCode = "SV01",
+            ClassId = cls.Id,
+            ClassName = cls.Name,
+            AcademicYear = "2026-2027"
+        });
+
+        // Move 2025-2026 -> 2026-2027 (vì 2026-2027 trống)
+        var moveRes = ConductAndDepartmentService.SwapOrMoveConductAcademicYear(workspace, cls, "2025-2026", "2026-2027");
+        Assert.False(moveRes.WasSwapped);
+        Assert.Equal(1, moveRes.AffectedCount);
+        var moved = Assert.Single(workspace.ConductRecords);
+        Assert.Equal("2026-2027", moved.AcademicYear);
+        Assert.Equal(82, moved.Score);
+
+        // Thêm điểm khác ở 2025-2026 rồi hoán đổi
+        workspace.ConductRecords.Add(new ConductRecord
+        {
+            StudentCode = "SV01",
+            ClassId = cls.Id,
+            ClassName = cls.Name,
+            AcademicYear = "2025-2026",
+            Score = 71,
+            Classification = "Khá"
+        });
+
+        var swapRes = ConductAndDepartmentService.SwapOrMoveConductAcademicYear(workspace, cls, "2025-2026", "2026-2027");
+        Assert.True(swapRes.WasSwapped);
+        Assert.Equal(2, swapRes.AffectedCount);
+        Assert.Equal(82, workspace.ConductRecords.Single(r => r.AcademicYear == "2025-2026").Score);
+        Assert.Equal(71, workspace.ConductRecords.Single(r => r.AcademicYear == "2026-2027").Score);
+    }
+
+    [Fact]
+    public void ConductImportPreview_SmartKeywordParser_PrioritizesAnnualTotalAndMatchesByNameAndDob()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sctccd_smart_conduct_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            using (var wb = new XLWorkbook())
+            {
+                var ws = wb.Worksheets.Add("RL");
+                ws.Cell(1, 1).Value = "DANH SÁCH RÈN LUYỆN NĂM HỌC 2025 - 2026";
+                ws.Cell(3, 1).Value = "Họ tên";
+                ws.Cell(3, 2).Value = "Ngày sinh";
+                ws.Cell(3, 3).Value = "Điểm HK1";
+                ws.Cell(3, 4).Value = "Điểm Tổng kết năm";
+                ws.Cell(3, 5).Value = "Xếp loại";
+
+                // Không có cột STT, không có dấu tiếng Việt, ngày sinh dạng đảo mm/dd/yyyy
+                ws.Cell(4, 1).Value = "Nguyen Van Binh";
+                ws.Cell(4, 2).Value = "10/15/2008";
+                ws.Cell(4, 3).Value = 70;
+                ws.Cell(4, 4).Value = 84;
+                ws.Cell(4, 5).Value = "Tốt";
+                ws.Cell(5, 1).Value = "Tổng cộng";
+
+                wb.SaveAs(tempFile);
+            }
+
+            var workspace = new CohortWorkspace();
+            var cls = new SchoolClass { Name = "TC Tin hoc A K28", AcademicYears = "2024 - 2026" };
+            cls.Students.Add(new StudentProfile
+            {
+                StudentCode = "SV_BINH_01",
+                FirstName = "Nguyễn Văn",
+                LastName = "Bình",
+                BirthDate = "15/10/2008",
+                Gender = "Nam"
+            });
+            workspace.Classes.Add(cls);
+
+            var rows = ConductAndDepartmentService.ParseConductFilesForPreview(workspace, [tempFile], null, cls);
+            var row = Assert.Single(rows);
+            Assert.Equal("SV_BINH_01", row.StudentCode);
+            Assert.Equal(cls.Id, row.ClassId);
+            Assert.Equal(84, row.Score);
+            Assert.Equal("Tốt", row.Classification);
+            Assert.StartsWith("✅", row.MatchStatus);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
     public void ExamPaperSchedules_PersistAcrossAppRestart_AndPreserveNewestFirstOrder()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_examsched_{Guid.NewGuid():N}");

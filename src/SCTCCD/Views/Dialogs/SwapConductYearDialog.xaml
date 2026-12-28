@@ -1,0 +1,83 @@
+<Window x:Class="SCTCCD.Views.Dialogs.SwapConductYearDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Chuyển / Hoán Đổi Năm Học Rèn Luyện"
+        Icon="pack://application:,,,/Assets/icon.ico"
+        Width="520"
+        Height="340"
+        MinWidth="460"
+        MinHeight="300"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="🔄 Chuyển / Hoán Đổi Năm Học Rèn Luyện" FontSize="16" FontWeight="Bold" />
+            <TextBlock x:Name="ClassNameHeaderText"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource AccentBrush}"
+                       Margin="0,3,0,0" />
+            <TextBlock Text="Nếu một năm trống dữ liệu, toàn bộ bản ghi sẽ được chuyển sang năm đó. Nếu cả hai năm đều có điểm, dữ liệu hai năm sẽ được hoán đổi cho nhau."
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Margin="0,3,0,0" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" Margin="0,0,0,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="120" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Năm học A:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,10" />
+            <ComboBox x:Name="FromYearCombo"
+                      Grid.Row="0"
+                      Grid.Column="1"
+                      IsEditable="True"
+                      Margin="0,0,0,10"
+                      ToolTip="VD: 2025-2026"
+                      SelectionChanged="OnSelectionChanged" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Năm học B:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <ComboBox x:Name="ToYearCombo"
+                      Grid.Row="1"
+                      Grid.Column="1"
+                      IsEditable="True"
+                      ToolTip="VD: 2026-2027"
+                      SelectionChanged="OnSelectionChanged" />
+        </Grid>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,12">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Xem trước thao tác" FontWeight="SemiBold" Margin="0,0,0,4" />
+                <TextBlock x:Name="PreviewText"
+                           TextWrapping="Wrap"
+                           LineHeight="20"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="🔄 Thực hiện chuyển / đổi năm"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Padding="14,7"
+                    Margin="0,0,8,0"
+                    Click="OnApplyClick" />
+            <Button Content="Hủy" Padding="14,7" Click="OnCancelClick" />
+        </StackPanel>
+    </Grid>
+</Window>

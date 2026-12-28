@@ -99,18 +99,27 @@ public partial class ConductImportPreviewDialog : Window
 
     public ConductImportResult? ImportResult { get; private set; }
 
-    public ConductImportPreviewDialog(CohortWorkspace workspace, List<ConductImportPreviewRow> previewRows)
+    public ConductImportPreviewDialog(
+        CohortWorkspace workspace,
+        List<ConductImportPreviewRow> previewRows,
+        SchoolClass? preferredClass = null)
     {
         InitializeComponent();
         _workspace = workspace;
 
         TargetClassCombo.ItemsSource = workspace.Classes;
+        if (preferredClass is not null)
+            TargetClassCombo.SelectedItem = workspace.Classes.FirstOrDefault(c => c.Id == preferredClass.Id);
+
         if (previewRows.Count > 0)
         {
             ApplyYearBox.Text = previewRows[0].AcademicYear;
-            var preferredId = previewRows.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.ClassId))?.ClassId;
-            if (!string.IsNullOrWhiteSpace(preferredId))
-                TargetClassCombo.SelectedItem = workspace.Classes.FirstOrDefault(c => c.Id == preferredId);
+            if (TargetClassCombo.SelectedItem is null)
+            {
+                var preferredId = previewRows.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.ClassId))?.ClassId;
+                if (!string.IsNullOrWhiteSpace(preferredId))
+                    TargetClassCombo.SelectedItem = workspace.Classes.FirstOrDefault(c => c.Id == preferredId);
+            }
         }
         if (TargetClassCombo.SelectedItem is null && workspace.Classes.Count > 0)
             TargetClassCombo.SelectedIndex = 0;

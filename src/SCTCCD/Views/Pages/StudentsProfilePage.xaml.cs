@@ -37,7 +37,7 @@ public partial class StudentsProfilePage : UserControl
         AcademicYearsBox.IsReadOnly = !edit;
         DecisionNoBox.IsReadOnly = !edit;
         DecisionDateBox.IsReadOnly = !edit;
-        HomeroomBox.IsReadOnly = !edit;
+        HomeroomCombo.IsEnabled = edit;
         DeleteClassBtn.IsEnabled = edit;
         AddStudentBtn.IsEnabled = edit;
         SaveStudentsBtn.IsEnabled = edit;
@@ -69,6 +69,7 @@ public partial class StudentsProfilePage : UserControl
             ClassQuickBadge.Text = "(Chưa chọn lớp)";
             HomeroomQuickBadge.Text = string.Empty;
             CopyHomeroomPhoneBtn.Visibility = Visibility.Collapsed;
+            HomeroomCombo.Items.Clear();
             StudentsGrid.ItemsSource = null;
             _suppressMetaEvents = false;
             return;
@@ -82,19 +83,8 @@ public partial class StudentsProfilePage : UserControl
         DecisionDateBox.Text = sc.DecisionDate;
 
         var matchedTeacher = ConductAndDepartmentService.FindHomeroomTeacherForClass(_shell.Workspace.Teachers, sc);
-        var gvcnName = matchedTeacher?.FullName ?? sc.HomeroomTeacher;
-        HomeroomBox.Text = gvcnName;
-        HomeroomQuickBadge.Text = string.IsNullOrWhiteSpace(gvcnName) ? string.Empty : $"• GVCN: {gvcnName}";
-        if (matchedTeacher is not null && !string.IsNullOrWhiteSpace(matchedTeacher.Phone))
-        {
-            CopyHomeroomPhoneBtn.Content = $"📞 {matchedTeacher.Phone}";
-            CopyHomeroomPhoneBtn.Tag = matchedTeacher.Phone;
-            CopyHomeroomPhoneBtn.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            CopyHomeroomPhoneBtn.Visibility = Visibility.Collapsed;
-        }
+        PopulateHomeroomCombo(sc, matchedTeacher);
+        UpdateHomeroomQuickDisplay(sc, matchedTeacher);
 
         ClassQuickBadge.Text = $"— {sc.Name} ({sc.Students.Count} HS)";
         _suppressMetaEvents = false;
@@ -163,6 +153,7 @@ public partial class StudentsProfilePage : UserControl
 
         if (dep is DataGridRow row && !row.IsSelected)
         {
+            StudentsGrid.SelectedItems.Clear();
             StudentsGrid.SelectedItem = row.Item;
             row.IsSelected = true;
         }
@@ -194,8 +185,77 @@ public partial class StudentsProfilePage : UserControl
         sc.AcademicYears = AcademicYearsBox.Text.Trim();
         sc.DecisionNumber = DecisionNoBox.Text.Trim();
         sc.DecisionDate = DecisionDateBox.Text.Trim();
-        sc.HomeroomTeacher = HomeroomBox.Text.Trim();
         _shell.SaveWorkspace();
+    }
+
+    private void PopulateHomeroomCombo(SchoolClass sc, TeacherProfile? matchedTeacher)
+    {
+        HomeroomCombo.Items.Clear();
+        HomeroomCombo.Items.Add(new ComboBoxItem { Content = "(Chưa phân công)", Tag = string.Empty });
+
+        int selectedIdx = 0;
+        var teachers = _shell.Workspace.Teachers
+            .OrderBy(t => t.FullName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var t in teachers)
+        {
+            var label = string.IsNullOrWhiteSpace(t.Phone) ? t.FullName : $"{t.FullName} — {t.Phone}";
+            HomeroomCombo.Items.Add(new ComboBoxItem { Content = label, Tag = t.Id });
+            if (matchedTeacher is not null && string.Equals(t.Id, matchedTeacher.Id, StringComparison.OrdinalIgnoreCase))
+                selectedIdx = HomeroomCombo.Items.Count - 1;
+        }
+
+        if (matchedTeacher is null && !string.IsNullOrWhiteSpace(sc.HomeroomTeacher))
+        {
+            HomeroomCombo.Items.Add(new ComboBoxItem
+            {
+                Content = sc.HomeroomTeacher,
+                Tag = "LEGACY:" + sc.HomeroomTeacher
+            });
+            selectedIdx = HomeroomCombo.Items.Count - 1;
+        }
+
+        HomeroomCombo.SelectedIndex = selectedIdx;
+    }
+
+    private void UpdateHomeroomQuickDisplay(SchoolClass sc, TeacherProfile? matchedTeacher)
+    {
+        var gvcnName = matchedTeacher?.FullName ?? sc.HomeroomTeacher;
+        HomeroomQuickBadge.Text = string.IsNullOrWhiteSpace(gvcnName) ? string.Empty : $"• GVCN: {gvcnName}";
+        if (matchedTeacher is not null && !string.IsNullOrWhiteSpace(matchedTeacher.Phone))
+        {
+            CopyHomeroomPhoneBtn.Content = $"📞 {matchedTeacher.Phone}";
+            CopyHomeroomPhoneBtn.Tag = matchedTeacher.Phone;
+            CopyHomeroomPhoneBtn.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            CopyHomeroomPhoneBtn.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void OnHomeroomTeacherChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressMetaEvents || _shell.SelectedClass is null) return;
+        if (!_shell.GuardEditMode("đổi giáo viên chủ nhiệm"))
+        {
+            LoadClassData();
+            return;
+        }
+
+        var tag = (HomeroomCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? string.Empty;
+        if (tag.StartsWith("LEGACY:", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var sc = _shell.SelectedClass;
+        ConductAndDepartmentService.AssignHomeroomClassesToTeacher(
+            _shell.Workspace,
+            string.IsNullOrWhiteSpace(tag) ? null : tag,
+            [sc.Id]);
+        _shell.SaveTeachers(triggerClassSync: true);
+
+        var matchedTeacher = ConductAndDepartmentService.FindHomeroomTeacherForClass(_shell.Workspace.Teachers, sc);
+        UpdateHomeroomQuickDisplay(sc, matchedTeacher);
     }
 
     private void OnAddStudentClick(object sender, RoutedEventArgs e)
@@ -295,8 +355,8 @@ public partial class StudentsProfilePage : UserControl
     private List<StudentProfile> GetTargetStudents()
     {
         if (_shell.SelectedClass is null) return [];
-        var checkedList = _shell.SelectedClass.Students.Where(s => s.IsSelected).ToList();
-        if (checkedList.Count > 0) return checkedList;
+        var selectedList = StudentsGrid.SelectedItems.OfType<StudentProfile>().ToList();
+        if (selectedList.Count > 0) return selectedList;
         if (StudentsGrid.SelectedItem is StudentProfile single) return [single];
         return [];
     }

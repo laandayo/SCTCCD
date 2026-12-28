@@ -34,11 +34,6 @@
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,8,6" VerticalAlignment="Center">
-                    <TextBlock Text="Lớp:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <ComboBox x:Name="ClassFilterCombo" Width="185" SelectionChanged="OnFilterChanged" />
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" Margin="0,0,8,6" VerticalAlignment="Center">
                     <TextBlock Text="Loại:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <ComboBox x:Name="RankFilterCombo" Width="112" SelectionChanged="OnFilterChanged">
                         <ComboBoxItem Content="Tất cả" Tag="" IsSelected="True" />
@@ -69,6 +64,13 @@
                         Margin="0,0,6,6"
                         ToolTip="Tính nhanh điểm rèn luyện (tính bẩn) cho lớp &amp; năm học đang chọn dựa theo điểm tổng kết kỳ: &lt; 7 → 71đ, ≥ 7 → 73đ"
                         Click="OnAutoEstimateConductClick" />
+
+                <Button x:Name="SwapYearBtn"
+                        Content="🔄 Đổi / Chuyển năm"
+                        Padding="9,5"
+                        Margin="0,0,6,6"
+                        ToolTip="Chuyển hoặc hoán đổi dữ liệu điểm rèn luyện giữa 2 năm học (VD: 2025-2026 ↔ 2026-2027) của lớp đang chọn"
+                        Click="OnSwapConductYearClick" />
 
                 <Button Content="📊 Xuất/In KQ Học Tập &amp; RL"
                         Style="{StaticResource SecondaryButtonStyle}"

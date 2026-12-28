@@ -132,6 +132,7 @@ public partial class ConductListPage : UserControl
         NewYearBox.IsReadOnly = !edit;
         CreateBlankRowsBtn.IsEnabled = edit;
         AutoEstimateBtn.IsEnabled = edit;
+        SwapYearBtn.IsEnabled = edit;
         ConductGrid.IsReadOnly = !edit;
     }
 
@@ -140,7 +141,6 @@ public partial class ConductListPage : UserControl
         _suppressFilter = true;
 
         var prevYear = (YearFilterCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? string.Empty;
-        var prevClass = (ClassFilterCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? string.Empty;
 
         YearFilterCombo.Items.Clear();
         YearFilterCombo.Items.Add(new ComboBoxItem { Content = "Tất cả năm học", Tag = "" });
@@ -154,19 +154,6 @@ public partial class ConductListPage : UserControl
         foreach (var y in years)
             YearFilterCombo.Items.Add(new ComboBoxItem { Content = y, Tag = y });
         SelectComboByTag(YearFilterCombo, prevYear);
-
-        ClassFilterCombo.Items.Clear();
-        ClassFilterCombo.Items.Add(new ComboBoxItem { Content = "Tất cả các lớp", Tag = "" });
-        var classes = _shell.Workspace.Classes
-            .Select(c => c.Name)
-            .Concat(_shell.Workspace.ConductRecords.Select(r => r.ClassName))
-            .Where(c => !string.IsNullOrWhiteSpace(c))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        foreach (var c in classes)
-            ClassFilterCombo.Items.Add(new ComboBoxItem { Content = c, Tag = c });
-        SelectComboByTag(ClassFilterCombo, prevClass);
 
         _suppressFilter = false;
         ApplyFilter();
@@ -188,16 +175,33 @@ public partial class ConductListPage : UserControl
 
     private void ApplyFilter()
     {
+        var sc = _shell.SelectedClass;
+        if (sc is null)
+        {
+            _filteredRows = [];
+            if (ConductGrid is not null)
+                ConductGrid.ItemsSource = _filteredRows;
+            if (SummaryBadgeText is not null)
+                SummaryBadgeText.Text = "Chưa chọn lớp học";
+            return;
+        }
+
+        var studentCodes = sc.Students
+            .Select(s => s.StudentCode.Trim())
+            .Where(c => !string.IsNullOrEmpty(c))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var classRecords = _shell.Workspace.ConductRecords
+            .Where(r => ConductAndDepartmentService.RecordBelongsToClass(r, sc, studentCodes))
+            .ToList();
+
         var year = (YearFilterCombo?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? string.Empty;
-        var cls = (ClassFilterCombo?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? string.Empty;
         var rankBucket = (RankFilterCombo?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? string.Empty;
         var kw = SearchBox?.Text?.Trim() ?? string.Empty;
 
-        var query = _shell.Workspace.ConductRecords.AsEnumerable();
+        var query = classRecords.AsEnumerable();
         if (!string.IsNullOrWhiteSpace(year))
-            query = query.Where(r => r.AcademicYear.Equals(year, StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(cls))
-            query = query.Where(r => r.ClassName.Equals(cls, StringComparison.OrdinalIgnoreCase));
+            query = query.Where(r => ConductAndDepartmentService.NormalizeAcademicYear(r.AcademicYear).Equals(ConductAndDepartmentService.NormalizeAcademicYear(year), StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(rankBucket))
             query = query.Where(r => string.Equals(ConductAndDepartmentService.NormalizeConductBucket(r.Classification, r.Score), rankBucket, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(kw))
@@ -207,8 +211,8 @@ public partial class ConductListPage : UserControl
 
         int idx = 1;
         _filteredRows = query
-            .OrderBy(r => r.AcademicYear, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.ClassName, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(r => r.StudentCode, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.AcademicYear, StringComparer.OrdinalIgnoreCase)
             .ThenBy(r => r.LastName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(r => r.FirstName, StringComparer.OrdinalIgnoreCase)
             .Select(r => new ConductGridRow { Index = idx++, Raw = r })
@@ -217,7 +221,7 @@ public partial class ConductListPage : UserControl
         if (ConductGrid is not null)
             ConductGrid.ItemsSource = _filteredRows;
         if (SummaryBadgeText is not null)
-            SummaryBadgeText.Text = $"Hiển thị: {_filteredRows.Count}/{_shell.Workspace.ConductRecords.Count} bản ghi";
+            SummaryBadgeText.Text = $"Hiển thị: {_filteredRows.Count}/{classRecords.Count} bản ghi ({sc.Name})";
     }
 
     private void OnFilterChanged(object sender, EventArgs e)
@@ -230,15 +234,6 @@ public partial class ConductListPage : UserControl
     {
         if (!_shell.IsEditMode) return;
         Dispatcher.BeginInvoke(() => _shell.SaveConductRecords());
-    }
-
-    private SchoolClass? ResolveTargetClass()
-    {
-        var selectedClassTag = (ClassFilterCombo?.SelectedItem as ComboBoxItem)?.Tag?.ToString();
-        var match = !string.IsNullOrWhiteSpace(selectedClassTag)
-            ? _shell.Workspace.Classes.FirstOrDefault(c => c.Name.Equals(selectedClassTag, StringComparison.OrdinalIgnoreCase))
-            : null;
-        return match ?? _shell.SelectedClass ?? _shell.Workspace.Classes.FirstOrDefault();
     }
 
     private void OnAddAcademicYearClick(object sender, RoutedEventArgs e)
@@ -254,7 +249,7 @@ public partial class ConductListPage : UserControl
         }
 
         _shell.AddConductAcademicYear(norm);
-        var targetClass = ResolveTargetClass();
+        var targetClass = _shell.SelectedClass;
         int created = 0;
         if (targetClass is not null)
         {
@@ -266,19 +261,16 @@ public partial class ConductListPage : UserControl
         ReloadFiltersAndRows();
         SelectComboByTag(YearFilterCombo, norm);
         if (targetClass is not null)
-        {
-            SelectComboByTag(ClassFilterCombo, targetClass.Name);
             _shell.StatusText = $"Đã tạo năm học {norm} và nạp {created} học viên của lớp '{targetClass.Name}'.";
-        }
     }
 
     private void OnCreateBlankRowsClick(object sender, RoutedEventArgs e)
     {
         if (!_shell.GuardEditMode("tạo dòng nhập tay rèn luyện")) return;
-        var targetClass = ResolveTargetClass();
+        var targetClass = _shell.SelectedClass;
         if (targetClass is null)
         {
-            MessageBox.Show("Vui lòng chọn một lớp ở bộ lọc hoặc thanh trên cùng trước.", "Chưa chọn lớp", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("Vui lòng chọn một lớp ở thanh trên cùng trước.", "Chưa chọn lớp", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -295,7 +287,6 @@ public partial class ConductListPage : UserControl
         _shell.SaveConductRecords();
         ReloadFiltersAndRows();
         SelectComboByTag(YearFilterCombo, selectedYear);
-        SelectComboByTag(ClassFilterCombo, targetClass.Name);
         _shell.StatusText = $"Đã tạo {created} dòng rèn luyện trống cho lớp '{targetClass.Name}' năm {selectedYear}. Bạn có thể sửa tay trực tiếp trên bảng.";
     }
 
@@ -303,7 +294,7 @@ public partial class ConductListPage : UserControl
     {
         if (!_shell.GuardEditMode("tính điểm rèn luyện tự động")) return;
 
-        var initialClass = ResolveTargetClass();
+        var initialClass = _shell.SelectedClass ?? _shell.Workspace.Classes.FirstOrDefault();
         if (initialClass is null)
         {
             MessageBox.Show("Chưa có lớp học nào trong cơ sở dữ liệu.", "Thiếu lớp học", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -324,9 +315,34 @@ public partial class ConductListPage : UserControl
             _shell.SaveConductRecords();
             ReloadFiltersAndRows();
             SelectComboByTag(YearFilterCombo, dlg.Result.AcademicYear);
-            SelectComboByTag(ClassFilterCombo, dlg.SelectedClassName);
             _shell.StatusText = dlg.Result.Message;
             MessageBox.Show(dlg.Result.Message, "Tính điểm rèn luyện tự động", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    private void OnSwapConductYearClick(object sender, RoutedEventArgs e)
+    {
+        if (!_shell.GuardEditMode("đổi / chuyển năm học rèn luyện")) return;
+        var sc = _shell.SelectedClass;
+        if (sc is null)
+        {
+            MessageBox.Show("Vui lòng chọn một lớp ở thanh trên cùng trước.", "Chưa chọn lớp", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var currentYear = (YearFilterCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        var dlg = new SwapConductYearDialog(_shell.Workspace, sc, currentYear)
+        {
+            Owner = Window.GetWindow(this)
+        };
+
+        if (dlg.ShowDialog() == true && dlg.Result is not null)
+        {
+            _shell.SaveConductRecords();
+            ReloadFiltersAndRows();
+            SelectComboByTag(YearFilterCombo, dlg.Result.ToYear);
+            _shell.StatusText = dlg.Result.Message;
+            MessageBox.Show(dlg.Result.Message, "Đổi / Chuyển năm học rèn luyện", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 
@@ -359,7 +375,7 @@ public partial class ConductListPage : UserControl
                 selectedSheetsByFile = sheetDlg.SelectedSheetsByFile;
             }
 
-            var previewRows = ConductAndDepartmentService.ParseConductFilesForPreview(_shell.Workspace, dlg.FileNames, selectedSheetsByFile);
+            var previewRows = ConductAndDepartmentService.ParseConductFilesForPreview(_shell.Workspace, dlg.FileNames, selectedSheetsByFile, _shell.SelectedClass);
             if (previewRows.Count == 0)
             {
                 MessageBox.Show(
@@ -370,7 +386,7 @@ public partial class ConductListPage : UserControl
                 return;
             }
 
-            var previewDlg = new ConductImportPreviewDialog(_shell.Workspace, previewRows)
+            var previewDlg = new ConductImportPreviewDialog(_shell.Workspace, previewRows, _shell.SelectedClass)
             {
                 Owner = Window.GetWindow(this)
             };

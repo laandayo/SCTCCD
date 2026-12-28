@@ -68,7 +68,9 @@
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,10,0">
                     <TextBlock Text="GV Chủ nhiệm / Cố vấn:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
-                    <TextBox x:Name="HomeroomBox" LostFocus="OnClassMetaChanged" />
+                    <ComboBox x:Name="HomeroomCombo"
+                              ToolTip="Chọn Giáo viên chủ nhiệm từ danh sách Giáo viên trong Database"
+                              SelectionChanged="OnHomeroomTeacherChanged" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="3" VerticalAlignment="Bottom" Orientation="Horizontal">
                     <Button x:Name="DeleteClassBtn" Content="🗑️ Xóa Lớp Này" Style="{StaticResource DangerButtonStyle}" Click="OnDeleteClassClick" />
@@ -137,6 +139,7 @@
                   Grid.Row="2"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
+                  SelectionMode="Extended"
                   SelectionUnit="FullRow"
                   PreviewMouseRightButtonDown="OnStudentsGridPreviewMouseRightButtonDown"
                   CellEditEnding="OnCellEditEnding">
@@ -166,15 +169,6 @@
             </DataGrid.ContextMenu>
 
             <DataGrid.Columns>
-                <DataGridTemplateColumn Header="Chọn" Width="54">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                      Style="{StaticResource GridCheckBoxStyle}" />
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-
                 <DataGridTextColumn Header="Mã SV" Binding="{Binding StudentCode, UpdateSourceTrigger=PropertyChanged}" Width="115" />
                 <DataGridTextColumn Header="Họ đệm" Binding="{Binding FirstName, UpdateSourceTrigger=PropertyChanged}" Width="145" />
                 <DataGridTextColumn Header="Tên" Binding="{Binding LastName, UpdateSourceTrigger=PropertyChanged}" Width="80" />

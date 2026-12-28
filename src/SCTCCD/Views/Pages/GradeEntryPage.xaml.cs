@@ -25,6 +25,7 @@ public sealed class StudentGradeRowViewModel : INotifyPropertyChanged
     public string StudentCode => _student.StudentCode;
     public string FirstName => _student.FirstName;
     public string LastName => _student.LastName;
+    public string BirthDate => _student.BirthDate;
     public StudentSubjectGrade RawGrade => _grade;
     public StudentProfile RawStudent => _student;
 
