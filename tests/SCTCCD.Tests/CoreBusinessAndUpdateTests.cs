@@ -2813,6 +2813,86 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public void ConductImportPreview_ImportsRankOnlyConductColumn_ExcelAndMultiYear()
+    {
+        var tempEval = Path.Combine(Path.GetTempPath(), $"sctccd_rankonly_eval_{Guid.NewGuid():N}.xlsx");
+        var tempMulti = Path.Combine(Path.GetTempPath(), $"sctccd_rankonly_multi_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            using (var wb = new XLWorkbook())
+            {
+                var ws = wb.Worksheets.Add("Sheet1");
+                ws.Cell(1, 1).Value = "DANH SÁCH XẾP LOẠI RÈN LUYỆN 2025-2026";
+                ws.Cell(2, 1).Value = "Mã SV";
+                ws.Cell(2, 2).Value = "Họ tên";
+                ws.Cell(2, 3).Value = "Ngày sinh";
+                ws.Cell(2, 4).Value = "Điểm TB học tập";
+                ws.Cell(2, 5).Value = "Xếp loại HT";
+                ws.Cell(2, 6).Value = "Loại rèn luyện";
+
+                ws.Cell(3, 1).Value = "SV01";
+                ws.Cell(3, 2).Value = "Nguyễn Văn A";
+                ws.Cell(3, 3).Value = "01/05/2008";
+                ws.Cell(3, 4).Value = 8.1;
+                ws.Cell(3, 5).Value = "Giỏi";
+                ws.Cell(3, 6).Value = "Tốt";
+
+                ws.Cell(4, 1).Value = "SV02";
+                ws.Cell(4, 2).Value = "Trần Thị B";
+                ws.Cell(4, 3).Value = "12/08/2008";
+                ws.Cell(4, 4).Value = 6.9;
+                ws.Cell(4, 5).Value = "Khá";
+                ws.Cell(4, 6).Value = "Khá";
+
+                wb.SaveAs(tempEval);
+            }
+
+            var ws1 = new CohortWorkspace();
+            var cls = new SchoolClass { Name = "TC Điện K28", AcademicYears = "2024 - 2026" };
+            cls.Students.Add(new StudentProfile { StudentCode = "SV01", FirstName = "Nguyễn Văn", LastName = "A", BirthDate = "01/05/2008" });
+            cls.Students.Add(new StudentProfile { StudentCode = "SV02", FirstName = "Trần Thị", LastName = "B", BirthDate = "12/08/2008" });
+            ws1.Classes.Add(cls);
+
+            var rows1 = ConductAndDepartmentService.ParseConductFilesForPreview(ws1, [tempEval], null, cls);
+            Assert.Equal(2, rows1.Count);
+            Assert.Null(rows1[0].Score);
+            Assert.Equal("Tốt", rows1[0].Classification);
+            Assert.Null(rows1[1].Score);
+            Assert.Equal("Khá", rows1[1].Classification);
+
+            var commitRes = ConductAndDepartmentService.CommitConductPreviewRows(ws1, rows1);
+            Assert.Equal(2, commitRes.ImportedCount);
+            Assert.Equal("Tốt", ws1.ConductRecords.Single(r => r.StudentCode == "SV01").Classification);
+            Assert.Equal("Khá", ws1.ConductRecords.Single(r => r.StudentCode == "SV02").Classification);
+
+            using (var wb = new XLWorkbook())
+            {
+                var ws = wb.Worksheets.Add("Multi");
+                ws.Cell(1, 3).Value = "2025-2026";
+                ws.Cell(2, 1).Value = "Mã SV";
+                ws.Cell(2, 2).Value = "Họ và tên";
+                ws.Cell(2, 3).Value = "Loại rèn luyện";
+                ws.Cell(3, 1).Value = "SV01";
+                ws.Cell(3, 2).Value = "Nguyễn Văn A";
+                ws.Cell(3, 3).Value = "Xuất sắc";
+                wb.SaveAs(tempMulti);
+            }
+
+            var ws2 = new CohortWorkspace();
+            var rows2 = ConductAndDepartmentService.ParseConductFilesForPreview(ws2, [tempMulti]);
+            var r2 = Assert.Single(rows2);
+            Assert.Equal("2025-2026", r2.AcademicYear);
+            Assert.Null(r2.Score);
+            Assert.Equal("Xuất sắc", r2.Classification);
+        }
+        finally
+        {
+            if (File.Exists(tempEval)) File.Delete(tempEval);
+            if (File.Exists(tempMulti)) File.Delete(tempMulti);
+        }
+    }
+
+    [Fact]
     public void ExamPaperSchedules_PersistAcrossAppRestart_AndPreserveNewestFirstOrder()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_examsched_{Guid.NewGuid():N}");

@@ -731,9 +731,34 @@ public static class ConductAndDepartmentService
                 {
                     var normYear = $"{yearMatch.Groups[1].Value}-{yearMatch.Groups[2].Value}";
                     int rankCol = -1;
-                    if (c + 1 <= lastCol && NormalizeAccentInsensitive(ws.Cell(subHeaderRow, c + 1).GetString()).Contains("loai"))
-                        rankCol = c + 1;
+                    if (c + 1 <= lastCol)
+                    {
+                        var nextSubNorm = NormalizeAccentInsensitive(ws.Cell(subHeaderRow, c + 1).GetString());
+                        var nextParentNorm = NormalizeAccentInsensitive(GetMergedAwareCellText(ws, parentHeaderRow, c + 1));
+                        if (IsConductRankHeader(nextParentNorm, nextSubNorm, $"{nextParentNorm} {nextSubNorm}".Trim()))
+                            rankCol = c + 1;
+                    }
                     yearBlocks.Add((normYear, c, rankCol));
+                }
+            }
+            else
+            {
+                var parentText = GetMergedAwareCellText(ws, parentHeaderRow, c);
+                var parentNorm = NormalizeAccentInsensitive(parentText);
+                if (IsConductRankHeader(parentNorm, subTxt, $"{parentNorm} {subTxt}".Trim()))
+                {
+                    bool alreadyPaired = yearBlocks.Any(b => b.RankCol == c);
+                    if (!alreadyPaired)
+                    {
+                        var yearMatch = YearRangeRegex.Match(parentText);
+                        if (!yearMatch.Success)
+                            yearMatch = YearRangeRegex.Match(ws.Cell(subHeaderRow, c).GetString());
+                        if (yearMatch.Success)
+                        {
+                            var normYear = $"{yearMatch.Groups[1].Value}-{yearMatch.Groups[2].Value}";
+                            yearBlocks.Add((normYear, -1, c));
+                        }
+                    }
                 }
             }
         }
@@ -760,11 +785,11 @@ public static class ConductAndDepartmentService
             var overallScore = colOverallScore > 0 ? ParseNullableDouble(ws.Cell(r, colOverallScore)) : null;
             var overallRank = colOverallRank > 0 ? ws.Cell(r, colOverallRank).GetString().Trim() : string.Empty;
 
-            (string ClassId, string ClassName) clsInfo = default;
+            (string ClassId, string ClassName) clsInfo = (string.Empty, string.Empty);
             bool matched = !string.IsNullOrWhiteSpace(code) && studentToClass.TryGetValue(code, out clsInfo);
             foreach (var (year, scoreCol, rankCol) in yearBlocks)
             {
-                var scVal = ParseNullableDouble(ws.Cell(r, scoreCol));
+                var scVal = scoreCol > 0 ? ParseNullableDouble(ws.Cell(r, scoreCol)) : null;
                 var rkVal = rankCol > 0 ? ws.Cell(r, rankCol).GetString().Trim() : string.Empty;
                 if (scVal.HasValue && string.IsNullOrWhiteSpace(rkVal))
                     rkVal = ClassifyConductScore(scVal);
@@ -835,7 +860,9 @@ public static class ConductAndDepartmentService
             {
                 bool hasIdentity = joinedNorm.Contains("ho va ten") || joinedNorm.Contains("ho ten") || joinedNorm.Contains("ho dem") || IsStudentCodeRow(joinedNorm);
                 bool hasContext = joinedNorm.Contains("ngay") || joinedNorm.Contains("sinh") || joinedNorm.Contains("diem") ||
-                                  joinedNorm.Contains("xep loai") || joinedNorm.Contains("ren luyen") || joinedNorm.Contains("danh gia") || joinedNorm.Contains("ma sv");
+                                  joinedNorm.Contains("xep loai") || joinedNorm.Contains("loai") || joinedNorm.Contains("ren luyen") ||
+                                  joinedNorm.Contains("xlrl") || joinedNorm.Contains("hanh kiem") || joinedNorm.Contains("danh gia") ||
+                                  joinedNorm.Contains("ma sv");
                 if (hasIdentity && hasContext)
                     headerTopRow = r;
             }
@@ -894,9 +921,12 @@ public static class ConductAndDepartmentService
             if (colGender < 0 && (combined.Contains("gioi tinh") || combined == "gt"))
                 colGender = c;
 
+            if (IsAcademicOnlyHeader(combined))
+                continue;
+
             bool isScoreCol = botText.Contains("diem") || botText.Contains("drl") || botText.Contains("tbc") ||
                               (headerTopRow == headerBottomRow && (combined.Contains("diem") || combined.Contains("drl") || combined.Contains("tbc")));
-            bool isRankCol = (botText.Contains("xep loai") || botText == "loai" || botText == "xl" || botText.Contains("ket qua")) && !isScoreCol;
+            bool isRankCol = !isScoreCol && IsConductRankHeader(topText, botText, combined);
 
             if (isScoreCol)
             {
@@ -905,7 +935,8 @@ public static class ConductAndDepartmentService
                 {
                     var nextBot = NormalizeAccentInsensitive(GetMergedAwareCellText(ws, headerBottomRow, c + 1));
                     var nextTop = NormalizeAccentInsensitive(GetMergedAwareCellText(ws, headerTopRow, c + 1));
-                    if (nextBot.Contains("loai") || nextBot == "xl" || nextTop.Contains("xep loai"))
+                    var nextCombined = $"{nextTop} {nextBot}".Trim();
+                    if (!IsAcademicOnlyHeader(nextCombined) && IsConductRankHeader(nextTop, nextBot, nextCombined))
                         rankCol = c + 1;
                 }
                 int priority = DetermineSmartConductColumnPriority(topText, botText, combined);
@@ -974,6 +1005,12 @@ public static class ConductAndDepartmentService
             {
                 var s = scCol > 0 ? ParseNullableDouble(ws.Cell(r, scCol)) : null;
                 var rk = rkCol > 0 ? ws.Cell(r, rkCol).GetString().Trim() : string.Empty;
+                if (!s.HasValue && scCol > 0 && rkCol <= 0)
+                {
+                    var cellText = ws.Cell(r, scCol).GetString().Trim();
+                    if (!string.IsNullOrWhiteSpace(cellText) && NormalizeConductBucket(cellText, null) is not null)
+                        rk = cellText;
+                }
                 if (s.HasValue || !string.IsNullOrWhiteSpace(rk))
                 {
                     chosenScore = s;
@@ -1072,7 +1109,9 @@ public static class ConductAndDepartmentService
                 var joinedNorm = NormalizeAccentInsensitive(string.Join(" ", gridRows[r]));
                 bool hasIdentity = joinedNorm.Contains("ho va ten") || joinedNorm.Contains("ho ten") || joinedNorm.Contains("ho dem") || IsStudentCodeRow(joinedNorm);
                 bool hasContext = joinedNorm.Contains("ngay") || joinedNorm.Contains("sinh") || joinedNorm.Contains("diem") ||
-                                  joinedNorm.Contains("xep loai") || joinedNorm.Contains("danh gia") || joinedNorm.Contains("ma sv");
+                                  joinedNorm.Contains("xep loai") || joinedNorm.Contains("loai") || joinedNorm.Contains("ren luyen") ||
+                                  joinedNorm.Contains("xlrl") || joinedNorm.Contains("hanh kiem") || joinedNorm.Contains("danh gia") ||
+                                  joinedNorm.Contains("ma sv");
                 if (hasIdentity && hasContext)
                 {
                     headerTopIdx = r;
@@ -1121,9 +1160,12 @@ public static class ConductAndDepartmentService
                 if (colDob < 0 && ((combined.Contains("ngay") && combined.Contains("sinh")) || combined.Contains("nam sinh") || combined == "ns")) colDob = c;
                 if (colGender < 0 && (combined.Contains("gioi tinh") || combined == "gt")) colGender = c;
 
+                if (IsAcademicOnlyHeader(combined))
+                    continue;
+
                 bool isScoreCol = compactBot.Contains("diem") || compactBot.Contains("tongsođiem") || compactBot.Contains("tongsodiem") || compactBot.Contains("drl") ||
                                   (headerTopIdx == headerBotIdx && (combined.Contains("diem") || combined.Contains("drl") || combined.Contains("tbc")));
-                bool isRankCol = (botText.Contains("xep loai") || botText == "loai" || botText == "xl" || botText.Contains("ket qua")) && !isScoreCol;
+                bool isRankCol = !isScoreCol && IsConductRankHeader(topText, botText, combined);
 
                 if (isScoreCol)
                 {
@@ -1132,7 +1174,8 @@ public static class ConductAndDepartmentService
                     {
                         var nextBot = NormalizeAccentInsensitive(c + 1 < botRow.Count ? botRow[c + 1] : string.Empty);
                         var nextTop = NormalizeAccentInsensitive(c + 1 < topRow.Count ? topRow[c + 1] : string.Empty);
-                        if (nextBot.Contains("loai") || nextBot == "xl" || nextTop.Contains("xep loai"))
+                        var nextCombined = $"{nextTop} {nextBot}".Trim();
+                        if (!IsAcademicOnlyHeader(nextCombined) && IsConductRankHeader(nextTop, nextBot, nextCombined))
                             rankCol = c + 1;
                     }
                     int priority = DetermineSmartConductColumnPriority(topText, botText, combined);
@@ -1192,6 +1235,12 @@ public static class ConductAndDepartmentService
                             s = Math.Round(d, 2);
                     }
                     var rk = (rkCol >= 0 && rkCol < cells.Count) ? cells[rkCol].Trim() : string.Empty;
+                    if (!s.HasValue && scCol >= 0 && rkCol < 0 && scCol < cells.Count)
+                    {
+                        var cellText = cells[scCol].Trim();
+                        if (!string.IsNullOrWhiteSpace(cellText) && NormalizeConductBucket(cellText, null) is not null)
+                            rk = cellText;
+                    }
                     if (s.HasValue || !string.IsNullOrWhiteSpace(rk))
                     {
                         chosenScore = s;
@@ -1271,8 +1320,63 @@ public static class ConductAndDepartmentService
         return grid;
     }
 
+    private static bool IsAcademicOnlyHeader(string combinedNorm)
+    {
+        if (string.IsNullOrWhiteSpace(combinedNorm)) return false;
+        bool isAcademic = combinedNorm.Contains("hoc tap") || combinedNorm.Contains("xlht") ||
+                          combinedNorm.Contains("hoc luc") || combinedNorm.Contains("tbht") ||
+                          combinedNorm.Contains("tbc hoc tap") || combinedNorm.Contains("gpa");
+        if (!isAcademic) return false;
+        bool mentionsConduct = combinedNorm.Contains("ren luyen") || combinedNorm.Contains("xlrl") ||
+                               combinedNorm.Contains("drl") || combinedNorm.Contains("hanh kiem");
+        return !mentionsConduct;
+    }
+
+    private static bool IsConductRankHeader(string topNorm, string botNorm, string combinedNorm)
+    {
+        if (string.IsNullOrWhiteSpace(combinedNorm)) return false;
+        if (IsAcademicOnlyHeader(combinedNorm)) return false;
+        if (IsStudentCodeHeader(botNorm) || IsStudentCodeHeader(topNorm) || IsStudentCodeHeader(combinedNorm))
+            return false;
+
+        string[] excludedTokens =
+        [
+            "ho va ten", "ho ten", "ho dem", "ho lot", "ngay sinh", "nam sinh",
+            "gioi tinh", "ghi chu", "dan toc", "dien thoai", "so dien thoai",
+            "dia chi", "stt", "sbd", "loai hinh", "loai dao tao"
+        ];
+        if (excludedTokens.Any(t => botNorm.Contains(t) || (string.IsNullOrWhiteSpace(botNorm) && combinedNorm.Contains(t))))
+            return false;
+        if (botNorm == "tt") return false;
+
+        return botNorm.Contains("xep loai") ||
+               botNorm.Contains("loai ren luyen") ||
+               botNorm.Contains("loai rl") ||
+               botNorm.Contains("xlrl") ||
+               botNorm.Contains("xl rl") ||
+               botNorm.Contains("hanh kiem") ||
+               botNorm.Contains("loai") ||
+               botNorm is "xl" or "rl" or "ren luyen" or "ket qua" ||
+               combinedNorm.Contains("loai ren luyen") ||
+               combinedNorm.Contains("loai rl") ||
+               combinedNorm.Contains("xep loai") ||
+               combinedNorm.Contains("xlrl") ||
+               combinedNorm.Contains("xl rl") ||
+               combinedNorm.Contains("hanh kiem") ||
+               combinedNorm.Contains("danh gia ren luyen") ||
+               combinedNorm.Contains("ket qua");
+    }
+
     private static int DetermineSmartConductColumnPriority(string topAccentless, string botAccentless, string combinedAccentless)
     {
+        bool explicitConduct = combinedAccentless.Contains("ren luyen") ||
+                               combinedAccentless.Contains("xlrl") ||
+                               combinedAccentless.Contains("drl") ||
+                               combinedAccentless.Contains("hanh kiem") ||
+                               combinedAccentless.Contains("loai rl") ||
+                               combinedAccentless.Contains("xl rl");
+        int conductBonus = explicitConduct ? 15 : 0;
+
         bool hasSemMarker = combinedAccentless.Contains("hk 1") || combinedAccentless.Contains("hk1") ||
                             combinedAccentless.Contains("hk 2") || combinedAccentless.Contains("hk2") ||
                             combinedAccentless.Contains("hoc ky") || combinedAccentless.Contains("hoc ki") ||
@@ -1292,35 +1396,35 @@ public static class ConductAndDepartmentService
             botAccentless == "tbc" ||
             combinedAccentless.Contains("trung binh chung") ||
             combinedAccentless.Contains("diem tb"))
-            return 120;
+            return 120 + conductBonus;
 
         if (combinedAccentless.Contains("phong cong tac") || combinedAccentless.Contains("phong ct") ||
             combinedAccentless.Contains("hoi dong") || combinedAccentless.Contains("truong danh gia") ||
             combinedAccentless.Contains("nha truong"))
-            return 95;
+            return 95 + conductBonus;
 
         if (topAccentless.Contains("khoa") || combinedAccentless.Contains("khoa danh gia") || combinedAccentless.Contains("khoa xet"))
-            return 85;
+            return 85 + conductBonus;
 
         if (combinedAccentless.Contains("gvcn") || combinedAccentless.Contains("giao vien chu nhiem") || combinedAccentless.Contains("co van"))
-            return 75;
+            return 75 + conductBonus;
 
         if (combinedAccentless.Contains("hk 2") || combinedAccentless.Contains("hk2") || combinedAccentless.Contains("hoc ky 2") ||
             combinedAccentless.Contains("hoc ki 2") || combinedAccentless.Contains("hoc ky ii") || combinedAccentless.Contains("ky 2") ||
             combinedAccentless.Contains("ky ii") || combinedAccentless.Contains("hk iv") || combinedAccentless.Contains("ky 4"))
-            return 65;
+            return 65 + conductBonus;
 
         if (combinedAccentless.Contains("hk 1") || combinedAccentless.Contains("hk1") || combinedAccentless.Contains("hoc ky 1") ||
             combinedAccentless.Contains("hoc ki 1") || combinedAccentless.Contains("hoc ky i") || combinedAccentless.Contains("ky 1") ||
             combinedAccentless.Contains("ky i") || combinedAccentless.Contains("hk iii") || combinedAccentless.Contains("ky 3"))
-            return 55;
+            return 55 + conductBonus;
 
         if (combinedAccentless.Contains("tu danh gia") || combinedAccentless.Contains("hoc sinh tu") ||
             combinedAccentless.Contains("sinh vien tu") || combinedAccentless.Contains("lop danh gia") ||
             combinedAccentless.Contains("tap the"))
-            return 45;
+            return 45 + conductBonus;
 
-        return 30;
+        return 30 + conductBonus;
     }
 
     private static bool IsStudentCodeHeader(string norm)

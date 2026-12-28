@@ -111,15 +111,32 @@ public partial class ConductImportPreviewDialog : Window
         if (preferredClass is not null)
             TargetClassCombo.SelectedItem = workspace.Classes.FirstOrDefault(c => c.Id == preferredClass.Id);
 
+        var years = workspace.ConductAcademicYears
+            .Concat(workspace.ConductRecords.Select(r => r.AcademicYear))
+            .Concat(previewRows.Select(r => r.AcademicYear))
+            .Where(y => !string.IsNullOrWhiteSpace(y))
+            .Select(ConductAndDepartmentService.NormalizeAcademicYear)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(y => y, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var y in years)
+            ApplyYearCombo.Items.Add(y);
+
         if (previewRows.Count > 0)
         {
-            ApplyYearBox.Text = previewRows[0].AcademicYear;
+            ApplyYearCombo.Text = !string.IsNullOrWhiteSpace(previewRows[0].AcademicYear)
+                ? ConductAndDepartmentService.NormalizeAcademicYear(previewRows[0].AcademicYear)
+                : (years.LastOrDefault() ?? string.Empty);
             if (TargetClassCombo.SelectedItem is null)
             {
                 var preferredId = previewRows.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.ClassId))?.ClassId;
                 if (!string.IsNullOrWhiteSpace(preferredId))
                     TargetClassCombo.SelectedItem = workspace.Classes.FirstOrDefault(c => c.Id == preferredId);
             }
+        }
+        else if (years.Count > 0)
+        {
+            ApplyYearCombo.Text = years[^1];
         }
         if (TargetClassCombo.SelectedItem is null && workspace.Classes.Count > 0)
             TargetClassCombo.SelectedIndex = 0;
@@ -140,13 +157,15 @@ public partial class ConductImportPreviewDialog : Window
 
     private void OnApplyYearToAllClick(object sender, RoutedEventArgs e)
     {
-        var year = ConductAndDepartmentService.NormalizeAcademicYear(ApplyYearBox.Text);
+        var year = ConductAndDepartmentService.NormalizeAcademicYear(ApplyYearCombo.Text);
         if (string.IsNullOrWhiteSpace(year))
         {
-            MessageBox.Show(this, "Vui lòng nhập năm học hợp lệ (VD: 2025-2026).", "Thiếu năm học", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, "Vui lòng chọn hoặc nhập năm học hợp lệ (VD: 2025-2026).", "Thiếu năm học", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        ApplyYearBox.Text = year;
+        if (!ApplyYearCombo.Items.Contains(year))
+            ApplyYearCombo.Items.Add(year);
+        ApplyYearCombo.Text = year;
         foreach (var item in _items)
             item.AcademicYear = year;
     }

@@ -32,7 +32,11 @@
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Margin="0,0,12,6" VerticalAlignment="Center">
                     <TextBlock Text="Năm học:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,5,0" />
-                    <TextBox x:Name="ApplyYearBox" Width="105" Margin="0,0,5,0" ToolTip="VD: 2025-2026 hoặc 2026-2027" />
+                    <ComboBox x:Name="ApplyYearCombo"
+                              Width="128"
+                              IsEditable="True"
+                              Margin="0,0,5,0"
+                              ToolTip="Chọn năm học đang có trong Database hoặc nhập năm học mới (VD: 2025-2026)" />
                     <Button Content="Áp dụng tất cả" Padding="9,4" Click="OnApplyYearToAllClick" />
                 </StackPanel>
 
