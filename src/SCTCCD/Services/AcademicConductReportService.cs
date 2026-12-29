@@ -484,7 +484,7 @@ public static class AcademicConductReportService
 
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Portrait;
-        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.CenterHorizontally = true;
     }
 
@@ -620,7 +620,7 @@ public static class AcademicConductReportService
         ws.Column(2).Width = Math.Max(ws.Column(2).Width, 18);
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Portrait;
-        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.CenterHorizontally = true;
     }
 

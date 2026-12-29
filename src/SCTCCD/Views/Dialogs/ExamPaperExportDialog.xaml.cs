@@ -25,12 +25,15 @@ public sealed class ExamTypeChoice
 public sealed class ExamPaperRowItem : INotifyPropertyChanged
 {
     private readonly Action _onChanged;
+    private readonly Action? _onSubjectNameChanged;
     private bool _isSelected = true;
     private string _subjectName = string.Empty;
     private ExamTypeChoice _examType;
     private string _examSession = "Sáng";
     private DateTime? _examDateValue = DateTime.Today;
     private string _examRoom = string.Empty;
+    private int _studentCount;
+    private string _studentCountTooltip = string.Empty;
 
     public static IReadOnlyList<ExamTypeChoice> ExamTypeOptions { get; } =
     [
@@ -82,8 +85,22 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
             if (_subjectName == value) return;
             _subjectName = value;
             OnPropertyChanged();
+            _onSubjectNameChanged?.Invoke();
             _onChanged();
         }
+    }
+
+    public int StudentCount => _studentCount;
+    public string StudentCountDisplay => $"{_studentCount} HV";
+    public string StudentCountTooltip => _studentCountTooltip;
+
+    public void UpdateStudentCount(int count, string tooltip)
+    {
+        _studentCount = count;
+        _studentCountTooltip = tooltip;
+        OnPropertyChanged(nameof(StudentCount));
+        OnPropertyChanged(nameof(StudentCountDisplay));
+        OnPropertyChanged(nameof(StudentCountTooltip));
     }
 
     public ExamTypeChoice ExamType
@@ -144,9 +161,10 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
         return $"{_examSession} {d}";
     }
 
-    public ExamPaperRowItem(ExamPaperType suggestedType, Action onChanged)
+    public ExamPaperRowItem(ExamPaperType suggestedType, Action onChanged, Action? onSubjectNameChanged = null)
     {
         _onChanged = onChanged;
+        _onSubjectNameChanged = onSubjectNameChanged;
         _examType = ExamTypeOptions.FirstOrDefault(x => x.Value == suggestedType) ?? ExamTypeOptions[0];
     }
 
@@ -167,7 +185,7 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
         AddedOrder = AddedOrder
     };
 
-    public ExamPaperSubjectRequest ToRequest(string activeSemester) => new()
+    public ExamPaperSubjectRequest ToRequest(string activeSemester, bool retakeOnly = false) => new()
     {
         SubjectCode = SubjectCode,
         SubjectName = SubjectName.Trim(),
@@ -175,7 +193,8 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
         Semester = string.IsNullOrWhiteSpace(activeSemester) ? Semester : activeSemester,
         ExamType = ExamType.Value,
         ExamDate = FormatExamDateForOutput(),
-        ExamRoom = ExamRoom.Trim()
+        ExamRoom = ExamRoom.Trim(),
+        RetakeOnly = retakeOnly
     };
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -219,7 +238,7 @@ public partial class ExamPaperExportDialog : Window
     private readonly SchoolClass _schoolClass;
     private readonly ObservableCollection<ExamPaperRowItem> _rows = [];
     private readonly List<CatalogPickerRow> _allCatalogRows = [];
-    private bool _suppressFilterEvents;
+    private bool _suppressFilterEvents = true;
     private bool _suppressPersist;
     private long _lastTick;
 
@@ -235,6 +254,47 @@ public partial class ExamPaperExportDialog : Window
         PopulateSemesterFilter();
         BuildCatalogSource();
         LoadSavedScheduleForCurrentSemester();
+        _suppressFilterEvents = false;
+    }
+
+    private bool IsRetakeOnlyMode()
+        => string.Equals((ExamModeCombo?.SelectedItem as ComboBoxItem)?.Tag as string, "Retake", StringComparison.OrdinalIgnoreCase);
+
+    private void RefreshRowStudentCounts()
+    {
+        var activeSem = GetSelectedSemester();
+        bool retakeOnly = IsRetakeOnlyMode();
+        if (!retakeOnly)
+        {
+            int eligibleCount = ExamPaperExportService.GetEligibleStudents(_schoolClass, activeSem).Count;
+            var tip = $"Tất cả học viên đủ điều kiện dự thi ({eligibleCount} HV)";
+            foreach (var row in _rows)
+                row.UpdateStudentCount(eligibleCount, tip);
+            return;
+        }
+
+        foreach (var row in _rows)
+        {
+            var matched = ExamPaperExportService.FindMatchingClassSubject(_schoolClass, row.SubjectCode, row.SubjectName, activeSem);
+            if (matched is null)
+            {
+                row.UpdateStudentCount(0, "Chưa tìm thấy bảng điểm môn này trong lớp");
+                continue;
+            }
+
+            var retakeStudents = ExamPaperExportService.GetRetakeStudentsForSubject(_schoolClass, row.SubjectCode, row.SubjectName, activeSem);
+            if (retakeStudents.Count == 0)
+            {
+                row.UpdateStudentCount(0, "Không có học viên thi lại ở môn này");
+                continue;
+            }
+
+            var previewNames = retakeStudents
+                .Take(15)
+                .Select(s => $"• {s.StudentCode} - {s.FullName}");
+            var extra = retakeStudents.Count > 15 ? $"\n... và {retakeStudents.Count - 15} HV khác" : string.Empty;
+            row.UpdateStudentCount(retakeStudents.Count, $"Danh sách thi lại ({retakeStudents.Count} HV):\n{string.Join("\n", previewNames)}{extra}");
+        }
     }
 
     private long NextOrderTick()
@@ -336,7 +396,7 @@ public partial class ExamPaperExportDialog : Window
                 ? (ExamPaperType)s.ExamType
                 : ExamPaperExportService.SuggestExamType(s.SubjectName);
 
-            _rows.Add(new ExamPaperRowItem(examType, OnRowEdited)
+            _rows.Add(new ExamPaperRowItem(examType, OnRowEdited, RefreshRowStudentCounts)
             {
                 Id = string.IsNullOrWhiteSpace(s.Id) ? Guid.NewGuid().ToString("N") : s.Id,
                 ClassId = _schoolClass.Id,
@@ -354,6 +414,7 @@ public partial class ExamPaperExportDialog : Window
         }
 
         _suppressPersist = false;
+        RefreshRowStudentCounts();
         UpdateSummary(savedToDbHint: saved.Count > 0);
     }
 
@@ -388,11 +449,60 @@ public partial class ExamPaperExportDialog : Window
     {
         if (SummaryStatusText is null) return;
         var selected = _rows.Where(r => r.IsSelected).ToList();
+        var dbHint = savedToDbHint ? " • 💾 Đã lưu lịch" : string.Empty;
+
+        if (IsRetakeOnlyMode())
+        {
+            var validSelected = selected.Where(r => r.StudentCount > 0).ToList();
+            int skippedZero = selected.Count - validSelected.Count;
+            int totalRetakeTurns = validSelected.Sum(r => r.StudentCount);
+            var skipNote = skippedZero > 0 ? $" (bỏ qua {skippedZero} môn 0 HV)" : string.Empty;
+            SummaryStatusText.Text = $"🔁 Chế độ THI LẠI • Đã chọn {validSelected.Count}/{_rows.Count} môn có HV thi lại • Tổng {totalRetakeTurns} lượt thi lại{skipNote}{dbHint}";
+            return;
+        }
+
         int totalSheets = selected.Sum(r => ExamPaperExportService.GetSheetNamesForExamType(r.ExamType.Value).Count);
         var activeSem = GetSelectedSemester();
         int eligibleCount = ExamPaperExportService.GetEligibleStudents(_schoolClass, activeSem).Count;
-        var dbHint = savedToDbHint ? " • 💾 Đã lưu lịch" : string.Empty;
         SummaryStatusText.Text = $"Đã chọn {selected.Count}/{_rows.Count} môn • {selected.Count} file Excel ({totalSheets} sheet) • HV dự thi: {eligibleCount} HV{dbHint}";
+    }
+
+    private void OnExamModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressFilterEvents) return;
+        RefreshRowStudentCounts();
+        UpdateSummary();
+    }
+
+    private void OnSelectRetakeSubjectsOnlyClick(object sender, RoutedEventArgs e)
+    {
+        if (!IsRetakeOnlyMode())
+        {
+            _suppressFilterEvents = true;
+            ExamModeCombo.SelectedIndex = 1;
+            _suppressFilterEvents = false;
+        }
+
+        RefreshRowStudentCounts();
+        _suppressPersist = true;
+        foreach (var r in _rows)
+            r.IsSelected = r.StudentCount > 0;
+        _suppressPersist = false;
+        PersistCurrentSchedule();
+
+        int matchedSubjects = _rows.Count(r => r.StudentCount > 0);
+        if (matchedSubjects == 0)
+        {
+            MessageBox.Show(
+                "Không tìm thấy môn học nào trong lịch thi hiện tại có học viên thi lại (dựa theo điểm thi trong lớp).",
+                "Không có HV thi lại",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        else
+        {
+            _shell.StatusText = $"🎯 Đã chuyển sang chế độ Thi Lại và chọn {matchedSubjects} môn có học viên thi lại.";
+        }
     }
 
     private void OnSemesterFilterChanged(object sender, SelectionChangedEventArgs e)
@@ -422,7 +532,7 @@ public partial class ExamPaperExportDialog : Window
             if (_rows.Any(r => r.SubjectName.Equals(sub.Name, StringComparison.OrdinalIgnoreCase)))
                 continue;
 
-            var item = new ExamPaperRowItem(ExamPaperExportService.SuggestExamType(sub.Name), OnRowEdited)
+            var item = new ExamPaperRowItem(ExamPaperExportService.SuggestExamType(sub.Name), OnRowEdited, RefreshRowStudentCounts)
             {
                 ClassId = _schoolClass.Id,
                 SubjectCode = sub.SubjectCode,
@@ -440,6 +550,7 @@ public partial class ExamPaperExportDialog : Window
             added++;
         }
         _suppressPersist = false;
+        RefreshRowStudentCounts();
         PersistCurrentSchedule();
         _shell.StatusText = added > 0
             ? $"Đã nạp thêm {added} môn của lớp vào lịch thi {activeSem}."
@@ -491,7 +602,7 @@ public partial class ExamPaperExportDialog : Window
         _suppressPersist = true;
         foreach (var cat in picked)
         {
-            var item = new ExamPaperRowItem(ExamPaperExportService.SuggestExamType(cat.Name), OnRowEdited)
+            var item = new ExamPaperRowItem(ExamPaperExportService.SuggestExamType(cat.Name), OnRowEdited, RefreshRowStudentCounts)
             {
                 ClassId = _schoolClass.Id,
                 SubjectCode = cat.SubjectCode,
@@ -511,6 +622,7 @@ public partial class ExamPaperExportDialog : Window
         _suppressPersist = false;
 
         ApplyCatalogFilter();
+        RefreshRowStudentCounts();
         PersistCurrentSchedule();
         CatalogPickerPanel.Visibility = Visibility.Collapsed;
         _shell.StatusText = $"Đã thêm {added} môn từ Danh mục DB vào lịch thi {activeSem} và lưu vào Database.";
@@ -553,6 +665,7 @@ public partial class ExamPaperExportDialog : Window
     private void OnExportExcelClick(object sender, RoutedEventArgs e)
     {
         var activeSem = GetSelectedSemester();
+        bool retakeOnly = IsRetakeOnlyMode();
         var selected = _rows.Where(r => r.IsSelected).ToList();
         if (selected.Count == 0)
         {
@@ -560,7 +673,22 @@ public partial class ExamPaperExportDialog : Window
             return;
         }
 
-        var requests = selected.Select(r => r.ToRequest(activeSem)).ToList();
+        int skippedZero = 0;
+        if (retakeOnly)
+        {
+            RefreshRowStudentCounts();
+            var withRetake = selected.Where(r => r.StudentCount > 0).ToList();
+            skippedZero = selected.Count - withRetake.Count;
+            selected = withRetake;
+            if (selected.Count == 0)
+            {
+                MessageBox.Show("Không có môn nào trong các môn đã chọn có học viên thi lại.", "Không có HV thi lại", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+        }
+
+        var requests = selected.Select(r => r.ToRequest(activeSem, retakeOnly)).ToList();
+        var skipSuffix = skippedZero > 0 ? $"\n(Đã bỏ qua {skippedZero} môn không có học viên thi lại.)" : string.Empty;
 
         try
         {
@@ -569,7 +697,7 @@ public partial class ExamPaperExportDialog : Window
                 var req = requests[0];
                 var dlg = new SaveFileDialog
                 {
-                    Title = $"Xuất Biên bản thi môn {req.SubjectName}",
+                    Title = $"Xuất Biên bản {(retakeOnly ? "thi lại" : "thi")} môn {req.SubjectName}",
                     Filter = "Excel Workbook (*.xlsx)|*.xlsx",
                     FileName = ExamPaperExportService.BuildDefaultFileName(_schoolClass, req)
                 };
@@ -582,9 +710,9 @@ public partial class ExamPaperExportDialog : Window
                     dlg.FileName);
 
                 var sheetList = string.Join(", ", ExamPaperExportService.GetSheetNamesForExamType(req.ExamType));
-                _shell.StatusText = $"Đã xuất Biên bản thi '{req.SubjectName}' ({sheetList}): {dlg.FileName}";
+                _shell.StatusText = $"Đã xuất Biên bản {(retakeOnly ? "thi lại" : "thi")} '{req.SubjectName}' ({sheetList}): {dlg.FileName}";
                 MessageBox.Show(
-                    $"Đã xuất thành công file Biên bản thi:\n{dlg.FileName}\n\nCác sheet: {sheetList}",
+                    $"Đã xuất thành công file Biên bản {(retakeOnly ? "thi lại" : "thi")}:\n{dlg.FileName}\n\nCác sheet: {sheetList}{skipSuffix}",
                     "Xuất Excel thành công",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -593,7 +721,7 @@ public partial class ExamPaperExportDialog : Window
             {
                 var folderDlg = new OpenFolderDialog
                 {
-                    Title = $"Chọn thư mục lưu {requests.Count} file Biên bản thi (mỗi môn 1 file Excel)"
+                    Title = $"Chọn thư mục lưu {requests.Count} file Biên bản {(retakeOnly ? "thi lại" : "thi")} (mỗi môn 1 file Excel)"
                 };
                 if (folderDlg.ShowDialog() != true || string.IsNullOrWhiteSpace(folderDlg.FolderName))
                     return;
@@ -604,11 +732,12 @@ public partial class ExamPaperExportDialog : Window
                     _shell.SettingsService.Current,
                     folderDlg.FolderName);
 
-                _shell.StatusText = $"Đã xuất {created.Count} file Biên bản thi vào thư mục: {folderDlg.FolderName}";
+                _shell.StatusText = $"Đã xuất {created.Count} file Biên bản {(retakeOnly ? "thi lại" : "thi")} vào thư mục: {folderDlg.FolderName}";
                 MessageBox.Show(
                     $"Đã xuất thành công {created.Count} file Excel (mỗi môn 1 file riêng) tại:\n{folderDlg.FolderName}\n\n• " +
                     string.Join("\n• ", created.Select(Path.GetFileName).Take(12)) +
-                    (created.Count > 12 ? $"\n... và {created.Count - 12} file khác." : string.Empty),
+                    (created.Count > 12 ? $"\n... và {created.Count - 12} file khác." : string.Empty) +
+                    skipSuffix,
                     "Xuất Excel thành công",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -623,6 +752,7 @@ public partial class ExamPaperExportDialog : Window
     private void OnPrintPreviewClick(object sender, RoutedEventArgs e)
     {
         var activeSem = GetSelectedSemester();
+        bool retakeOnly = IsRetakeOnlyMode();
         var selected = _rows.Where(r => r.IsSelected).ToList();
         if (selected.Count == 0)
         {
@@ -630,16 +760,28 @@ public partial class ExamPaperExportDialog : Window
             return;
         }
 
+        if (retakeOnly)
+        {
+            RefreshRowStudentCounts();
+            selected = selected.Where(r => r.StudentCount > 0).ToList();
+            if (selected.Count == 0)
+            {
+                MessageBox.Show("Không có môn nào trong các môn đã chọn có học viên thi lại.", "Không có HV thi lại", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+        }
+
         var choices = new List<PrintSheetChoice>();
         foreach (var row in selected)
         {
-            var req = row.ToRequest(activeSem);
+            var req = row.ToRequest(activeSem, retakeOnly);
             var docs = ExamPaperExportService.BuildPrintableDocuments(_schoolClass, req, _shell.SettingsService.Current);
             foreach (var (sheetName, doc) in docs)
             {
+                var modeTag = retakeOnly ? "[THI LẠI] " : string.Empty;
                 choices.Add(new PrintSheetChoice
                 {
-                    DisplayLabel = $"[{req.SubjectName}] — {sheetName} ({ExamPaperExportService.GetExamTypeDisplayName(req.ExamType)})",
+                    DisplayLabel = $"{modeTag}[{req.SubjectName}] — {sheetName} ({ExamPaperExportService.GetExamTypeDisplayName(req.ExamType)} • {row.StudentCount} HV)",
                     Document = doc
                 });
             }
@@ -670,6 +812,16 @@ public partial class ExamPaperExportDialog : Window
 
     private void OnClosePrintPickerClick(object sender, RoutedEventArgs e)
         => PrintPickerPanel.Visibility = Visibility.Collapsed;
+
+    private void OnOpenMultiClassExamPaperClick(object sender, RoutedEventArgs e)
+    {
+        PersistCurrentSchedule();
+        var dlg = new MultiClassExamPaperExportDialog(_shell, IsRetakeOnlyMode())
+        {
+            Owner = this
+        };
+        dlg.ShowDialog();
+    }
 
     private void OnCloseClick(object sender, RoutedEventArgs e)
         => Close();

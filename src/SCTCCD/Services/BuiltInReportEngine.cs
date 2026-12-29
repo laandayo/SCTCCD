@@ -492,7 +492,7 @@ public static class BuiltInReportEngine
         ws.PageSetup.Margins.Right = 0.4;
         ws.PageSetup.Margins.Top = 0.5;
         ws.PageSetup.Margins.Bottom = 0.5;
-        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.CenterHorizontally = true;
     }
 
@@ -806,7 +806,7 @@ public static class BuiltInReportEngine
         ws.PageSetup.Margins.Right = 0.4;
         ws.PageSetup.Margins.Top = 0.45;
         ws.PageSetup.Margins.Bottom = 0.45;
-        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.CenterHorizontally = true;
     }
 
@@ -1057,7 +1057,7 @@ public static class BuiltInReportEngine
         ws.PageSetup.Margins.Right = 0.4;
         ws.PageSetup.Margins.Top = 0.45;
         ws.PageSetup.Margins.Bottom = 0.45;
-        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.CenterHorizontally = true;
     }
 
@@ -1300,7 +1300,7 @@ public static class BuiltInReportEngine
 
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Portrait;
-        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.CenterHorizontally = true;
     }
 
@@ -1667,7 +1667,7 @@ public static class BuiltInReportEngine
 
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
-        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.CenterHorizontally = true;
     }
 
@@ -1935,7 +1935,7 @@ public static class BuiltInReportEngine
 
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
-        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.CenterHorizontally = true;
     }
 
@@ -2137,7 +2137,7 @@ public static class BuiltInReportEngine
 
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = doc.IsLandscape ? XLPageOrientation.Landscape : XLPageOrientation.Portrait;
-        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.CenterHorizontally = true;
     }
 

@@ -24,6 +24,7 @@ public sealed class ExamPaperSubjectRequest
     public ExamPaperType ExamType { get; set; } = ExamPaperType.Written;
     public string ExamDate { get; set; } = string.Empty;
     public string ExamRoom { get; set; } = string.Empty;
+    public bool RetakeOnly { get; set; }
 }
 
 public static class ExamPaperExportService
@@ -80,6 +81,97 @@ public static class ExamPaperExportService
             .ToList();
     }
 
+    public static SubjectModule? FindMatchingClassSubject(
+        SchoolClass sc,
+        string? subjectCode,
+        string? subjectName,
+        string? semester)
+    {
+        if (sc is null || sc.Subjects.Count == 0) return null;
+
+        int semNum = SemesterCatalog.GetSemesterNumber(semester);
+        IEnumerable<SubjectModule> scope = semNum > 0
+            ? sc.Subjects.Where(s => SemesterCatalog.GetSemesterNumber(s.Semester) == semNum)
+            : sc.Subjects;
+
+        var hit = FindSubjectInScope(scope, subjectCode, subjectName);
+        if (hit is not null || semNum <= 0)
+            return hit;
+
+        return FindSubjectInScope(sc.Subjects, subjectCode, subjectName);
+    }
+
+    private static SubjectModule? FindSubjectInScope(
+        IEnumerable<SubjectModule> subjects,
+        string? subjectCode,
+        string? subjectName)
+    {
+        var list = subjects.ToList();
+        if (list.Count == 0) return null;
+
+        var code = subjectCode?.Trim();
+        if (!string.IsNullOrWhiteSpace(code))
+        {
+            var byCode = list.FirstOrDefault(s =>
+                !string.IsNullOrWhiteSpace(s.SubjectCode) &&
+                string.Equals(s.SubjectCode.Trim(), code, StringComparison.OrdinalIgnoreCase));
+            if (byCode is not null) return byCode;
+        }
+
+        var name = subjectName?.Trim();
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            var exact = list.FirstOrDefault(s =>
+                string.Equals(s.Name.Trim(), name, StringComparison.OrdinalIgnoreCase));
+            if (exact is not null) return exact;
+
+            var norm = NormalizeSubjectKey(name);
+            if (!string.IsNullOrEmpty(norm))
+            {
+                var byNorm = list.FirstOrDefault(s => NormalizeSubjectKey(s.Name) == norm);
+                if (byNorm is not null) return byNorm;
+            }
+        }
+
+        return null;
+    }
+
+    public static List<StudentProfile> GetRetakeStudentsForSubject(
+        SchoolClass sc,
+        string? subjectCode,
+        string? subjectName,
+        string? semester)
+    {
+        var matched = FindMatchingClassSubject(sc, subjectCode, subjectName, semester);
+        if (matched is null) return [];
+        return GradeCalculator.BuildRetakeCandidatesForSubject(sc, matched)
+            .Select(c => c.Student)
+            .ToList();
+    }
+
+    public static List<StudentProfile> GetRetakeStudentsForSubject(SchoolClass sc, ExamPaperSubjectRequest req)
+        => GetRetakeStudentsForSubject(sc, req.SubjectCode, req.SubjectName, req.Semester);
+
+    public static List<StudentProfile> GetStudentsForExamPaper(SchoolClass sc, ExamPaperSubjectRequest req)
+        => req.RetakeOnly
+            ? GetRetakeStudentsForSubject(sc, req)
+            : GetEligibleStudents(sc, req.Semester);
+
+    private static string NormalizeSubjectKey(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var formD = raw.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(formD.Length);
+        foreach (var ch in formD)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
+                continue;
+            sb.Append(ch == 'đ' ? 'd' : ch);
+        }
+        return string.Join(' ', sb.ToString().Normalize(NormalizationForm.FormC)
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
     public static void ExportSubjectExamPaperWorkbook(
         SchoolClass sc,
         ExamPaperSubjectRequest req,
@@ -94,7 +186,7 @@ public static class ExamPaperExportService
         if (!string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);
 
-        var students = GetEligibleStudents(sc, req.Semester);
+        var students = GetStudentsForExamPaper(sc, req);
         var semTitle = ResolveOfficialSemesterTitle(req.Semester);
         var sheets = GetSheetNamesForExamType(req.ExamType);
 
@@ -164,6 +256,108 @@ public static class ExamPaperExportService
         return createdPaths;
     }
 
+    public static int ResolveLatestScheduledSemesterNumber(CohortWorkspace workspace, string classId)
+    {
+        var latest = workspace.ExamPaperSchedules
+            .Where(x => x.ClassId.Equals(classId, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => x.AddedOrder)
+            .FirstOrDefault();
+        return latest is null ? 0 : SemesterCatalog.GetSemesterNumber(latest.Semester);
+    }
+
+    public static List<ExamPaperSubjectRequest> BuildRequestsFromSavedSchedule(
+        CohortWorkspace workspace,
+        SchoolClass sc,
+        int? semesterNumberFilter,
+        bool retakeOnly)
+    {
+        var classSchedules = workspace.ExamPaperSchedules
+            .Where(x => x.ClassId.Equals(sc.Id, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (classSchedules.Count == 0) return [];
+
+        int targetSemNum = semesterNumberFilter.HasValue && semesterNumberFilter.Value > 0
+            ? semesterNumberFilter.Value
+            : ResolveLatestScheduledSemesterNumber(workspace, sc.Id);
+
+        var semItems = classSchedules
+            .Where(x => SemesterCatalog.GetSemesterNumber(x.Semester) == targetSemNum)
+            .OrderByDescending(x => x.AddedOrder)
+            .ToList();
+        if (semItems.Count == 0) return [];
+
+        var preferred = semItems.Where(x => x.IsSelected).ToList();
+        var chosen = preferred.Count > 0 ? preferred : semItems;
+
+        var requests = new List<ExamPaperSubjectRequest>();
+        foreach (var s in chosen)
+        {
+            var dt = DateTime.TryParseExact(
+                s.ExamDateIso,
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var parsed)
+                ? parsed
+                : DateTime.Today;
+            var session = string.Equals(s.ExamSession, "Chiều", StringComparison.OrdinalIgnoreCase) ? "Chiều" : "Sáng";
+            var examType = Enum.IsDefined(typeof(ExamPaperType), s.ExamType)
+                ? (ExamPaperType)s.ExamType
+                : SuggestExamType(s.SubjectName);
+
+            var req = new ExamPaperSubjectRequest
+            {
+                SubjectCode = s.SubjectCode,
+                SubjectName = s.SubjectName.Trim(),
+                Credits = s.Credits,
+                Semester = s.Semester,
+                ExamType = examType,
+                ExamDate = $"{session} {dt:dd/MM/yyyy}",
+                ExamRoom = s.ExamRoom.Trim(),
+                RetakeOnly = retakeOnly
+            };
+
+            if (retakeOnly && GetRetakeStudentsForSubject(sc, req).Count == 0)
+                continue;
+
+            requests.Add(req);
+        }
+
+        return requests;
+    }
+
+    public static IReadOnlyList<string> ExportMultiClassExamPaperWorkbooks(
+        CohortWorkspace workspace,
+        IReadOnlyList<SchoolClass> selectedClasses,
+        int? semesterNumberFilter,
+        bool retakeOnly,
+        AppSettings settings,
+        string outputRootDirectory,
+        bool createClassSubfolders = true)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(selectedClasses);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        Directory.CreateDirectory(outputRootDirectory);
+        var allCreated = new List<string>();
+
+        foreach (var sc in selectedClasses)
+        {
+            var requests = BuildRequestsFromSavedSchedule(workspace, sc, semesterNumberFilter, retakeOnly);
+            if (requests.Count == 0) continue;
+
+            var targetDir = createClassSubfolders
+                ? Path.Combine(outputRootDirectory, SanitizeFileNamePart(string.IsNullOrWhiteSpace(sc.ClassCode) ? sc.Name : sc.Name))
+                : outputRootDirectory;
+
+            var created = ExportMultipleExamPaperWorkbooks(sc, requests, settings, targetDir);
+            allCreated.AddRange(created);
+        }
+
+        return allCreated;
+    }
+
     public static string BuildDefaultFileName(SchoolClass sc, ExamPaperSubjectRequest req)
     {
         var cls = SanitizeFileNamePart(string.IsNullOrWhiteSpace(sc.ClassCode) ? sc.Name : sc.ClassCode);
@@ -175,7 +369,8 @@ public static class ExamPaperExportService
             ExamPaperType.English => "EN",
             _ => "LT"
         };
-        return $"BienBanThi_{cls}_{sub}_{typeTag}.xlsx";
+        var prefix = req.RetakeOnly ? "BienBanThiLai" : "BienBanThi";
+        return $"{prefix}_{cls}_{sub}_{typeTag}.xlsx";
     }
 
     public static List<(string SheetName, GeneratedReportDocument Document)> BuildPrintableDocuments(
@@ -183,7 +378,8 @@ public static class ExamPaperExportService
         ExamPaperSubjectRequest req,
         AppSettings settings)
     {
-        var students = GetEligibleStudents(sc, req.Semester);
+        var students = GetStudentsForExamPaper(sc, req);
+        var retakeSuffix = req.RetakeOnly ? " (THI LẠI)" : string.Empty;
         var semTitle = ResolveOfficialSemesterTitle(req.Semester);
         var governing = string.IsNullOrWhiteSpace(settings.GoverningBody) ? "ỦY BAN NHÂN DÂN TỈNH QUẢNG TRỊ" : settings.GoverningBody.Trim().ToUpperInvariant();
         var school = string.IsNullOrWhiteSpace(settings.SchoolName) ? "TRƯỜNG CAO ĐẲNG KỸ THUẬT C - N NGHIỆP" : settings.SchoolName.Trim().ToUpperInvariant();
@@ -221,7 +417,7 @@ public static class ExamPaperExportService
                     {
                         GoverningBody = governing,
                         SchoolName = school,
-                        ReportTitle = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN",
+                        ReportTitle = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN" + retakeSuffix,
                         ExamPaperSheetKind = sheetName,
                         InfoPairs =
                         [
@@ -270,7 +466,7 @@ public static class ExamPaperExportService
                     {
                         GoverningBody = governing,
                         SchoolName = school,
-                        ReportTitle = "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN",
+                        ReportTitle = "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN" + retakeSuffix,
                         ExamPaperSheetKind = sheetName,
                         SubtitleLines =
                         [
@@ -319,7 +515,7 @@ public static class ExamPaperExportService
                     {
                         GoverningBody = governing,
                         SchoolName = school,
-                        ReportTitle = "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN",
+                        ReportTitle = "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN" + retakeSuffix,
                         ExamPaperSheetKind = sheetName,
                         SubtitleLines =
                         [
@@ -370,7 +566,7 @@ public static class ExamPaperExportService
                     {
                         GoverningBody = governing,
                         SchoolName = school,
-                        ReportTitle = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN",
+                        ReportTitle = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN" + retakeSuffix,
                         ExamPaperSheetKind = sheetName,
                         InfoPairs =
                         [
@@ -420,7 +616,7 @@ public static class ExamPaperExportService
                     {
                         GoverningBody = governing,
                         SchoolName = school,
-                        ReportTitle = "PHIẾU TỔNG HỢP ĐIỂM THI",
+                        ReportTitle = "PHIẾU TỔNG HỢP ĐIỂM THI" + retakeSuffix,
                         ExamPaperSheetKind = sheetName,
                         SubtitleLines =
                         [
@@ -464,7 +660,7 @@ public static class ExamPaperExportService
                     {
                         GoverningBody = governing,
                         SchoolName = school,
-                        ReportTitle = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN",
+                        ReportTitle = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN" + retakeSuffix,
                         ExamPaperSheetKind = sheetName,
                         InfoPairs =
                         [
@@ -509,7 +705,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 10, 5, settings);
 
-        ws.Range(3, 1, 3, 10).Merge().Value = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
+        ws.Range(3, 1, 3, 10).Merge().Value = req.RetakeOnly ? "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN (THI LẠI)" : "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
         StyleTitleRow(ws.Range(3, 1, 3, 10), 13.5);
         ws.Row(3).Height = 26;
 
@@ -598,7 +794,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 10, 5, settings);
 
-        ws.Range(4, 1, 4, 10).Merge().Value = "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN";
+        ws.Range(4, 1, 4, 10).Merge().Value = req.RetakeOnly ? "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN (THI LẠI)" : "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN";
         StyleTitleRow(ws.Range(4, 1, 4, 10), 14);
         ws.Row(4).Height = 25;
 
@@ -682,7 +878,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 9, 5, settings);
 
-        ws.Range(3, 1, 3, 9).Merge().Value = "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN";
+        ws.Range(3, 1, 3, 9).Merge().Value = req.RetakeOnly ? "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN (THI LẠI)" : "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN";
         StyleTitleRow(ws.Range(3, 1, 3, 9), 14);
         ws.Row(3).Height = 25;
 
@@ -764,7 +960,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 11, 5, settings);
 
-        ws.Range(3, 1, 3, 11).Merge().Value = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
+        ws.Range(3, 1, 3, 11).Merge().Value = req.RetakeOnly ? "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN (THI LẠI)" : "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
         StyleTitleRow(ws.Range(3, 1, 3, 11), 13.5);
         ws.Row(3).Height = 25;
 
@@ -825,7 +1021,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 10, 5, settings);
 
-        ws.Range(4, 1, 4, 10).Merge().Value = "PHIẾU TỔNG HỢP ĐIỂM THI";
+        ws.Range(4, 1, 4, 10).Merge().Value = req.RetakeOnly ? "PHIẾU TỔNG HỢP ĐIỂM THI (THI LẠI)" : "PHIẾU TỔNG HỢP ĐIỂM THI";
         StyleTitleRow(ws.Range(4, 1, 4, 10), 14);
         ws.Row(4).Height = 24;
 
@@ -899,7 +1095,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 10, 5, settings);
 
-        ws.Range(3, 1, 3, 10).Merge().Value = "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
+        ws.Range(3, 1, 3, 10).Merge().Value = req.RetakeOnly ? "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN (THI LẠI)" : "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
         StyleTitleRow(ws.Range(3, 1, 3, 10), 13.5);
         ws.Row(3).Height = 25;
 
@@ -1121,7 +1317,7 @@ public static class ExamPaperExportService
     {
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Portrait;
-        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.Margins.Top = 0.45;
         ws.PageSetup.Margins.Bottom = 0.45;
         ws.PageSetup.Margins.Left = 0.35;

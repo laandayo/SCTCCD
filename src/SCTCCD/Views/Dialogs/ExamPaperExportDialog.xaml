@@ -41,8 +41,30 @@
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Margin="0,0,12,4" VerticalAlignment="Center">
                     <TextBlock Text="Học kỳ xuất/in:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <ComboBox x:Name="SemesterFilterCombo" Width="225" SelectionChanged="OnSemesterFilterChanged" />
+                    <ComboBox x:Name="SemesterFilterCombo" Width="210" SelectionChanged="OnSemesterFilterChanged" />
                 </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Margin="0,0,10,4" VerticalAlignment="Center">
+                    <TextBlock Text="Đối tượng:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="ExamModeCombo" Width="225" SelectionChanged="OnExamModeChanged">
+                        <ComboBoxItem Content="📝 Thi Lần 1 (Tất cả HV đủ ĐK)" Tag="Normal" IsSelected="True" />
+                        <ComboBoxItem Content="🔁 Thi Lại (Chỉ HV thi lại từng môn)" Tag="Retake" />
+                    </ComboBox>
+                </StackPanel>
+
+                <Button x:Name="SelectRetakeOnlyBtn"
+                        Content="🎯 Chỉ chọn môn có thi lại"
+                        Padding="9,5"
+                        Margin="0,0,8,4"
+                        ToolTip="Chuyển sang chế độ Thi Lại và tự động chỉ tích chọn các môn có học viên thi lại (&gt; 0 HV)"
+                        Click="OnSelectRetakeSubjectsOnlyClick" />
+
+                <Button Content="📚 Xuất/In Nhiều Lớp..."
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="10,5"
+                        Margin="0,0,8,4"
+                        ToolTip="Chọn nhanh nhiều lớp đã phân lịch biên bản thi để xuất Excel hoặc in A4 hàng loạt (Thi lần 1 hoặc Thi lại)"
+                        Click="OnOpenMultiClassExamPaperClick" />
 
                 <Button x:Name="ToggleCatalogBtn"
                         Content="➕ Thêm môn từ Danh mục DB"
@@ -153,6 +175,17 @@
                 <DataGridTextColumn Header="Môn học / Mô đun" Binding="{Binding SubjectName, UpdateSourceTrigger=PropertyChanged}" Width="1.45*" />
                 <DataGridTextColumn Header="TC" Binding="{Binding CreditsDisplay}" Width="42" IsReadOnly="True" />
                 <DataGridTextColumn Header="Kỳ" Binding="{Binding SemesterShort}" Width="54" IsReadOnly="True" />
+                <DataGridTemplateColumn Header="HV dự thi" Width="76">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding StudentCountDisplay}"
+                                       ToolTip="{Binding StudentCountTooltip}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       FontWeight="SemiBold" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
                 <DataGridTemplateColumn Header="Hình thức thi" Width="118">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>

@@ -2893,6 +2893,176 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public void ExamPaperExport_RetakeOnlyMode_FiltersToRetakeStudentsOnly_InExcelAndPrintableDocs()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"sctccd_exam_retake_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            var sc = new SchoolClass { Name = "TC Điện K28", ClassCode = "TCD28", AcademicYears = "2024 - 2026" };
+            sc.Students.Add(new StudentProfile { StudentCode = "SV1", FirstName = "Nguyễn", LastName = "Đạt", BirthDate = "01/01/2008" });
+            sc.Students.Add(new StudentProfile { StudentCode = "SV2", FirstName = "Trần", LastName = "Trượt", BirthDate = "02/02/2008" });
+            sc.Students.Add(new StudentProfile { StudentCode = "SV3", FirstName = "Lê", LastName = "Vắng", BirthDate = "03/03/2008" });
+            sc.Students.Add(new StudentProfile { StudentCode = "SV4", FirstName = "Phạm", LastName = "Nghỉ", BirthDate = "04/04/2008", DropoutFromSemester = "Kỳ 1" });
+
+            var sub = new SubjectModule
+            {
+                SubjectCode = "GDCT",
+                Name = "Giáo dục chính trị",
+                Semester = "Học kỳ 1 (Năm thứ 1)",
+                Credits = 2
+            };
+            sub.Grades.Add(new StudentSubjectGrade { StudentCode = "SV1", TestAverage = 8.0, Exam1 = 8.0, Summary1 = 8.0 });
+            sub.Grades.Add(new StudentSubjectGrade { StudentCode = "SV2", TestAverage = 4.0, Exam1 = 4.0, Summary1 = 4.0 });
+            sub.Grades.Add(new StudentSubjectGrade { StudentCode = "SV3", TestAverage = 6.0 }); // vắng cả L1 & L2
+            sub.Grades.Add(new StudentSubjectGrade { StudentCode = "SV4", TestAverage = 2.0, Exam1 = 2.0, Summary1 = 2.0 });
+            sc.Subjects.Add(sub);
+
+            var req = new ExamPaperSubjectRequest
+            {
+                SubjectCode = "GDCT",
+                SubjectName = "Giáo dục chính trị",
+                Semester = "Học kỳ 1 (Năm thứ 1)",
+                Credits = 2,
+                ExamType = ExamPaperType.Written,
+                ExamDate = "Sáng 29/12/2026",
+                ExamRoom = "Phòng 4.03",
+                RetakeOnly = true
+            };
+
+            var retakeStudents = ExamPaperExportService.GetRetakeStudentsForSubject(sc, req);
+            Assert.Equal(2, retakeStudents.Count);
+            Assert.Contains(retakeStudents, s => s.StudentCode == "SV2");
+            Assert.Contains(retakeStudents, s => s.StudentCode == "SV3");
+            Assert.DoesNotContain(retakeStudents, s => s.StudentCode == "SV1");
+            Assert.DoesNotContain(retakeStudents, s => s.StudentCode == "SV4");
+
+            Assert.StartsWith("BienBanThiLai_", ExamPaperExportService.BuildDefaultFileName(sc, req));
+
+            ExamPaperExportService.ExportSubjectExamPaperWorkbook(sc, req, new SCTCCD.Settings.AppSettings(), tempFile);
+            using (var wb = new XLWorkbook(tempFile))
+            {
+                var ws = wb.Worksheet(ExamPaperExportService.SheetDsLyThuyet);
+                Assert.Contains("(THI LẠI)", ws.Cell(3, 1).GetString());
+                var exportedCodes = new List<string>();
+                for (int r = 1; r <= ws.LastRowUsed()!.RowNumber(); r++)
+                {
+                    var code = ws.Cell(r, 3).GetString().Trim();
+                    if (code.StartsWith("SV", StringComparison.OrdinalIgnoreCase))
+                        exportedCodes.Add(code);
+                }
+                Assert.Equal(2, exportedCodes.Count);
+                Assert.Contains("SV2", exportedCodes);
+                Assert.Contains("SV3", exportedCodes);
+            }
+
+            var docs = ExamPaperExportService.BuildPrintableDocuments(sc, req, new SCTCCD.Settings.AppSettings());
+            Assert.Equal(2, docs.Count);
+            Assert.Contains("(THI LẠI)", docs[0].Document.ReportTitle);
+            Assert.Equal(2, docs[0].Document.Table.Rows.Count);
+            Assert.Equal(2, docs[1].Document.Table.Rows.Count);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void ExamPaperExport_MultiClassBatch_AndAllExcelExports_UseFitOneByOnePageSetup()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_multiclass_exampaper_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var ws = new CohortWorkspace();
+
+            var cls1 = new SchoolClass { Name = "TC Điện A K28", ClassCode = "DA28", AcademicYears = "2024 - 2026" };
+            cls1.Students.Add(new StudentProfile { StudentCode = "A1", FirstName = "Nguyễn", LastName = "Rớt" });
+            var sub1 = new SubjectModule { SubjectCode = "GDCT", Name = "Giáo dục chính trị", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 2 };
+            sub1.Grades.Add(new StudentSubjectGrade { StudentCode = "A1", TestAverage = 4.0, Exam1 = 4.0, Summary1 = 4.0 });
+            cls1.Subjects.Add(sub1);
+
+            var cls2 = new SchoolClass { Name = "TC Điện B K28", ClassCode = "DB28", AcademicYears = "2024 - 2026" };
+            cls2.Students.Add(new StudentProfile { StudentCode = "B1", FirstName = "Trần", LastName = "Đạt" });
+            var sub2 = new SubjectModule { SubjectCode = "GDCT", Name = "Giáo dục chính trị", Semester = "Học kỳ 1 (Năm thứ 1)", Credits = 2 };
+            sub2.Grades.Add(new StudentSubjectGrade { StudentCode = "B1", TestAverage = 8.0, Exam1 = 8.0, Summary1 = 8.0 });
+            cls2.Subjects.Add(sub2);
+
+            var cls3 = new SchoolClass { Name = "TC Chưa Lịch K28", ClassCode = "CL28", AcademicYears = "2024 - 2026" };
+
+            ws.Classes.AddRange([cls1, cls2, cls3]);
+            ws.ExamPaperSchedules.Add(new ExamPaperScheduleItem
+            {
+                ClassId = cls1.Id,
+                Semester = "Học kỳ 1 (Năm thứ 1)",
+                SubjectCode = "GDCT",
+                SubjectName = "Giáo dục chính trị",
+                Credits = 2,
+                ExamType = (int)ExamPaperType.Written,
+                ExamSession = "Sáng",
+                ExamDateIso = "2026-12-30",
+                IsSelected = true,
+                AddedOrder = 10
+            });
+            ws.ExamPaperSchedules.Add(new ExamPaperScheduleItem
+            {
+                ClassId = cls2.Id,
+                Semester = "Học kỳ 1 (Năm thứ 1)",
+                SubjectCode = "GDCT",
+                SubjectName = "Giáo dục chính trị",
+                Credits = 2,
+                ExamType = (int)ExamPaperType.Written,
+                ExamSession = "Chiều",
+                ExamDateIso = "2026-12-30",
+                IsSelected = true,
+                AddedOrder = 20
+            });
+
+            var settings = new SCTCCD.Settings.AppSettings();
+
+            // Normal mode: xuất 2 file (cls1 & cls2), bỏ qua cls3 chưa phân lịch
+            var normalDir = Path.Combine(tempDir, "normal");
+            var normalFiles = ExamPaperExportService.ExportMultiClassExamPaperWorkbooks(
+                ws, [cls1, cls2, cls3], null, retakeOnly: false, settings, normalDir, createClassSubfolders: true);
+            Assert.Equal(2, normalFiles.Count);
+
+            using (var wb = new XLWorkbook(normalFiles[0]))
+            {
+                foreach (var sheet in wb.Worksheets)
+                {
+                    Assert.Equal(1, sheet.PageSetup.PagesWide);
+                    Assert.Equal(1, sheet.PageSetup.PagesTall);
+                    Assert.True(sheet.PageSetup.CenterHorizontally);
+                }
+            }
+
+            // Retake mode: chỉ xuất 1 file cho cls1 (cls2 không có HV thi lại)
+            var retakeDir = Path.Combine(tempDir, "retake");
+            var retakeFiles = ExamPaperExportService.ExportMultiClassExamPaperWorkbooks(
+                ws, [cls1, cls2, cls3], null, retakeOnly: true, settings, retakeDir, createClassSubfolders: false);
+            var retakeFile = Assert.Single(retakeFiles);
+            Assert.StartsWith("BienBanThiLai_", Path.GetFileName(retakeFile));
+
+            // Kiểm tra xuất tổng hợp KQ Học tập & RL cũng Fit 1x1
+            var acFile = Path.Combine(tempDir, "kq_ht_rl.xlsx");
+            AcademicConductReportService.ExportAcademicConductSummaryWorkbook([cls1], ws, acFile, 1, settings);
+            using (var wb = new XLWorkbook(acFile))
+            {
+                foreach (var sheet in wb.Worksheets)
+                {
+                    Assert.Equal(1, sheet.PageSetup.PagesWide);
+                    Assert.Equal(1, sheet.PageSetup.PagesTall);
+                    Assert.True(sheet.PageSetup.CenterHorizontally);
+                }
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ExamPaperSchedules_PersistAcrossAppRestart_AndPreserveNewestFirstOrder()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_examsched_{Guid.NewGuid():N}");

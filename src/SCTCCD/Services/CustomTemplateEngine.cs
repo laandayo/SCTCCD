@@ -272,6 +272,7 @@ public sealed class CustomTemplateEngine
         }
 
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.CenterHorizontally = true;
         wb.SaveAs(outputPath);
     }

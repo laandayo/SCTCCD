@@ -337,7 +337,7 @@ public static class StudentDetailSummaryService
         ws.Column(4).Width = Math.Max(ws.Column(4).Width, 28);
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
         ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
-        ws.PageSetup.FitToPages(1, 0);
+        ws.PageSetup.FitToPages(1, 1);
         ws.PageSetup.CenterHorizontally = true;
 
         wb.SaveAs(outputPath);
