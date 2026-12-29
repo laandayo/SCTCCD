@@ -303,15 +303,16 @@ public static class ExamPaperExportService
         var requests = new List<ExamPaperSubjectRequest>();
         foreach (var s in chosen)
         {
-            var dt = DateTime.TryParseExact(
+            var dateText = DateTime.TryParseExact(
                 s.ExamDateIso,
                 "yyyy-MM-dd",
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.None,
                 out var parsed)
-                ? parsed
-                : DateTime.Today;
-            var session = string.Equals(s.ExamSession, "Chiều", StringComparison.OrdinalIgnoreCase) ? "Chiều" : "Sáng";
+                ? parsed.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+                : string.Empty;
+            var session = s.ExamSession?.Trim() ?? string.Empty;
+            var examDateDisplay = string.Join(" ", new[] { session, dateText }.Where(p => !string.IsNullOrWhiteSpace(p)));
             var examType = Enum.IsDefined(typeof(ExamPaperType), s.ExamType)
                 ? (ExamPaperType)s.ExamType
                 : SuggestExamType(s.SubjectName);
@@ -323,7 +324,7 @@ public static class ExamPaperExportService
                 Credits = s.Credits,
                 Semester = s.Semester,
                 ExamType = examType,
-                ExamDate = $"{session} {dt:dd/MM/yyyy}",
+                ExamDate = examDateDisplay,
                 ExamRoom = s.ExamRoom.Trim(),
                 RetakeOnly = retakeOnly
             };
@@ -429,7 +430,7 @@ public static class ExamPaperExportService
         AppSettings settings)
     {
         var students = GetStudentsForExamPaper(sc, req);
-        var retakeSuffix = req.RetakeOnly ? " (THI LẠI)" : string.Empty;
+        var retakeSuffix = req.RetakeOnly ? " (LẦN 2)" : string.Empty;
         var semTitle = ResolveOfficialSemesterTitle(req.Semester);
         var governing = string.IsNullOrWhiteSpace(settings.GoverningBody) ? "ỦY BAN NHÂN DÂN TỈNH QUẢNG TRỊ" : settings.GoverningBody.Trim().ToUpperInvariant();
         var school = string.IsNullOrWhiteSpace(settings.SchoolName) ? "TRƯỜNG CAO ĐẲNG KỸ THUẬT C - N NGHIỆP" : settings.SchoolName.Trim().ToUpperInvariant();
@@ -755,7 +756,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 10, 5, settings);
 
-        ws.Range(3, 1, 3, 10).Merge().Value = req.RetakeOnly ? "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN (THI LẠI)" : "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
+        ws.Range(3, 1, 3, 10).Merge().Value = req.RetakeOnly ? "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN (LẦN 2)" : "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
         StyleTitleRow(ws.Range(3, 1, 3, 10), 13.5);
         ws.Row(3).Height = 26;
 
@@ -844,7 +845,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 10, 5, settings);
 
-        ws.Range(4, 1, 4, 10).Merge().Value = req.RetakeOnly ? "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN (THI LẠI)" : "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN";
+        ws.Range(4, 1, 4, 10).Merge().Value = req.RetakeOnly ? "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN (LẦN 2)" : "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN";
         StyleTitleRow(ws.Range(4, 1, 4, 10), 14);
         ws.Row(4).Height = 25;
 
@@ -928,7 +929,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 9, 5, settings);
 
-        ws.Range(3, 1, 3, 9).Merge().Value = req.RetakeOnly ? "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN (THI LẠI)" : "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN";
+        ws.Range(3, 1, 3, 9).Merge().Value = req.RetakeOnly ? "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN (LẦN 2)" : "ĐIỂM TỔNG KẾT MÔN HỌC/MÔ ĐUN";
         StyleTitleRow(ws.Range(3, 1, 3, 9), 14);
         ws.Row(3).Height = 25;
 
@@ -1010,7 +1011,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 11, 5, settings);
 
-        ws.Range(3, 1, 3, 11).Merge().Value = req.RetakeOnly ? "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN (THI LẠI)" : "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
+        ws.Range(3, 1, 3, 11).Merge().Value = req.RetakeOnly ? "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN (LẦN 2)" : "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
         StyleTitleRow(ws.Range(3, 1, 3, 11), 13.5);
         ws.Row(3).Height = 25;
 
@@ -1071,7 +1072,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 10, 5, settings);
 
-        ws.Range(4, 1, 4, 10).Merge().Value = req.RetakeOnly ? "PHIẾU TỔNG HỢP ĐIỂM THI (THI LẠI)" : "PHIẾU TỔNG HỢP ĐIỂM THI";
+        ws.Range(4, 1, 4, 10).Merge().Value = req.RetakeOnly ? "PHIẾU TỔNG HỢP ĐIỂM THI (LẦN 2)" : "PHIẾU TỔNG HỢP ĐIỂM THI";
         StyleTitleRow(ws.Range(4, 1, 4, 10), 14);
         ws.Row(4).Height = 24;
 
@@ -1145,7 +1146,7 @@ public static class ExamPaperExportService
 
         WriteHeaderQuocHieu(ws, 10, 5, settings);
 
-        ws.Range(3, 1, 3, 10).Merge().Value = req.RetakeOnly ? "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN (THI LẠI)" : "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
+        ws.Range(3, 1, 3, 10).Merge().Value = req.RetakeOnly ? "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN (LẦN 2)" : "DANH SÁCH HỌC SINH DỰ THI KT MÔN HỌC/MÔĐUN";
         StyleTitleRow(ws.Range(3, 1, 3, 10), 13.5);
         ws.Row(3).Height = 25;
 

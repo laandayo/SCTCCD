@@ -2942,7 +2942,7 @@ public class CoreBusinessAndUpdateTests
             using (var wb = new XLWorkbook(tempFile))
             {
                 var ws = wb.Worksheet(ExamPaperExportService.SheetDsLyThuyet);
-                Assert.Contains("(THI LẠI)", ws.Cell(3, 1).GetString());
+                Assert.Contains("(LẦN 2)", ws.Cell(3, 1).GetString());
                 var exportedCodes = new List<string>();
                 for (int r = 1; r <= ws.LastRowUsed()!.RowNumber(); r++)
                 {
@@ -2957,7 +2957,7 @@ public class CoreBusinessAndUpdateTests
 
             var docs = ExamPaperExportService.BuildPrintableDocuments(sc, req, new SCTCCD.Settings.AppSettings());
             Assert.Equal(2, docs.Count);
-            Assert.Contains("(THI LẠI)", docs[0].Document.ReportTitle);
+            Assert.Contains("(LẦN 2)", docs[0].Document.ReportTitle);
             Assert.Equal(2, docs[0].Document.Table.Rows.Count);
             Assert.Equal(2, docs[1].Document.Table.Rows.Count);
         }
@@ -3118,6 +3118,45 @@ public class CoreBusinessAndUpdateTests
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
+    }
+
+    [Fact]
+    public void ExamPaperExport_AllowsBlankExamDateTime_AndFormatsDdMmYyyyWhenPresent()
+    {
+        var ws = new CohortWorkspace();
+        var cls = new SchoolClass { Name = "TC Điện A K28", ClassCode = "DA28", AcademicYears = "2024 - 2026" };
+        cls.Students.Add(new StudentProfile { StudentCode = "A1", FirstName = "Nguyễn", LastName = "An" });
+        ws.Classes.Add(cls);
+
+        ws.ExamPaperSchedules.Add(new ExamPaperScheduleItem
+        {
+            ClassId = cls.Id,
+            Semester = "Học kỳ 1 (Năm thứ 1)",
+            SubjectCode = "M1",
+            SubjectName = "Môn để trống ngày",
+            ExamType = (int)ExamPaperType.Written,
+            ExamSession = string.Empty,
+            ExamDateIso = string.Empty,
+            IsSelected = true,
+            AddedOrder = 20
+        });
+        ws.ExamPaperSchedules.Add(new ExamPaperScheduleItem
+        {
+            ClassId = cls.Id,
+            Semester = "Học kỳ 1 (Năm thứ 1)",
+            SubjectCode = "M2",
+            SubjectName = "Môn có ngày",
+            ExamType = (int)ExamPaperType.Practical,
+            ExamSession = "Sáng",
+            ExamDateIso = "2026-12-29",
+            IsSelected = true,
+            AddedOrder = 10
+        });
+
+        var reqs = ExamPaperExportService.BuildRequestsFromSavedSchedule(ws, cls, 1, retakeOnly: false);
+        Assert.Equal(2, reqs.Count);
+        Assert.Equal(string.Empty, reqs[0].ExamDate);
+        Assert.Equal("Sáng 29/12/2026", reqs[1].ExamDate);
     }
 
     [Fact]

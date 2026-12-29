@@ -82,9 +82,10 @@
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Tên lớp" Binding="{Binding ClassName}" Width="2*" IsReadOnly="True" />
                 <DataGridTextColumn Header="Khóa" Binding="{Binding CohortLabel}" Width="82" IsReadOnly="True" />
-                <DataGridTextColumn Header="Kỳ xuất" Binding="{Binding SemesterDisplay}" Width="86" IsReadOnly="True" />
-                <DataGridTextColumn Header="Môn thi" Binding="{Binding SubjectCountDisplay}" Width="112" IsReadOnly="True" />
-                <DataGridTemplateColumn Header="HV dự thi" Width="108">
+                <DataGridTextColumn Header="Kỳ xuất" Binding="{Binding SemesterDisplay}" Width="74" IsReadOnly="True" />
+                <DataGridTextColumn Header="Môn thi" Binding="{Binding SubjectCountDisplay}" Width="82" IsReadOnly="True" />
+                <DataGridTextColumn Header="Viết / TH / TA" Binding="{Binding ExamTypeBreakdownDisplay}" Width="148" IsReadOnly="True" />
+                <DataGridTemplateColumn Header="HV dự thi" Width="96">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <TextBlock Text="{Binding StudentCountDisplay}"

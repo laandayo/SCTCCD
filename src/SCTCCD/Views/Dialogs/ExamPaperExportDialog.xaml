@@ -74,7 +74,8 @@
                         ToolTip="Chọn thêm các môn học từ Danh mục Môn học toàn Database (hiển thị kèm số tín chỉ)"
                         Click="OnToggleCatalogPanelClick" />
 
-                <Button Content="📥 Nạp thêm từ môn của lớp"
+                <Button x:Name="AppendClassSubjectsBtn"
+                        Content="📥 Nạp thêm từ môn của lớp"
                         Padding="10,5"
                         Margin="0,0,8,4"
                         ToolTip="Thêm các môn học hiện có của lớp (theo học kỳ đang chọn) vào lịch thi nếu chưa có"
@@ -172,7 +173,7 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Nguồn" Binding="{Binding SourceLabel}" Width="52" IsReadOnly="True" />
-                <DataGridTextColumn Header="Môn học / Mô đun" Binding="{Binding SubjectName, UpdateSourceTrigger=PropertyChanged}" Width="1.45*" />
+                <DataGridTextColumn x:Name="ColSubjectName" Header="Môn học / Mô đun" Binding="{Binding SubjectName, UpdateSourceTrigger=PropertyChanged}" Width="1.45*" />
                 <DataGridTextColumn Header="TC" Binding="{Binding CreditsDisplay}" Width="42" IsReadOnly="True" />
                 <DataGridTextColumn Header="Kỳ" Binding="{Binding SemesterShort}" Width="54" IsReadOnly="True" />
                 <DataGridTemplateColumn Header="HV dự thi" Width="76">
@@ -191,6 +192,7 @@
                         <DataTemplate>
                             <ComboBox SelectedItem="{Binding ExamType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                       ItemsSource="{Binding AvailableExamTypes}"
+                                      IsEnabled="{Binding IsEditMode}"
                                       Padding="6,2">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
@@ -201,7 +203,7 @@
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Thời gian thực hiện (Buổi / Ngày thi)" Width="264">
+                <DataGridTemplateColumn Header="Thời gian thực hiện (Buổi / Ngày thi)" Width="292">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <Grid Margin="2,1">
@@ -209,21 +211,36 @@
                                     <ColumnDefinition Width="72" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <ComboBox Grid.Column="0"
                                           SelectedItem="{Binding ExamSession, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                           ItemsSource="{Binding AvailableSessions}"
+                                          IsEnabled="{Binding IsEditMode}"
+                                          ToolTip="Chọn Sáng / Chiều hoặc để trống"
                                           Padding="6,2"
                                           Margin="0,0,4,0" />
                                 <DatePicker Grid.Column="1"
+                                            xml:lang="vi-VN"
                                             SelectedDate="{Binding ExamDateValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            IsEnabled="{Binding IsEditMode}"
+                                            ToolTip="Định dạng dd/MM/yyyy (có thể để trống)"
                                             Margin="0,0,4,0" />
                                 <Button Grid.Column="2"
                                         Content="+1"
                                         Padding="7,2"
                                         MinWidth="34"
+                                        IsEnabled="{Binding IsEditMode}"
                                         ToolTip="Tăng ngày thi lên +1 ngày"
+                                        Margin="0,0,3,0"
                                         Click="OnIncrementDateClick" />
+                                <Button Grid.Column="3"
+                                        Content="✕"
+                                        Padding="6,2"
+                                        MinWidth="26"
+                                        IsEnabled="{Binding IsEditMode}"
+                                        ToolTip="Xóa trống Buổi và Ngày thi"
+                                        Click="OnClearDateTimeClick" />
                             </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
@@ -244,6 +261,7 @@
                                 <Button Grid.Column="1"
                                         Content="🚪 Chọn"
                                         Padding="7,2"
+                                        IsEnabled="{Binding IsEditMode}"
                                         Click="OnPickRoomForRowClick" />
                             </Grid>
                         </DataTemplate>
@@ -254,6 +272,7 @@
                         <DataTemplate>
                             <Button Content="🗑️"
                                     Padding="4,2"
+                                    IsEnabled="{Binding IsEditMode}"
                                     ToolTip="Xóa môn này khỏi lịch in biên bản thi"
                                     Click="OnRemoveRowClick" />
                         </DataTemplate>

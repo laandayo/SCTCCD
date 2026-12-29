@@ -57,6 +57,7 @@ public partial class ExamRoomPickerDialog : Window
 
     private void OnCreateRoomClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("thêm phòng thi")) return;
         var room = NewRoomBox.Text?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(room))
         {
@@ -79,6 +80,7 @@ public partial class ExamRoomPickerDialog : Window
 
     private void OnDeleteRoomClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("xóa phòng thi")) return;
         if (RoomsListBox.SelectedItem is not string room || string.IsNullOrWhiteSpace(room))
             return;
 

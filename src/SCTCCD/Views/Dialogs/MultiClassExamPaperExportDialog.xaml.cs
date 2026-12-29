@@ -24,6 +24,13 @@ public sealed class MultiClassExamPaperRow : INotifyPropertyChanged
     public string SemesterDisplay => ResolvedSemesterNumber > 0 ? $"Kỳ {ResolvedSemesterNumber}" : "—";
     public int SubjectCount { get; init; }
     public string SubjectCountDisplay => $"{SubjectCount} môn";
+    public int WrittenSubjects { get; init; }
+    public int WrittenTurns { get; init; }
+    public int PracticalSubjects { get; init; }
+    public int PracticalTurns { get; init; }
+    public int EnglishSubjects { get; init; }
+    public int EnglishTurns { get; init; }
+    public string ExamTypeBreakdownDisplay => $"V:{WrittenSubjects} • TH:{PracticalSubjects} • TA:{EnglishSubjects}";
     public int StudentOrTurnCount { get; init; }
     public string StudentCountDisplay { get; init; } = "0 HV";
     public string DetailTooltip { get; init; } = string.Empty;
@@ -140,6 +147,8 @@ public partial class MultiClassExamPaperExportDialog : Window
                 int countVal;
                 string countDisplay;
                 string tip;
+                int wSub = 0, wTurn = 0, pSub = 0, pTurn = 0, eSub = 0, eTurn = 0;
+
                 if (retakeOnly)
                 {
                     var lines = new List<string>();
@@ -148,20 +157,35 @@ public partial class MultiClassExamPaperExportDialog : Window
                     {
                         int n = ExamPaperExportService.GetRetakeStudentsForSubject(sc, req).Count;
                         turns += n;
-                        lines.Add($"• {req.SubjectName}: {n} HV");
+                        switch (req.ExamType)
+                        {
+                            case ExamPaperType.Practical: pSub++; pTurn += n; break;
+                            case ExamPaperType.English: eSub++; eTurn += n; break;
+                            default: wSub++; wTurn += n; break;
+                        }
+                        lines.Add($"• {req.SubjectName} ({ExamPaperExportService.GetExamTypeDisplayName(req.ExamType)}): {n} HV");
                     }
                     countVal = turns;
                     countDisplay = $"{turns} lượt";
                     tip = requests.Count == 0
                         ? $"Kỳ {resolvedSem}: Các môn trong lịch thi chưa có học viên thi lại."
-                        : $"Kỳ {resolvedSem} — Môn có thi lại ({requests.Count} môn):\n{string.Join("\n", lines.Take(15))}";
+                        : $"Kỳ {resolvedSem} — Viết: {wSub} ({wTurn} lượt) | Thực hành: {pSub} ({pTurn} lượt) | Tiếng Anh: {eSub} ({eTurn} lượt)\n{string.Join("\n", lines.Take(15))}";
                 }
                 else
                 {
                     var semName = SemesterCatalog.All.FirstOrDefault(x => x.Number == resolvedSem)?.CanonicalName;
                     countVal = ExamPaperExportService.GetEligibleStudents(sc, semName).Count;
                     countDisplay = $"{countVal} HV";
-                    tip = $"Kỳ {resolvedSem} — Danh sách môn sẽ xuất ({requests.Count} môn):\n" +
+                    foreach (var req in requests)
+                    {
+                        switch (req.ExamType)
+                        {
+                            case ExamPaperType.Practical: pSub++; pTurn += countVal; break;
+                            case ExamPaperType.English: eSub++; eTurn += countVal; break;
+                            default: wSub++; wTurn += countVal; break;
+                        }
+                    }
+                    tip = $"Kỳ {resolvedSem} — Viết: {wSub} | Thực hành: {pSub} | Tiếng Anh: {eSub}\n" +
                           string.Join("\n", requests.Take(15).Select(r => $"• {r.SubjectName} ({ExamPaperExportService.GetExamTypeDisplayName(r.ExamType)})"));
                 }
 
@@ -175,6 +199,12 @@ public partial class MultiClassExamPaperExportDialog : Window
                     SchoolClass = sc,
                     ResolvedSemesterNumber = resolvedSem,
                     SubjectCount = requests.Count,
+                    WrittenSubjects = wSub,
+                    WrittenTurns = wTurn,
+                    PracticalSubjects = pSub,
+                    PracticalTurns = pTurn,
+                    EnglishSubjects = eSub,
+                    EnglishTurns = eTurn,
                     StudentOrTurnCount = countVal,
                     StudentCountDisplay = countDisplay,
                     DetailTooltip = tip,
@@ -192,8 +222,22 @@ public partial class MultiClassExamPaperExportDialog : Window
         var selected = _rows.Where(r => r.IsSelected && r.SubjectCount > 0).ToList();
         int distinctClasses = selected.Select(r => r.SchoolClass.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         int totalSubjects = selected.Sum(r => r.SubjectCount);
-        var modeLabel = IsRetakeOnlyMode() ? "🔁 Thi lại" : "📝 Thi lần 1";
-        SummaryText.Text = $"{modeLabel} • Đã chọn {selected.Count}/{_rows.Count} mục ({distinctClasses} lớp) • Tổng {totalSubjects} file Excel (mỗi môn 1 file)";
+        int wSub = selected.Sum(r => r.WrittenSubjects);
+        int wTurn = selected.Sum(r => r.WrittenTurns);
+        int pSub = selected.Sum(r => r.PracticalSubjects);
+        int pTurn = selected.Sum(r => r.PracticalTurns);
+        int eSub = selected.Sum(r => r.EnglishSubjects);
+        int eTurn = selected.Sum(r => r.EnglishTurns);
+
+        if (IsRetakeOnlyMode())
+        {
+            int totalTurns = wTurn + pTurn + eTurn;
+            SummaryText.Text = $"🔁 Thi lại • {selected.Count} mục ({distinctClasses} lớp) • {totalSubjects} file ({totalTurns} lượt) • Viết: {wSub} ({wTurn} lượt) | TH: {pSub} ({pTurn} lượt) | TA: {eSub} ({eTurn} lượt)";
+        }
+        else
+        {
+            SummaryText.Text = $"📝 Thi lần 1 • {selected.Count} mục ({distinctClasses} lớp) • {totalSubjects} file • Viết: {wSub} | TH: {pSub} | TA: {eSub}";
+        }
     }
 
     private void OnSelectRetakeClassesOnlyClick(object sender, RoutedEventArgs e)

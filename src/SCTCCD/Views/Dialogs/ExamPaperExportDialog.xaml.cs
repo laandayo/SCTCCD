@@ -29,9 +29,10 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
     private bool _isSelected = true;
     private string _subjectName = string.Empty;
     private ExamTypeChoice _examType;
-    private string _examSession = "Sáng";
-    private DateTime? _examDateValue = DateTime.Today;
+    private string _examSession = string.Empty;
+    private DateTime? _examDateValue;
     private string _examRoom = string.Empty;
+    private bool _isEditMode = true;
     private int _studentCount;
     private string _studentCountTooltip = string.Empty;
 
@@ -42,7 +43,7 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
         new() { Value = ExamPaperType.English, DisplayName = "Tiếng Anh" }
     ];
 
-    public static IReadOnlyList<string> SessionOptions { get; } = ["Sáng", "Chiều"];
+    public static IReadOnlyList<string> SessionOptions { get; } = ["", "Sáng", "Chiều"];
 
     public IReadOnlyList<ExamTypeChoice> AvailableExamTypes => ExamTypeOptions;
     public IReadOnlyList<string> AvailableSessions => SessionOptions;
@@ -115,12 +116,26 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
         }
     }
 
+    public bool IsEditMode
+    {
+        get => _isEditMode;
+        set
+        {
+            if (_isEditMode == value) return;
+            _isEditMode = value;
+            OnPropertyChanged();
+        }
+    }
+
     public string ExamSession
     {
         get => _examSession;
         set
         {
-            var normalized = string.Equals(value, "Chiều", StringComparison.OrdinalIgnoreCase) ? "Chiều" : "Sáng";
+            var raw = value?.Trim() ?? string.Empty;
+            var normalized = string.Equals(raw, "Chiều", StringComparison.OrdinalIgnoreCase)
+                ? "Chiều"
+                : (string.Equals(raw, "Sáng", StringComparison.OrdinalIgnoreCase) ? "Sáng" : string.Empty);
             if (_examSession == normalized) return;
             _examSession = normalized;
             OnPropertyChanged();
@@ -157,8 +172,10 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
 
     public string FormatExamDateForOutput()
     {
-        var d = (_examDateValue ?? DateTime.Today).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-        return $"{_examSession} {d}";
+        var d = _examDateValue.HasValue
+            ? _examDateValue.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+            : string.Empty;
+        return string.Join(" ", new[] { _examSession, d }.Where(p => !string.IsNullOrWhiteSpace(p)));
     }
 
     public ExamPaperRowItem(ExamPaperType suggestedType, Action onChanged, Action? onSubjectNameChanged = null)
@@ -179,7 +196,9 @@ public sealed class ExamPaperRowItem : INotifyPropertyChanged
         SourceLabel = SourceLabel,
         ExamType = (int)ExamType.Value,
         ExamSession = ExamSession,
-        ExamDateIso = (_examDateValue ?? DateTime.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        ExamDateIso = _examDateValue.HasValue
+            ? _examDateValue.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : string.Empty,
         ExamRoom = ExamRoom.Trim(),
         IsSelected = IsSelected,
         AddedOrder = AddedOrder
@@ -255,6 +274,27 @@ public partial class ExamPaperExportDialog : Window
         BuildCatalogSource();
         LoadSavedScheduleForCurrentSemester();
         _suppressFilterEvents = false;
+        _shell.InspectModeChanged += OnShellInspectModeChanged;
+        Closed += (_, _) => _shell.InspectModeChanged -= OnShellInspectModeChanged;
+        ApplyInspectMode();
+    }
+
+    private void OnShellInspectModeChanged(object? sender, EventArgs e)
+        => Dispatcher.InvokeAsync(ApplyInspectMode);
+
+    private void ApplyInspectMode()
+    {
+        bool edit = _shell.IsEditMode;
+        ToggleCatalogBtn.IsEnabled = edit;
+        AppendClassSubjectsBtn.IsEnabled = edit;
+        ColSubjectName.IsReadOnly = !edit;
+        if (!edit && CatalogPickerPanel.Visibility == Visibility.Visible)
+            CatalogPickerPanel.Visibility = Visibility.Collapsed;
+
+        foreach (var row in _rows)
+            row.IsEditMode = edit;
+
+        UpdateSummary(savedToDbHint: false);
     }
 
     private bool IsRetakeOnlyMode()
@@ -383,14 +423,15 @@ public partial class ExamPaperExportDialog : Window
         foreach (var s in saved)
         {
             if (s.AddedOrder > _lastTick) _lastTick = s.AddedOrder;
-            DateTime parsedDate = DateTime.TryParseExact(
-                s.ExamDateIso,
-                "yyyy-MM-dd",
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out var dt)
+            DateTime? parsedDate = !string.IsNullOrWhiteSpace(s.ExamDateIso) &&
+                DateTime.TryParseExact(
+                    s.ExamDateIso,
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out var dt)
                 ? dt
-                : DateTime.Today;
+                : null;
 
             var examType = Enum.IsDefined(typeof(ExamPaperType), s.ExamType)
                 ? (ExamPaperType)s.ExamType
@@ -405,22 +446,28 @@ public partial class ExamPaperExportDialog : Window
                 Credits = s.Credits,
                 Semester = activeSem,
                 SourceLabel = string.IsNullOrWhiteSpace(s.SourceLabel) ? "DB" : s.SourceLabel,
-                ExamSession = string.IsNullOrWhiteSpace(s.ExamSession) ? "Sáng" : s.ExamSession,
+                ExamSession = s.ExamSession?.Trim() ?? string.Empty,
                 ExamDateValue = parsedDate,
                 ExamRoom = s.ExamRoom,
                 IsSelected = s.IsSelected,
+                IsEditMode = _shell.IsEditMode,
                 AddedOrder = s.AddedOrder
             });
         }
 
         _suppressPersist = false;
         RefreshRowStudentCounts();
-        UpdateSummary(savedToDbHint: saved.Count > 0);
+        UpdateSummary(savedToDbHint: saved.Count > 0 && _shell.IsEditMode);
     }
 
     private void PersistCurrentSchedule()
     {
         if (_suppressPersist) return;
+        if (!_shell.IsEditMode)
+        {
+            UpdateSummary(savedToDbHint: false);
+            return;
+        }
         var activeSem = GetSelectedSemester();
         int activeSemNum = SemesterCatalog.GetSemesterNumber(activeSem);
 
@@ -449,22 +496,32 @@ public partial class ExamPaperExportDialog : Window
     {
         if (SummaryStatusText is null) return;
         var selected = _rows.Where(r => r.IsSelected).ToList();
-        var dbHint = savedToDbHint ? " • 💾 Đã lưu lịch" : string.Empty;
+        var lockHint = _shell.IsInspectMode ? " • 🔒 Chế độ Dò (Chỉ xem)" : (savedToDbHint ? " • 💾 Đã lưu lịch" : string.Empty);
 
         if (IsRetakeOnlyMode())
         {
             var validSelected = selected.Where(r => r.StudentCount > 0).ToList();
             int skippedZero = selected.Count - validSelected.Count;
             int totalRetakeTurns = validSelected.Sum(r => r.StudentCount);
+            int wSub = validSelected.Count(r => r.ExamType.Value == ExamPaperType.Written);
+            int wTurn = validSelected.Where(r => r.ExamType.Value == ExamPaperType.Written).Sum(r => r.StudentCount);
+            int pSub = validSelected.Count(r => r.ExamType.Value == ExamPaperType.Practical);
+            int pTurn = validSelected.Where(r => r.ExamType.Value == ExamPaperType.Practical).Sum(r => r.StudentCount);
+            int eSub = validSelected.Count(r => r.ExamType.Value == ExamPaperType.English);
+            int eTurn = validSelected.Where(r => r.ExamType.Value == ExamPaperType.English).Sum(r => r.StudentCount);
+
             var skipNote = skippedZero > 0 ? $" (bỏ qua {skippedZero} môn 0 HV)" : string.Empty;
-            SummaryStatusText.Text = $"🔁 Chế độ THI LẠI • Đã chọn {validSelected.Count}/{_rows.Count} môn có HV thi lại • Tổng {totalRetakeTurns} lượt thi lại{skipNote}{dbHint}";
+            SummaryStatusText.Text = $"🔁 THI LẠI • {validSelected.Count}/{_rows.Count} môn ({totalRetakeTurns} lượt) • Viết: {wSub} ({wTurn} lượt) | TH: {pSub} ({pTurn} lượt) | TA: {eSub} ({eTurn} lượt){skipNote}{lockHint}";
             return;
         }
 
         int totalSheets = selected.Sum(r => ExamPaperExportService.GetSheetNamesForExamType(r.ExamType.Value).Count);
+        int wCount = selected.Count(r => r.ExamType.Value == ExamPaperType.Written);
+        int pCount = selected.Count(r => r.ExamType.Value == ExamPaperType.Practical);
+        int eCount = selected.Count(r => r.ExamType.Value == ExamPaperType.English);
         var activeSem = GetSelectedSemester();
         int eligibleCount = ExamPaperExportService.GetEligibleStudents(_schoolClass, activeSem).Count;
-        SummaryStatusText.Text = $"Đã chọn {selected.Count}/{_rows.Count} môn • {selected.Count} file Excel ({totalSheets} sheet) • HV dự thi: {eligibleCount} HV{dbHint}";
+        SummaryStatusText.Text = $"Đã chọn {selected.Count}/{_rows.Count} môn ({totalSheets} sheet) • Viết: {wCount} | TH: {pCount} | TA: {eCount} • {eligibleCount} HV{lockHint}";
     }
 
     private void OnExamModeChanged(object sender, SelectionChangedEventArgs e)
@@ -513,6 +570,7 @@ public partial class ExamPaperExportDialog : Window
 
     private void OnAppendClassSubjectsClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("nạp thêm môn vào lịch thi")) return;
         var activeSem = GetSelectedSemester();
         int activeSemNum = SemesterCatalog.GetSemesterNumber(activeSem);
         var subjects = _schoolClass.Subjects
@@ -575,6 +633,7 @@ public partial class ExamPaperExportDialog : Window
 
     private void OnToggleCatalogPanelClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("thêm môn từ Danh mục DB")) return;
         CatalogPickerPanel.Visibility = CatalogPickerPanel.Visibility == Visibility.Visible
             ? Visibility.Collapsed
             : Visibility.Visible;
@@ -590,6 +649,7 @@ public partial class ExamPaperExportDialog : Window
 
     private void OnAddSelectedCatalogSubjectsClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("thêm môn từ Danh mục DB")) return;
         var picked = _allCatalogRows.Where(c => c.IsSelected).ToList();
         if (picked.Count == 0)
         {
@@ -630,12 +690,25 @@ public partial class ExamPaperExportDialog : Window
 
     private void OnIncrementDateClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("sửa ngày thi")) return;
         if (sender is not Button btn || btn.DataContext is not ExamPaperRowItem row) return;
         row.ExamDateValue = (row.ExamDateValue ?? DateTime.Today).AddDays(1);
     }
 
+    private void OnClearDateTimeClick(object sender, RoutedEventArgs e)
+    {
+        if (!_shell.GuardEditMode("xóa ngày/buổi thi")) return;
+        if (sender is not Button btn || btn.DataContext is not ExamPaperRowItem row) return;
+        _suppressPersist = true;
+        row.ExamSession = string.Empty;
+        row.ExamDateValue = null;
+        _suppressPersist = false;
+        PersistCurrentSchedule();
+    }
+
     private void OnRemoveRowClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("xóa môn khỏi lịch thi")) return;
         if (sender is not Button btn || btn.DataContext is not ExamPaperRowItem row) return;
         _rows.Remove(row);
         PersistCurrentSchedule();
@@ -643,6 +716,7 @@ public partial class ExamPaperExportDialog : Window
 
     private void OnPickRoomForRowClick(object sender, RoutedEventArgs e)
     {
+        if (!_shell.GuardEditMode("chọn phòng thi")) return;
         if (sender is not Button btn || btn.DataContext is not ExamPaperRowItem row) return;
         var dlg = new ExamRoomPickerDialog(_shell, row.ExamRoom, showApplyToAll: true)
         {
