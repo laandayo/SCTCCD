@@ -79,6 +79,14 @@
                         ToolTip="Chọn nhiều lớp để xuất/in Báo cáo Tổng hợp Kết quả Học tập - Rèn luyện theo mẫu từng Khoa và Tổng hợp toàn trường"
                         Click="OnOpenAcademicConductReportClick" />
 
+                <Button x:Name="DeleteSelectedRowsBtn"
+                        Content="🗑️ Xóa dòng chọn"
+                        Style="{StaticResource DangerButtonStyle}"
+                        Padding="9,5"
+                        Margin="0,0,6,6"
+                        ToolTip="Xóa các dòng rèn luyện đang chọn trong bảng (hỗ trợ Shift/Ctrl + Click hoặc phím Delete)"
+                        Click="OnDeleteSelectedConductRowsClick" />
+
                 <Button x:Name="ClearFilteredBtn"
                         Content="🗑️ Xóa theo lọc"
                         Style="{StaticResource DangerButtonStyle}"
@@ -101,8 +109,18 @@
                   Grid.Row="1"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
+                  SelectionMode="Extended"
                   SelectionUnit="FullRow"
+                  PreviewMouseRightButtonDown="OnConductGridPreviewMouseRightButtonDown"
+                  PreviewKeyDown="OnConductGridPreviewKeyDown"
                   CellEditEnding="OnConductCellEditEnding">
+            <DataGrid.ContextMenu>
+                <ContextMenu>
+                    <MenuItem x:Name="CtxDeleteSelectedRows"
+                              Header="🗑️ Xóa các dòng đang chọn"
+                              Click="OnDeleteSelectedConductRowsClick" />
+                </ContextMenu>
+            </DataGrid.ContextMenu>
             <DataGrid.Columns>
                 <DataGridTextColumn Header="STT" Binding="{Binding Index}" Width="48" IsReadOnly="True" />
                 <DataGridTextColumn Header="Mã SV" Binding="{Binding StudentCode, UpdateSourceTrigger=LostFocus}" Width="116" />

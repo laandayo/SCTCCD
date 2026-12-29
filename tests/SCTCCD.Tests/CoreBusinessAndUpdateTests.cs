@@ -3160,6 +3160,21 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public async Task SqlServerStorageService_BackupDatabase_ValidatesEmptyPath()
+    {
+        var svc = new SqlServerStorageService();
+        var cfg = new SCTCCD.Settings.AppSettings
+        {
+            SqlServerInstance = @".\SQLEXPRESS",
+            SqlDatabaseName = "SCTCCD_DB"
+        };
+
+        var res = await svc.BackupDatabaseAsync(cfg, "   ");
+        Assert.False(res.Success);
+        Assert.Contains(".bak", res.Message);
+    }
+
+    [Fact]
     public void ExamPaperSchedules_PersistAcrossAppRestart_AndPreserveNewestFirstOrder()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_examsched_{Guid.NewGuid():N}");

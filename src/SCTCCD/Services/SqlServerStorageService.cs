@@ -14,6 +14,11 @@ public sealed record SqlConnectionCheckResult(
     string ServerVersion,
     string Message);
 
+public sealed record SqlBackupResult(
+    bool Success,
+    string BackupFilePath,
+    string Message);
+
 public sealed record SqlIncrementalSyncResult(
     bool Success,
     bool HasConflict,
@@ -122,6 +127,71 @@ public sealed class SqlServerStorageService
         }
 
         return builder.ConnectionString;
+    }
+
+    public async Task<string?> GetDefaultBackupDirectoryAsync(
+        AppSettings cfg,
+        string? runtimePassword = null,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            await using var conn = new SqlConnection(BuildConnectionString(cfg, runtimePassword));
+            await conn.OpenAsync(ct);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS NVARCHAR(4000));";
+            var raw = (await cmd.ExecuteScalarAsync(ct))?.ToString()?.Trim();
+            return string.IsNullOrWhiteSpace(raw) ? null : raw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task<SqlBackupResult> BackupDatabaseAsync(
+        AppSettings cfg,
+        string backupFilePath,
+        string? runtimePassword = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(backupFilePath))
+            return new SqlBackupResult(false, string.Empty, "Đường dẫn tệp sao lưu (.bak) không được để trống.");
+
+        var fullPath = backupFilePath.Trim();
+        if (!fullPath.EndsWith(".bak", StringComparison.OrdinalIgnoreCase))
+            fullPath += ".bak";
+
+        var dbName = string.IsNullOrWhiteSpace(cfg.SqlDatabaseName) ? "SCTCCD_DB" : cfg.SqlDatabaseName.Trim();
+        var safeDb = dbName.Replace("]", "]]");
+        var backupName = $"{dbName} Full Backup {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
+
+        try
+        {
+            await using var conn = new SqlConnection(BuildConnectionString(cfg, runtimePassword));
+            await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandTimeout = 300;
+            cmd.CommandText = $"BACKUP DATABASE [{safeDb}] TO DISK = @backupPath WITH FORMAT, INIT, NAME = @backupName, STATS = 10;";
+            cmd.Parameters.AddWithValue("@backupPath", fullPath);
+            cmd.Parameters.AddWithValue("@backupName", backupName);
+            await cmd.ExecuteNonQueryAsync(ct);
+
+            return new SqlBackupResult(true, fullPath, $"Sao lưu thành công Database '{dbName}' ra tệp:\n{fullPath}");
+        }
+        catch (SqlException ex)
+        {
+            return new SqlBackupResult(
+                false,
+                fullPath,
+                $"Lỗi SQL Server khi sao lưu ({ex.Number}): {ex.Message}\n\n" +
+                "Lưu ý: Dịch vụ SQL Server phải có quyền ghi vào thư mục đích. Nếu lưu ở Desktop/ổ khác bị từ chối quyền, hãy lưu vào thư mục Backup mặc định của SQL Server.");
+        }
+        catch (Exception ex)
+        {
+            return new SqlBackupResult(false, fullPath, $"Không thể sao lưu Database: {ex.Message}");
+        }
     }
 
     public async Task<SqlConnectionCheckResult> TestConnectionAsync(AppSettings cfg, string? runtimePassword = null, CancellationToken ct = default)

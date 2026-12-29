@@ -226,6 +226,11 @@
                                 ToolTip="Nạp toàn bộ dữ liệu lớp học, học viên và bảng điểm từ SQL Server về phần mềm"
                                 Margin="0,0,6,6"
                                 Click="OnPullFromSqlClick" />
+                        <Button x:Name="BackupSqlDbBtn"
+                                Content="🗄️ Backup Database (.bak)"
+                                ToolTip="Sao lưu toàn bộ cơ sở dữ liệu SQL Server hiện tại ra tệp .bak"
+                                Margin="0,0,6,6"
+                                Click="OnBackupSqlDatabaseClick" />
                         <Button Content="📜 Xuất Script SSMS (.sql)"
                                 ToolTip="Lưu tệp SCTCCD_Init_SSMS2022.sql ra máy để mở trực tiếp trong SQL Server Management Studio 2022"
                                 Margin="0,0,6,6"

@@ -8,9 +8,22 @@ using SCTCCD.Views.Dialogs;
 
 namespace SCTCCD.Views.Pages;
 
+public sealed class OverviewClassRow
+{
+    public SchoolClass SchoolClass { get; init; } = new();
+    public string Name => SchoolClass.Name;
+    public string CohortLabel => string.IsNullOrWhiteSpace(SchoolClass.CohortLabel) ? "—" : SchoolClass.CohortLabel;
+    public string AcademicYears => SchoolClass.AcademicYears;
+    public string HomeroomTeacher { get; init; } = "—";
+    public string StudentDisplay { get; init; } = "0";
+    public int SubjectCount { get; init; }
+    public int ExamScheduleCount { get; init; }
+}
+
 public partial class OverviewImportPage : UserControl
 {
     private readonly AppShellController _shell;
+    private bool _suppressOverviewFilter = true;
 
     public OverviewImportPage(AppShellController shell)
     {
@@ -18,6 +31,7 @@ public partial class OverviewImportPage : UserControl
         InitializeComponent();
         _shell.WorkspaceChanged += (_, _) => RefreshStats();
         _shell.InspectModeChanged += (_, _) => ApplyInspectMode();
+        _suppressOverviewFilter = false;
         RefreshStats();
         ApplyInspectMode();
     }
@@ -32,27 +46,92 @@ public partial class OverviewImportPage : UserControl
         var ws = _shell.Workspace;
         int totalStudents = ws.Classes.Sum(c => c.Students.Count);
         int activeStudents = ws.Classes.Sum(c => c.Students.Count(s => !s.IsWithdrawnOrDropped));
+        int droppedStudents = totalStudents - activeStudents;
         int totalSubjects = ws.Classes.Sum(c => c.Subjects.Count);
         int totalGrades = ws.Classes.Sum(c => c.Subjects.Sum(s => s.Grades.Count));
-        int customCount = ws.CustomTemplates.Count;
+        int totalSchedules = ws.ExamPaperSchedules.Count;
+        int cohortCount = CohortCatalogHelper.GetDistinctCohortLabels(ws.Classes).Count;
+        int depCount = ws.Departments.Count;
+        int totalTemplates = BuiltInReportEngine.Catalog.Count + ws.CustomTemplates.Count;
 
         StatClassesText.Text = ws.Classes.Count.ToString();
+        StatClassesSubText.Text = $"{cohortCount} khóa • {depCount} ngành";
         StatStudentsText.Text = totalStudents.ToString();
-        StatActiveStudentsSubText.Text = $"{activeStudents} đang học/TN • {totalStudents - activeStudents} thôi học/rút";
+        StatActiveStudentsSubText.Text = $"{activeStudents} đang học • {droppedStudents} nghỉ";
         StatSubjectsText.Text = totalSubjects.ToString();
-        StatGradeRowsSubText.Text = $"{totalGrades} bản ghi điểm môn";
-        StatTemplatesText.Text = (BuiltInReportEngine.Catalog.Count + customCount).ToString();
-        StatCustomTemplatesSubText.Text = $"{BuiltInReportEngine.Catalog.Count} mẫu chuẩn + {customCount} mẫu tùy biến";
+        StatGradeRowsSubText.Text = $"{totalGrades:N0} điểm • {totalSchedules} lịch thi";
+        StatConductText.Text = ws.ConductRecords.Count.ToString();
+        StatTeachersSubText.Text = $"{ws.Teachers.Count} giáo viên • {totalTemplates} biểu mẫu";
 
-        ClassesOverviewGrid.ItemsSource = ws.Classes.Select(c => new
+        _suppressOverviewFilter = true;
+        var prevCohort = (OverviewCohortFilterCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "ALL";
+        OverviewCohortFilterCombo.Items.Clear();
+        OverviewCohortFilterCombo.Items.Add(new ComboBoxItem { Content = "Tất cả khóa", Tag = "ALL" });
+        int selectIdx = 0;
+        foreach (var ch in CohortCatalogHelper.GetDistinctCohortLabels(ws.Classes))
         {
-            c.Name,
-            c.CohortLabel,
-            c.AcademicYears,
-            c.MajorName,
-            StudentCount = c.Students.Count,
-            SubjectCount = c.Subjects.Count
-        }).ToList();
+            OverviewCohortFilterCombo.Items.Add(new ComboBoxItem { Content = ch, Tag = ch });
+            if (string.Equals(ch, prevCohort, StringComparison.OrdinalIgnoreCase))
+                selectIdx = OverviewCohortFilterCombo.Items.Count - 1;
+        }
+        OverviewCohortFilterCombo.SelectedIndex = selectIdx;
+        _suppressOverviewFilter = false;
+
+        ApplyOverviewClassFilter();
+    }
+
+    private void OnOverviewFilterChanged(object sender, EventArgs e)
+    {
+        if (_suppressOverviewFilter) return;
+        ApplyOverviewClassFilter();
+    }
+
+    private void ApplyOverviewClassFilter()
+    {
+        if (ClassesOverviewGrid is null) return;
+        var ws = _shell.Workspace;
+        var cohort = (OverviewCohortFilterCombo?.SelectedItem as ComboBoxItem)?.Tag as string ?? "ALL";
+        var kw = OverviewSearchBox?.Text?.Trim() ?? string.Empty;
+
+        var scheduleCounts = ws.ExamPaperSchedules
+            .Where(s => !string.IsNullOrWhiteSpace(s.ClassId))
+            .GroupBy(s => s.ClassId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        var rows = CohortCatalogHelper.FilterClassesByCohort(ws.Classes, cohort)
+            .Select(c =>
+            {
+                var teacher = ConductAndDepartmentService.FindHomeroomTeacherForClass(ws.Teachers, c);
+                var gvcn = teacher?.FullName ?? c.HomeroomTeacher;
+                int active = c.Students.Count(s => !s.IsWithdrawnOrDropped);
+                int total = c.Students.Count;
+                scheduleCounts.TryGetValue(c.Id, out var schCount);
+                return new OverviewClassRow
+                {
+                    SchoolClass = c,
+                    HomeroomTeacher = string.IsNullOrWhiteSpace(gvcn) ? "—" : gvcn,
+                    StudentDisplay = total == active ? $"{total}" : $"{active}/{total}",
+                    SubjectCount = c.Subjects.Count,
+                    ExamScheduleCount = schCount
+                };
+            })
+            .Where(r => string.IsNullOrWhiteSpace(kw) ||
+                        r.Name.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                        r.SchoolClass.ClassCode.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                        r.HomeroomTeacher.Contains(kw, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        ClassesOverviewGrid.ItemsSource = rows;
+        if (OverviewCountText is not null)
+            OverviewCountText.Text = $"Hiển thị {rows.Count}/{ws.Classes.Count} lớp";
+    }
+
+    private void OnOverviewClassDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (ClassesOverviewGrid.SelectedItem is not OverviewClassRow row) return;
+        _shell.SelectedClass = row.SchoolClass;
+        _shell.NavigateTo("Students");
     }
 
     private void OnImportCohortComboChanged(object sender, SelectionChangedEventArgs e)

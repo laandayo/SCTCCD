@@ -258,6 +258,7 @@ public partial class SettingsPage : UserControl
         SaveSqlBtn.IsEnabled = enabled && edit;
         PushSqlBtn.IsEnabled = enabled && edit;
         PullSqlBtn.IsEnabled = enabled;
+        BackupSqlDbBtn.IsEnabled = enabled;
     }
 
     private async void OnTestSqlConnectionClick(object sender, RoutedEventArgs e)
@@ -365,6 +366,51 @@ public partial class SettingsPage : UserControl
         catch (Exception ex)
         {
             MessageBox.Show($"Không thể xuất script SQL: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void OnBackupSqlDatabaseClick(object sender, RoutedEventArgs e)
+    {
+        var candidate = BuildCandidateSqlSettingsFromInputs();
+        var pwd = candidate.SqlUseWindowsAuth ? null : (string.IsNullOrEmpty(SqlPasswordBox.Password) ? _shell.SqlStorageService.RuntimeSqlPassword : SqlPasswordBox.Password);
+        var dbName = string.IsNullOrWhiteSpace(candidate.SqlDatabaseName) ? "SCTCCD_DB" : candidate.SqlDatabaseName.Trim();
+
+        string? initialDir = await _shell.SqlStorageService.GetDefaultBackupDirectoryAsync(candidate, pwd);
+        if (string.IsNullOrWhiteSpace(initialDir) || !Directory.Exists(initialDir))
+            initialDir = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+        var dlg = new SaveFileDialog
+        {
+            Title = $"Sao lưu Database '{dbName}' ra tệp .bak",
+            Filter = "SQL Server Backup (*.bak)|*.bak",
+            DefaultExt = ".bak",
+            InitialDirectory = initialDir,
+            FileName = $"{dbName}_{DateTime.Now:yyyyMMdd_HHmmss}.bak"
+        };
+        if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FileName))
+            return;
+
+        SetSqlButtonsEnabled(false);
+        _shell.SetBusy($"Đang sao lưu Database '{dbName}' ra tệp .bak...");
+        SqlStatusText.Text = $"Đang sao lưu '{dbName}' tới {dlg.FileName}...";
+
+        try
+        {
+            var res = await _shell.SqlStorageService.BackupDatabaseAsync(candidate, dlg.FileName, pwd);
+            SqlStatusText.Text = res.Success
+                ? $"✅ Backup thành công: {res.BackupFilePath}"
+                : $"❌ Backup thất bại: {res.Message.Split('\n')[0]}";
+
+            MessageBox.Show(
+                res.Message,
+                res.Success ? "Backup Database (.bak) thành công" : "Backup Database thất bại",
+                MessageBoxButton.OK,
+                res.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _shell.ClearBusy(SqlStatusText.Text);
+            SetSqlButtonsEnabled(true);
         }
     }
 

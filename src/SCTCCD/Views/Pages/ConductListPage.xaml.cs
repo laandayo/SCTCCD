@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using Microsoft.Win32;
 using SCTCCD.Models;
 using SCTCCD.Services;
@@ -127,6 +129,8 @@ public partial class ConductListPage : UserControl
     {
         bool edit = _shell.IsEditMode;
         ImportConductBtn.IsEnabled = edit;
+        DeleteSelectedRowsBtn.IsEnabled = edit;
+        CtxDeleteSelectedRows.IsEnabled = edit;
         ClearFilteredBtn.IsEnabled = edit;
         AddYearBtn.IsEnabled = edit;
         NewYearBox.IsReadOnly = !edit;
@@ -402,6 +406,53 @@ public partial class ConductListPage : UserControl
         {
             MessageBox.Show($"Lỗi đọc file Word / Excel rèn luyện:\n{ex.Message}", "Lỗi Import", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void OnConductGridPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var dep = e.OriginalSource as DependencyObject;
+        while (dep is not null && dep is not DataGridRow)
+            dep = VisualTreeHelper.GetParent(dep);
+
+        if (dep is DataGridRow row && !row.IsSelected)
+        {
+            ConductGrid.SelectedItems.Clear();
+            ConductGrid.SelectedItem = row.Item;
+            row.IsSelected = true;
+        }
+    }
+
+    private void OnConductGridPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete && e.OriginalSource is not TextBox && ConductGrid.SelectedItems.Count > 0)
+        {
+            e.Handled = true;
+            OnDeleteSelectedConductRowsClick(sender, e);
+        }
+    }
+
+    private void OnDeleteSelectedConductRowsClick(object sender, RoutedEventArgs e)
+    {
+        if (!_shell.GuardEditMode("xóa dòng rèn luyện")) return;
+        var selected = ConductGrid.SelectedItems.OfType<ConductGridRow>().ToList();
+        if (selected.Count == 0)
+        {
+            MessageBox.Show("Hãy chọn ít nhất 1 dòng rèn luyện cần xóa (hỗ trợ Shift/Ctrl + Click).", "Chưa chọn dòng", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (MessageBox.Show(
+                $"Xóa {selected.Count} dòng rèn luyện đang chọn?",
+                "Xác nhận xóa",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        var ids = selected.Select(r => r.Raw.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _shell.Workspace.ConductRecords.RemoveAll(r => ids.Contains(r.Id));
+        _shell.SaveConductRecords();
+        ReloadFiltersAndRows();
+        _shell.StatusText = $"Đã xóa {selected.Count} dòng rèn luyện đã chọn.";
     }
 
     private void OnClearFilteredClick(object sender, RoutedEventArgs e)
