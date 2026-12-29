@@ -3063,6 +3063,64 @@ public class CoreBusinessAndUpdateTests
     }
 
     [Fact]
+    public void ExamPaperExport_MultiClassMultiSemester_ExportsEachSemesterSeparately()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_multisem_exampaper_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var ws = new CohortWorkspace();
+            var cls = new SchoolClass { Name = "TC Điện A K28", ClassCode = "DA28", AcademicYears = "2024 - 2026" };
+            cls.Students.Add(new StudentProfile { StudentCode = "A1", FirstName = "Nguyễn", LastName = "An" });
+            ws.Classes.Add(cls);
+
+            ws.ExamPaperSchedules.Add(new ExamPaperScheduleItem
+            {
+                ClassId = cls.Id,
+                Semester = "Học kỳ 1 (Năm thứ 1)",
+                SubjectCode = "M1",
+                SubjectName = "Môn Kỳ 1",
+                Credits = 2,
+                ExamType = (int)ExamPaperType.Written,
+                ExamDateIso = "2026-12-20",
+                IsSelected = true,
+                AddedOrder = 10
+            });
+            ws.ExamPaperSchedules.Add(new ExamPaperScheduleItem
+            {
+                ClassId = cls.Id,
+                Semester = "Học kỳ 2 (Năm thứ 1)",
+                SubjectCode = "M2",
+                SubjectName = "Môn Kỳ 2",
+                Credits = 3,
+                ExamType = (int)ExamPaperType.Written,
+                ExamDateIso = "2026-12-25",
+                IsSelected = true,
+                AddedOrder = 20
+            });
+
+            var sems = ExamPaperExportService.GetScheduledSemesterNumbers(ws, cls.Id);
+            Assert.Equal([1, 2], sems);
+
+            var files = ExamPaperExportService.ExportMultiClassExamPaperWorkbooks(
+                ws,
+                [(cls, 1), (cls, 2)],
+                retakeOnly: false,
+                new SCTCCD.Settings.AppSettings(),
+                tempDir,
+                createClassSubfolders: true);
+
+            Assert.Equal(2, files.Count);
+            Assert.Contains(files, f => f.Contains("Ky_1"));
+            Assert.Contains(files, f => f.Contains("Ky_2"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ExamPaperSchedules_PersistAcrossAppRestart_AndPreserveNewestFirstOrder()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"sctccd_examsched_{Guid.NewGuid():N}");

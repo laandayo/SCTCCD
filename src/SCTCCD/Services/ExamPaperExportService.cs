@@ -256,6 +256,17 @@ public static class ExamPaperExportService
         return createdPaths;
     }
 
+    public static List<int> GetScheduledSemesterNumbers(CohortWorkspace workspace, string classId)
+    {
+        return workspace.ExamPaperSchedules
+            .Where(x => x.ClassId.Equals(classId, StringComparison.OrdinalIgnoreCase))
+            .Select(x => SemesterCatalog.GetSemesterNumber(x.Semester))
+            .Where(n => n > 0)
+            .Distinct()
+            .OrderBy(n => n)
+            .ToList();
+    }
+
     public static int ResolveLatestScheduledSemesterNumber(CohortWorkspace workspace, string classId)
     {
         var latest = workspace.ExamPaperSchedules
@@ -335,21 +346,60 @@ public static class ExamPaperExportService
         string outputRootDirectory,
         bool createClassSubfolders = true)
     {
+        var pairs = new List<(SchoolClass SchoolClass, int SemesterNumber)>();
+        foreach (var sc in selectedClasses)
+        {
+            if (semesterNumberFilter.HasValue && semesterNumberFilter.Value > 0)
+            {
+                pairs.Add((sc, semesterNumberFilter.Value));
+            }
+            else
+            {
+                var latestSem = ResolveLatestScheduledSemesterNumber(workspace, sc.Id);
+                if (latestSem > 0)
+                    pairs.Add((sc, latestSem));
+            }
+        }
+        return ExportMultiClassExamPaperWorkbooks(
+            workspace, pairs, retakeOnly, settings, outputRootDirectory, createClassSubfolders);
+    }
+
+    public static IReadOnlyList<string> ExportMultiClassExamPaperWorkbooks(
+        CohortWorkspace workspace,
+        IReadOnlyList<(SchoolClass SchoolClass, int SemesterNumber)> selectedClassSemesters,
+        bool retakeOnly,
+        AppSettings settings,
+        string outputRootDirectory,
+        bool createClassSubfolders = true)
+    {
         ArgumentNullException.ThrowIfNull(workspace);
-        ArgumentNullException.ThrowIfNull(selectedClasses);
+        ArgumentNullException.ThrowIfNull(selectedClassSemesters);
         ArgumentNullException.ThrowIfNull(settings);
 
         Directory.CreateDirectory(outputRootDirectory);
         var allCreated = new List<string>();
+        var semCountPerClass = selectedClassSemesters
+            .GroupBy(p => p.SchoolClass.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.SemesterNumber).Distinct().Count(), StringComparer.OrdinalIgnoreCase);
 
-        foreach (var sc in selectedClasses)
+        foreach (var (sc, semNum) in selectedClassSemesters)
         {
-            var requests = BuildRequestsFromSavedSchedule(workspace, sc, semesterNumberFilter, retakeOnly);
+            var requests = BuildRequestsFromSavedSchedule(workspace, sc, semNum, retakeOnly);
             if (requests.Count == 0) continue;
 
-            var targetDir = createClassSubfolders
-                ? Path.Combine(outputRootDirectory, SanitizeFileNamePart(string.IsNullOrWhiteSpace(sc.ClassCode) ? sc.Name : sc.Name))
-                : outputRootDirectory;
+            string targetDir;
+            if (!createClassSubfolders)
+            {
+                targetDir = outputRootDirectory;
+            }
+            else if (semCountPerClass.TryGetValue(sc.Id, out var c) && c > 1)
+            {
+                targetDir = Path.Combine(outputRootDirectory, SanitizeFileNamePart(sc.Name), $"Ky_{semNum}");
+            }
+            else
+            {
+                targetDir = Path.Combine(outputRootDirectory, SanitizeFileNamePart(sc.Name));
+            }
 
             var created = ExportMultipleExamPaperWorkbooks(sc, requests, settings, targetDir);
             allCreated.AddRange(created);
