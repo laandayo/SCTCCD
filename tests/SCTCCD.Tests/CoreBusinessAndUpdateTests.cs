@@ -3240,6 +3240,47 @@ public class CoreBusinessAndUpdateTests
         }
     }
 
+    [Fact]
+    public void AppSettings_PersistsLastAcademicConductExportPreferences()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"sctccd_ac_prefs_{Guid.NewGuid():N}.json");
+        try
+        {
+            var settingsSvc = new AppSettingsService(tempPath);
+            settingsSvc.Current.LastAcademicConductExport = new AcademicConductExportPreferences
+            {
+                HasSavedState = true,
+                SemesterTag = "3",
+                CohortFilter = "Khóa 28",
+                DepartmentFilter = "dep-dien",
+                SelectedClassIds = ["cls-a", "cls-b"],
+                PerClassSemesters = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["cls-a"] = 2,
+                    ["cls-b"] = 3
+                }
+            };
+            settingsSvc.Save();
+
+            var reloadedSvc = new AppSettingsService(tempPath);
+            reloadedSvc.Load();
+            var loaded = reloadedSvc.Current.LastAcademicConductExport;
+
+            Assert.NotNull(loaded);
+            Assert.True(loaded.HasSavedState);
+            Assert.Equal("3", loaded.SemesterTag);
+            Assert.Equal("Khóa 28", loaded.CohortFilter);
+            Assert.Equal("dep-dien", loaded.DepartmentFilter);
+            Assert.Equal(["cls-a", "cls-b"], loaded.SelectedClassIds);
+            Assert.Equal(2, loaded.PerClassSemesters["cls-a"]);
+            Assert.Equal(3, loaded.PerClassSemesters["cls-b"]);
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
+
     private sealed class StubHttpHandler(HttpStatusCode status, string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

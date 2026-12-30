@@ -40,6 +40,19 @@ public sealed class AppSettings
 
     // Bảng ánh xạ Khóa -> Niên khóa mặc định (cho phép người dùng chỉnh sửa & áp dụng hàng loạt)
     public Dictionary<string, string> CohortAcademicYearMap { get; set; } = Models.CohortCatalogHelper.CreateDefaultCohortYearMap();
+
+    // Lưu lại các lựa chọn (khóa, ngành, kỳ, danh sách lớp đã chọn) của lần Xuất/In Tổng hợp KQHT & RL gần nhất
+    public AcademicConductExportPreferences LastAcademicConductExport { get; set; } = new();
+}
+
+public sealed class AcademicConductExportPreferences
+{
+    public bool HasSavedState { get; set; }
+    public string SemesterTag { get; set; } = "AUTO";
+    public string CohortFilter { get; set; } = "ALL";
+    public string DepartmentFilter { get; set; } = "ALL";
+    public List<string> SelectedClassIds { get; set; } = new();
+    public Dictionary<string, int> PerClassSemesters { get; set; } = new();
 }
 
 /// <summary>

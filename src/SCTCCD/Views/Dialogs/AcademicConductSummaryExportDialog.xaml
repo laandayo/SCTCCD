@@ -53,6 +53,14 @@
                     <ComboBox x:Name="CohortFilterCombo" Width="118" SelectionChanged="OnFilterChanged" />
                 </StackPanel>
 
+                <StackPanel Orientation="Horizontal" Margin="0,0,10,6" VerticalAlignment="Center">
+                    <TextBlock Text="Tìm lớp:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBox x:Name="SearchClassBox"
+                             Width="180"
+                             ToolTip="Tìm nhanh theo tên lớp, mã lớp hoặc khoa/ngành"
+                             TextChanged="OnSearchTextChanged" />
+                </StackPanel>
+
                 <Button Content="☑️ Chọn tất cả" Padding="9,5" Margin="0,0,6,6" Click="OnSelectAllClick" />
                 <Button Content="⬜ Bỏ chọn" Padding="9,5" Margin="0,0,0,6" Click="OnUnselectAllClick" />
             </WrapPanel>
